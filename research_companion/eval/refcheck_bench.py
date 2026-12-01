@@ -80,6 +80,22 @@ HALLMARK_EXPECTED = ('HALLMARK rows: the entry in "bibtex" / "bibtex_entry" / "r
 
 _HALLMARK_ENTRY_KEYS = ("bibtex", "bibtex_entry", "raw_bibtex", "entry")
 _HALLMARK_TYPE_KEYS = ("hallucination_type", "type", "category")
+# HALLMARK types whose only change is a field the reference validator does not
+# compare. A checker that misses one of these is not wrong about what it
+# compares, so the summary reports them apart from the headline rate. The
+# test that pins the validator's behaviour says when to move a type.
+HALLMARK_NOT_COMPARED: dict[str, str] = {
+    "wrong_venue": "the venue is not compared",
+    "nonexistent_venue": "the venue is not compared",
+    "preprint_as_published": "the venue is not compared",
+    "future_date": "the year is not compared",
+    "arxiv_version_mismatch": "the venue and year are not compared",
+}
+HALLMARK_COMPARED: tuple[str, ...] = (
+    "plausible_fabrication", "near_miss_title", "merged_citation", "chimeric_title",
+    "partial_author_list", "swapped_authors", "placeholder_authors", "fabricated_doi",
+    "hybrid_fabrication",
+)
 _REAL_WORDS = {"valid", "real", "genuine", "clean"}
 _FAKE_WORDS = {"hallucinated", "hallucination", "fabricated", "fake", "invalid"}
 _ARXIV_ID_RE = re.compile(r"^\d{4}\.\d{4,5}(?:v\d+)?$")
@@ -484,9 +500,16 @@ def summarize(rows: list[dict]) -> dict:
         g["flagged"] += r["status"] != "verified"
     per_type = []
     for (_t, lbl), g in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        reason = HALLMARK_NOT_COMPARED.get(g["type"]) if lbl == "fabricated" else None
+        g["compared"] = reason is None
+        g["not_compared_reason"] = reason
         g["rate_name"] = "detection_rate" if lbl == "fabricated" else "false_accusation_rate"
         g["rate"] = rate(g["flagged"], g["checked"])
         per_type.append(g)
+
+    compared = [g for g in per_type if g["label"] == "fabricated" and g["compared"]]
+    cmp_checked = sum(g["checked"] for g in compared)
+    cmp_detected = sum(g["flagged"] for g in compared)
 
     return {
         "entries_run": len(rows),
@@ -496,6 +519,10 @@ def summarize(rows: list[dict]) -> dict:
             "detected": detected, "detected_as_suspect": fab["suspect"],
             "detected_as_not_found": fab["unverified"], "missed": fab["verified"],
             "detection_rate": rate(detected, fab_checked),
+            "compared_types": {
+                "total": sum(g["total"] for g in compared), "checked": cmp_checked,
+                "detected": cmp_detected, "detection_rate": rate(cmp_detected, cmp_checked),
+            },
         },
         "real": {
             "total": sum(real.values()), "checked": real_checked,
@@ -511,6 +538,9 @@ def summarize(rows: list[dict]) -> dict:
         "definitions": {
             "detection_rate": "fabricated entries judged suspect or unverified, "
                               "over fabricated entries a catalogue answered for",
+            "compared_types": "the detection rate restricted to fabricated entries whose "
+                              "type changes something the validator compares; types it "
+                              "does not compare are listed in HALLMARK_NOT_COMPARED",
             "false_accusation_rate": "real entries judged suspect or unverified, "
                                      "over real entries a catalogue answered for",
             "not_checked": "no catalogue could be reached; excluded from both rates, "
@@ -535,6 +565,8 @@ def format_summary(result: dict) -> str:
             f"  detected {fab['detected']} (suspect {fab['detected_as_suspect']}, "
             f"not found {fab['detected_as_not_found']}), missed {fab['missed']}",
             f"  Detection rate:        {fmt_rate(fab['detected'], fab['checked'])}",
+            f"  Among types the checker compares: "
+            f"{fmt_rate(fab['compared_types']['detected'], fab['compared_types']['checked'])}",
             f"Real: {real['total']} entries, {real['checked']} checked",
             f"  accepted {real['accepted']}, falsely accused {real['falsely_accused']} "
             f"(suspect {real['accused_as_suspect']}, not found {real['accused_as_not_found']})",
@@ -552,7 +584,9 @@ def format_summary(result: dict) -> str:
         name = "detection" if g["label"] == "fabricated" else "false accusation"
         out.append(f"  {g['type'][:33]:<34}{g['label']:<12}{g['checked']:>8}{g['flagged']:>8}  "
                    f"{name} {fmt_rate(g['flagged'], g['checked'])}"
-                   + (f", {g['not_checked']} not checked" if g["not_checked"] else ""))
+                   + (f", {g['not_checked']} not checked" if g["not_checked"] else "")
+                   + (f" (not compared: {g['not_compared_reason']})"
+                      if g["not_compared_reason"] else ""))
     errors = [r for r in result["rows"] if r["outcome"] in ("missed", "falsely_accused")]
     if errors:
         out += ["", "Errors"]
