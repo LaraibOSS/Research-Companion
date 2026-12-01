@@ -617,3 +617,103 @@ def test_a_missing_input_file_is_still_a_clean_error(tmp_path, capsys):
     code = rb.main([str(tmp_path / "nope.jsonl"), "--catalogue", str(CATALOGUE)])
     assert code == 2
     assert "Cannot read" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# --out
+# ---------------------------------------------------------------------------
+
+def test_out_writes_json_and_markdown_and_the_json_is_the_result(tmp_path, capsys):
+    out = tmp_path / "res"
+    code = rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--out", str(out)])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert f"Results written to {out}" in captured.err
+    assert "Results written" not in captured.out
+    saved = json.loads((out / "refcheck_bench.json").read_text(encoding="utf-8"))
+    assert (out / "refcheck_bench.json").read_text(encoding="utf-8").endswith("}\n")
+
+    rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--json"])
+    again = json.loads(capsys.readouterr().out)
+    saved["run"].pop("date")
+    again["run"].pop("date")
+    assert saved == again
+
+    md = (out / "refcheck_bench.md").read_text(encoding="utf-8")
+    assert md.index("False-accusation rate") < md.index("Detection rate")
+    assert "0.0% (0 of 15 checked)" in md
+    assert "73.3% (11 of 15 checked)" in md
+    assert hashlib_sha(SMOKE) in md
+    assert "What this does not show" in md
+    assert "line 26" not in md
+
+
+def hashlib_sha(path):
+    import hashlib
+
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def test_out_at_an_existing_file_is_refused_before_any_lookup(tmp_path, capsys, monkeypatch):
+    target = tmp_path / "afile"
+    target.write_text("x", encoding="utf-8")
+
+    def boom(*_a, **_k):
+        raise AssertionError("the lookup was built")
+
+    monkeypatch.setattr(rb, "fixture_lookup", boom)
+    code = rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--out", str(target)])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.err.startswith("error:")
+    assert captured.out == ""
+
+
+def test_a_failed_save_still_prints_the_result_and_exits_2(tmp_path, capsys, monkeypatch):
+    from research_companion import store
+
+    real = store.atomic_write_text
+
+    def flaky(path, text):
+        if Path(path).name.startswith("refcheck_bench."):
+            raise OSError("disk full")
+        return real(path, text)
+
+    monkeypatch.setattr(store, "atomic_write_text", flaky)
+    code = rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--out", str(tmp_path / "o")])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "could not write the result to" in captured.err and "disk full" in captured.err
+    assert captured.out.startswith("Reference-checker benchmark:")
+
+
+def test_json_with_out_leaves_stdout_parseable(tmp_path, capsys):
+    code = rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--json",
+                    "--out", str(tmp_path / "o")])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert json.loads(captured.out)["metrics"]["entries_run"] == 30
+    assert "Results written" in captured.err
+
+
+def test_markdown_marks_types_the_checker_does_not_compare():
+    rows = [{"line": i, "entry": "e", "reasons": [], "matched_title": None, **r}
+            for i, r in enumerate(_five_rows(), start=1)]
+    result = {"file": "f", "format": "hallmark", "usable_rows": 5, "skipped": [],
+              "limit": None, "metrics": rb.summarize(rows), "rows": rows}
+    md = rb.render_markdown(result)
+    assert "| wrong_venue | fabricated | 1 | 0 | 0.0% (0 of 1 checked) | no: the venue is not compared |" in md
+    assert "| swapped_authors | fabricated | 1 | 1 | 100.0% (1 of 1 checked) | yes |" in md
+    assert "50.0% (1 of 2 checked)" in md
+
+
+def test_markdown_shows_the_dataset_commit_when_there_is_one(tmp_path, capsys):
+    dest = _sample_copy(tmp_path)
+    dest = _sample_copy(tmp_path, record=_source_record(dest))
+    rb.main([str(dest), "--catalogue", str(CATALOGUE), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    md = rb.render_markdown(data)
+    assert "rpatrik96/hallmark@848b453eb37c5cabeaa5ed73c2865e0f95af52c6" in md
+    assert "data/v1.2/dev_public.jsonl" in md
+    del data["run"]
+    assert "False-accusation rate" in rb.render_markdown(data)

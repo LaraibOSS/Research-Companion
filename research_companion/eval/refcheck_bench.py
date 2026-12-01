@@ -52,6 +52,10 @@ Run::
 
     python -m research_companion.eval.refcheck_bench FILE [--format auto|jsonl|hallmark]
         [--limit N] [--cache FILE] [--delay SECONDS] [--catalogue FIXTURE] [--json]
+        [--out DIR]
+
+``--out DIR`` writes ``refcheck_bench.json`` (the full result) and
+``refcheck_bench.md`` (a summary generated from it) into DIR.
 """
 from __future__ import annotations
 
@@ -677,6 +681,70 @@ def run_info(path: str | Path, *, fmt: str, limit: int | None, delay: float | No
     }
 
 
+def _cell(text: object) -> str:
+    """*text* made safe for one Markdown table cell."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def render_markdown(result: dict) -> str:
+    """The summary of a run as Markdown, generated from its result.
+
+    Lists no individual entry: the JSON holds those. Works without a ``run``
+    record, so a result made before the record existed still renders.
+    """
+    m = result["metrics"]
+    fab, real, nc = m["fabricated"], m["real"], m["not_checked"]
+    cmp = fab["compared_types"]
+    run = result.get("run") or {}
+    lines = [f"# Reference-checker benchmark ({run.get('date') or 'date not recorded'})", ""]
+    ds = run.get("dataset")
+    if ds:
+        lines.append(f"- dataset: {ds.get('repository')}@{ds.get('commit')}, {ds.get('path')}")
+    else:
+        lines.append(f"- file: {result['file']} ({result['format']})")
+    lines.append(f"- file sha256: {run.get('file_sha256') or 'not recorded'}")
+    if run:
+        lines.append(f"- catalogues: {', '.join(run.get('catalogues') or []) or 'not recorded'}")
+        lines.append("- delay between network calls: "
+                     + (f"{run['delay']:g} s" if run.get("delay") is not None else "none"))
+        lines.append("- entries: "
+                     + (f"first {run['limit']} only" if run.get("limit") else "all usable"))
+        lines.append(f"- title match threshold {run.get('title_match_threshold')}, "
+                     f"author overlap threshold {run.get('author_overlap_threshold')}")
+    lines += [
+        "",
+        f"- **False-accusation rate:** {fmt_rate(real['falsely_accused'], real['checked'])}"
+        " (real entries judged suspect or unverified)",
+        f"- **Detection rate:** {fmt_rate(fab['detected'], fab['checked'])}"
+        " (fabricated entries judged suspect or unverified)",
+        f"- Among types the checker compares: {fmt_rate(cmp['detected'], cmp['checked'])}",
+        f"- Not checked (no catalogue reachable): {nc['total']} ({nc['real']} real, "
+        f"{nc['fabricated']} fabricated), excluded from both rates",
+        f"- Entries run: {m['entries_run']} of {result['usable_rows']} usable; "
+        f"rows skipped as malformed: {len(result['skipped'])}",
+        "",
+        "| label | verified | suspect | unverified | not checked |",
+        "|---|---|---|---|---|",
+    ]
+    for lbl in LABELS:
+        c = m["confusion_matrix"][lbl]
+        lines.append(f"| {lbl} | {c['verified']} | {c['suspect']} | {c['unverified']} "
+                     f"| {c['not_checked']} |")
+    lines += ["", "| type | label | checked | flagged | rate | compared |",
+              "|---|---|---|---|---|---|"]
+    for g in m["per_type"]:
+        compared = "yes" if g["compared"] else f"no: {_cell(g['not_compared_reason'])}"
+        lines.append(f"| {_cell(g['type'])} | {g['label']} | {g['checked']} | {g['flagged']} "
+                     f"| {fmt_rate(g['flagged'], g['checked'])} | {compared} |")
+    lines += ["", "What this does not show:", "",
+              "- One run. Nothing here says how much the numbers move between runs.",
+              "- Catalogue state on the day: the catalogues change, so a later run can differ.",
+              "- This split only: the rates describe the entries in this file, not references "
+              "in general.",
+              ""]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m research_companion.eval.refcheck_bench",
@@ -691,6 +759,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="record live catalogue responses here and replay them on resume")
     parser.add_argument("--delay", type=float, default=1.0, metavar="SECONDS",
                         help="pause between live network calls (default 1.0)")
+    parser.add_argument("--out", metavar="DIR", default=None,
+                        help="directory to write refcheck_bench.json and .md")
     parser.add_argument("--json", action="store_true", help="print the full result as JSON")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
@@ -700,6 +770,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run = run_info(args.file, fmt=args.format, limit=args.limit,
                        delay=max(0.0, args.delay), catalogue=args.catalogue)
+        if args.out:
+            # Before any lookup: finding out after a long live run that DIR is
+            # a file would cost the whole run.
+            Path(args.out).mkdir(parents=True, exist_ok=True)
         if args.catalogue:
             lookup = fixture_lookup(args.catalogue)
         else:
@@ -716,16 +790,32 @@ def main(argv: list[str] | None = None) -> int:
         result = evaluate(args.file, lookup, fmt=args.format, limit=args.limit,
                           progress=progress)
         result["run"] = run
-    except BenchFormatError as exc:
+    except (BenchFormatError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     if cache is not None:
         result["cache"] = {"path": str(cache.path), "hits": cache.hits,
                            "stored": cache.stored, "unreadable_lines": cache.unreadable_lines}
+    exit_code = 0
+    if args.out:
+        from research_companion import store
+
+        out_dir = Path(args.out)
+        try:
+            store.atomic_write_text(out_dir / "refcheck_bench.json",
+                                    json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+            store.atomic_write_text(out_dir / "refcheck_bench.md", render_markdown(result))
+        except OSError as exc:
+            # The run is already done: say so, and still print the result.
+            print(f"error: could not write the result to {out_dir}: {exc}", file=sys.stderr)
+            exit_code = 2
+        else:
+            # stderr, so --json leaves stdout as nothing but the result
+            print(f"Results written to {out_dir}", file=sys.stderr)
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json
           else format_summary(result))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
