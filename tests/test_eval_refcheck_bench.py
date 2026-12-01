@@ -49,7 +49,9 @@ def test_rates_state_their_denominator_and_unreachable_is_excluded():
     m = rb.summarize(rows)
     assert m["fabricated"] == {
         "total": 4, "checked": 3, "detected": 2, "detected_as_suspect": 1,
-        "detected_as_not_found": 1, "missed": 1, "detection_rate": 0.6667}
+        "detected_as_not_found": 1, "missed": 1, "detection_rate": 0.6667,
+        "compared_types": {"total": 4, "checked": 3, "detected": 2,
+                           "detection_rate": 0.6667}}
     assert m["real"] == {
         "total": 6, "checked": 4, "accepted": 3, "falsely_accused": 1,
         "accused_as_suspect": 1, "accused_as_not_found": 0,
@@ -83,7 +85,8 @@ def test_per_type_breakdown_keeps_each_label_and_its_own_rate():
     per = {(g["type"], g["label"]): g for g in rb.summarize(rows)["per_type"]}
     assert per[("wrong_year", "fabricated")] == {
         "type": "wrong_year", "label": "fabricated", "total": 3, "checked": 2,
-        "not_checked": 1, "flagged": 1, "rate_name": "detection_rate", "rate": 0.5}
+        "not_checked": 1, "flagged": 1, "compared": True, "not_compared_reason": None,
+        "rate_name": "detection_rate", "rate": 0.5}
     assert per[("invented_title", "fabricated")]["rate"] == 1.0
     assert per[("valid", "real")]["rate_name"] == "false_accusation_rate"
     assert per[("valid", "real")]["rate"] == 0.5
@@ -212,7 +215,9 @@ def test_smoke_set_results_are_pinned():
     assert m["not_checked"] == {"total": 0, "real": 0, "fabricated": 0}
     assert m["fabricated"] == {
         "total": 15, "checked": 15, "detected": 11, "detected_as_suspect": 4,
-        "detected_as_not_found": 7, "missed": 4, "detection_rate": 0.7333}
+        "detected_as_not_found": 7, "missed": 4, "detection_rate": 0.7333,
+        "compared_types": {"total": 15, "checked": 15, "detected": 11,
+                           "detection_rate": 0.7333}}
     assert m["real"] == {
         "total": 15, "checked": 15, "accepted": 15, "falsely_accused": 0,
         "accused_as_suspect": 0, "accused_as_not_found": 0,
@@ -382,7 +387,7 @@ def test_cli_json_output_and_limit(capsys):
     assert data["metrics"]["entries_run"] == 5
     assert len(data["rows"]) == 5
     assert set(data["metrics"]["definitions"]) == {
-        "detection_rate", "false_accusation_rate", "not_checked"}
+        "detection_rate", "compared_types", "false_accusation_rate", "not_checked"}
 
 
 def test_cli_rejects_a_mismatched_file_with_the_expected_fields(tmp_path, capsys):
@@ -446,3 +451,75 @@ def test_the_validator_really_ignores_venue_and_year():
     rows = rb.run_bench([rb.BenchEntry(1, ref.raw, "fabricated", "future_date", ref)],
                         lambda r: record)
     assert rows[0]["status"] == "verified"
+
+
+# ---------------------------------------------------------------------------
+# hallucination types the checker does not compare
+# ---------------------------------------------------------------------------
+
+def test_every_real_hallmark_type_is_classified():
+    types = {e.type for e in rb.load_entries(HALLMARK_SAMPLE).entries if e.label == "fabricated"}
+    assert len(types) == 14
+    assert types == set(rb.HALLMARK_NOT_COMPARED) | set(rb.HALLMARK_COMPARED)
+    assert not set(rb.HALLMARK_NOT_COMPARED) & set(rb.HALLMARK_COMPARED)
+
+
+def test_not_compared_reasons_are_the_stated_ones():
+    assert rb.HALLMARK_NOT_COMPARED == {
+        "wrong_venue": "the venue is not compared",
+        "nonexistent_venue": "the venue is not compared",
+        "preprint_as_published": "the venue is not compared",
+        "future_date": "the year is not compared",
+        "arxiv_version_mismatch": "the venue and year are not compared"}
+
+
+def _five_rows():
+    return [_row("fabricated", "verified", type_="wrong_venue"),
+            _row("fabricated", "verified", type_="future_date"),
+            _row("fabricated", "suspect", type_="swapped_authors"),
+            _row("fabricated", "verified", type_="near_miss_title"),
+            _row("real", "verified", type_="valid")]
+
+
+def test_summary_marks_types_not_compared_and_keeps_them_in_the_headline():
+    m = rb.summarize(_five_rows())
+    assert (m["fabricated"]["detected"], m["fabricated"]["checked"]) == (1, 4)
+    assert m["fabricated"]["compared_types"] == {
+        "total": 2, "checked": 2, "detected": 1, "detection_rate": 0.5}
+    assert "compared_types" in m["definitions"]
+    g = {x["type"]: x for x in m["per_type"]}
+    assert g["wrong_venue"]["compared"] is False
+    assert g["wrong_venue"]["not_compared_reason"] == "the venue is not compared"
+    assert g["swapped_authors"]["compared"] is True
+    assert g["swapped_authors"]["not_compared_reason"] is None
+    assert g["valid"]["compared"] is True
+
+
+def test_compared_types_rate_is_none_when_there_are_none():
+    m = rb.summarize([_row("fabricated", "verified", type_="wrong_venue")])
+    assert m["fabricated"]["compared_types"] == {
+        "total": 0, "checked": 0, "detected": 0, "detection_rate": None}
+
+
+def test_an_unknown_type_counts_as_compared():
+    m = rb.summarize([_row("fabricated", "suspect", type_="some_new_type")])
+    assert m["fabricated"]["compared_types"]["checked"] == 1
+
+
+def test_a_not_checked_row_never_enters_the_compared_types_denominator():
+    m = rb.summarize([_row("fabricated", "unverified", checked=False, type_="swapped_authors"),
+                      _row("fabricated", "suspect", type_="swapped_authors")])
+    assert m["fabricated"]["compared_types"] == {
+        "total": 2, "checked": 1, "detected": 1, "detection_rate": 1.0}
+
+
+def test_format_summary_states_the_compared_types_rate_and_marks_the_rest():
+    rows = [{"line": i, "entry": "e", "reasons": [], "matched_title": None, **r}
+            for i, r in enumerate(_five_rows(), start=1)]
+    result = {"file": "f", "format": "hallmark", "usable_rows": 5, "skipped": [],
+              "limit": None, "metrics": rb.summarize(rows), "rows": rows}
+    text = rb.format_summary(result)
+    assert "  Among types the checker compares: 50.0% (1 of 2 checked)" in text
+    assert "(not compared: the venue is not compared)" in text
+    assert "(not compared: the year is not compared)" in text
+    assert "swapped_authors" in text and text.count("not compared:") == 2
