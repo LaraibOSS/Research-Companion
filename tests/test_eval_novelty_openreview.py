@@ -704,3 +704,65 @@ def test_complete_last_line_without_a_newline_is_kept(tmp_path):
     cp.write_bytes(cp.read_bytes().rstrip(b"\n"))
     _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
     assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a", "local:nv_b"}
+
+
+# ---------------------------------------------------------------------------
+# Arguments are checked before anything is spent
+# ---------------------------------------------------------------------------
+
+
+def test_main_rejects_an_out_that_is_a_file_before_running(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    not_a_dir = tmp_path / "out"
+    not_a_dir.write_text("in the way", encoding="utf-8")
+    calls: list[str] = []
+    rc = main([str(cases_file), "--out", str(not_a_dir)],
+              llm=_llm_for(_TWO, calls), search=_fake_search)
+    assert rc == 2 and calls == []
+    assert "error: " in capsys.readouterr().err
+
+
+def test_main_rejects_a_checkpoint_that_is_a_directory_before_running(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    calls: list[str] = []
+    rc = main([str(cases_file), "--checkpoint", str(tmp_path)],
+              llm=_llm_for(_TWO, calls), search=_fake_search)
+    assert rc == 2 and calls == []
+    assert "error: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("limit", ["0", "-1"])
+def test_main_rejects_a_limit_below_one(tmp_path, capsys, limit):
+    # cases[:-1] would silently drop the last case and report a smaller run.
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    calls: list[str] = []
+    with pytest.raises(SystemExit) as exc:
+        main([str(cases_file), f"--limit={limit}"], llm=_llm_for(_TWO, calls),
+             search=_fake_search)
+    assert exc.value.code == 2 and calls == []
+
+
+def test_run_cases_rejects_a_limit_below_one():
+    with pytest.raises(ValueError, match="limit"):
+        run_cases([], limit=-1)
+
+
+def test_result_is_still_printed_when_it_cannot_be_saved(tmp_path, capsys, monkeypatch):
+    # The run is paid for by the time the files are written. A failed write
+    # must not take the result with it.
+    real_write = store.atomic_write_text
+
+    def refuse_the_result(path, text):
+        # Only the harness's own files: the store writes through this too.
+        if Path(path).name.startswith("novelty_openreview."):
+            raise OSError("disk full")
+        real_write(path, text)
+
+    monkeypatch.setattr(store, "atomic_write_text", refuse_the_result)
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    rc = main([str(cases_file), "--out", str(tmp_path / "out")],
+              llm=_llm_for(_TWO), search=_fake_search)
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "disk full" in captured.err
+    assert captured.out.startswith("papers: 2 assessed of 2 (0 not assessed)")
