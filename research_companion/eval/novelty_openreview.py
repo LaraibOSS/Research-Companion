@@ -574,6 +574,9 @@ def run_cases(
     from research_companion.store import load_text
 
     if limit is not None:
+        if limit < 1:
+            # cases[:-1] would quietly run all but the last case.
+            raise ValueError("run_cases: limit must be at least 1")
         cases = cases[:limit]
     done: dict[str, dict] = {}
     header: dict = {}
@@ -694,6 +697,27 @@ def render_markdown(result: dict) -> str:
 # main
 # ---------------------------------------------------------------------------
 
+def _at_least_one(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _prepare_paths(out: str | None, checkpoint: str | None) -> None:
+    """Make sure the result and the checkpoint can be written, before the run.
+
+    Raises OSError otherwise. Finding out after the last paper that the
+    output directory is a file would cost the whole run.
+    """
+    if out:
+        Path(out).mkdir(parents=True, exist_ok=True)
+    if checkpoint:
+        cp = Path(checkpoint)
+        cp.parent.mkdir(parents=True, exist_ok=True)
+        with cp.open("a", encoding="utf-8"):
+            pass
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -710,7 +734,7 @@ def main(
         help="Path to a JSONL file with evaluation cases "
              '(each line: {"paper_id": "...", "human_novelty": 1-5})',
     )
-    parser.add_argument("--limit", type=int, default=None, metavar="N",
+    parser.add_argument("--limit", type=_at_least_one, default=None, metavar="N",
                         help="run only the first N usable cases")
     parser.add_argument("--checkpoint", metavar="FILE", default=None,
                         help="record each finished paper here; a later run with the same "
@@ -742,12 +766,30 @@ def main(
         )
 
     try:
+        _prepare_paths(args.out, args.checkpoint)
         cases, skipped = load_cases(args.cases)
         result = run_cases(cases, llm=llm, search=search, limit=args.limit, run=run,
                            skipped_rows=skipped, checkpoint=args.checkpoint)
-    except BenchFormatError as exc:
+    except (BenchFormatError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+    exit_code = 0
+    if args.out:
+        from research_companion import store
+
+        out_dir = Path(args.out)
+        try:
+            store.atomic_write_text(out_dir / "novelty_openreview.json",
+                                    json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+            store.atomic_write_text(out_dir / "novelty_openreview.md", render_markdown(result))
+        except OSError as exc:
+            # The run is already paid for: say so, and still print the result.
+            print(f"error: could not write the result to {out_dir}: {exc}", file=sys.stderr)
+            exit_code = 2
+        else:
+            # stderr, so --json leaves stdout as nothing but the result
+            print(f"Results written to {out_dir}", file=sys.stderr)
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -759,18 +801,7 @@ def main(
             print(f"  {row['paper_id']}  human={row['human_novelty']}"
                   f"  system={_system_score(row)}{why}")
 
-    if args.out:
-        from research_companion.store import atomic_write_text
-
-        out_dir = Path(args.out)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(out_dir / "novelty_openreview.json",
-                          json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-        atomic_write_text(out_dir / "novelty_openreview.md", render_markdown(result))
-        # stderr, so --json leaves stdout as nothing but the result
-        print(f"Results written to {out_dir}", file=sys.stderr)
-
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
