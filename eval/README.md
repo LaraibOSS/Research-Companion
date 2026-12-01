@@ -83,10 +83,13 @@ are never dropped silently.
 
 ```bash
 python -m research_companion.eval.novelty_openreview cases.jsonl \
-    --limit 5 --checkpoint eval/results/novelty_checkpoint.jsonl --out eval/results/
+    --limit 5 --checkpoint novelty_run/checkpoint.jsonl --out novelty_run/
 ```
 
-- `--limit N` runs only the first N usable cases. Start with a few.
+Write to a directory of your own, as above. `--out eval/results/` would
+replace the committed pilot files described below.
+
+- `--limit N` runs only the first N usable cases (N at least 1). Start with a few.
 - `--checkpoint FILE` appends each finished paper to FILE as one JSONL line.
   Re-running with the same file reuses those papers without calling the model
   again, so an interrupted run resumes.
@@ -98,13 +101,17 @@ python -m research_companion.eval.novelty_openreview cases.jsonl \
     refused before any model call. Use one checkpoint file per run
     configuration.
   - A reused paper takes its `human_novelty` from the current cases file, so
-    correcting a label does not need a paid re-run. The checkpoint keeps each
-    claim's verdict and confidence.
+    correcting a label does not need a paid re-run. Its score is computed
+    again from the claim verdicts and confidences kept in the checkpoint, so
+    reused and new papers are always scored by the same rules.
   - A last line cut off by a crash is ignored.
 - `--provider P --model M` choose the model; otherwise the configured default.
 - `--out DIR` writes `novelty_openreview.json` and a `novelty_openreview.md`
-  generated from it.
-- `--json` prints the full result on stdout and nothing else.
+  generated from it. The directory and the checkpoint file are checked before
+  the run starts. If the result still cannot be saved at the end, it is
+  printed anyway and the exit code is 2.
+- `--json` prints the full result on stdout and nothing else; progress
+  notices from the agents go to stderr.
 
 ### What counts as assessed
 
