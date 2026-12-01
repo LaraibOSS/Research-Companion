@@ -21,6 +21,7 @@ from research_companion.eval.novelty_openreview import (
     load_cases,
     load_checkpoint,
     main,
+    paper_record,
     permutation_pvalue,
     render_markdown,
     run_cases,
@@ -627,3 +628,79 @@ def test_missing_extraction_is_named_as_the_reason():
     assert reason.startswith("agent run failed: ")
     assert "extraction" in reason
     assert "dependency failed" not in reason
+
+
+# ---------------------------------------------------------------------------
+# The harness fails closed by itself, whatever it is handed
+# ---------------------------------------------------------------------------
+
+
+def test_score_ignores_a_confidence_that_is_not_a_finite_number():
+    claims = [{"verdict": "novel", "confidence": float("nan")},
+              {"verdict": "overlaps", "confidence": 1.0}]
+    assert score_paper(claims) == 2.0
+    assert score_paper([{"verdict": "novel", "confidence": None},
+                        {"verdict": "overlaps", "confidence": "high"}]) == 3.5
+
+
+def test_record_survives_claims_with_no_usable_verdict_or_confidence():
+    from research_companion.agents.base import AgentResult
+
+    novelty = AgentResult(agent="novelty", ok=True, data={"claims": [
+        {"verdict": None, "confidence": None},
+        {"verdict": ["novel"], "confidence": "high"},
+        "not a claim",
+    ]})
+    rec = paper_record({"paper_id": "local:nv_a", "human_novelty": 4}, {"novelty": novelty})
+    assert rec["assessed"] is False and rec["model_score"] is None
+    assert rec["verdict_counts"] == {"unassessed": 3}
+    assert rec["reason"] == "no claim received a verdict"
+    json.dumps(rec)  # must be writable to the checkpoint
+
+
+def test_reused_record_is_rescored_from_its_claims(tmp_path, monkeypatch):
+    # The checkpoint keeps each claim's verdict so that a change to the score
+    # map is applied to old and new papers alike, not mixed within one result.
+    cp = tmp_path / "cp.jsonl"
+    script = {"local:nv_a": [("novel", 1.0)]}
+    first = _run(script, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    assert first["papers"][0]["model_score"] == 5.0
+
+    monkeypatch.setitem(VERDICT_SCORES, "novel", 4.0)
+    calls: list[str] = []
+    second = _run(script, {"local:nv_a": 4}, run=_RUN, checkpoint=cp, calls=calls)
+    assert calls == []
+    assert second["papers"][0]["model_score"] == 4.0
+
+
+def test_reused_record_cannot_carry_a_score_its_claims_do_not_support(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    cp.write_text(
+        json.dumps({"header": checkpoint_header(_RUN)}) + "\n"
+        + json.dumps({"paper_id": "local:nv_a", "assessed": True, "model_score": 5.0,
+                      "claims": [{"verdict": "unassessed", "confidence": 1.0}]}) + "\n",
+        encoding="utf-8",
+    )
+    r = _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    rec = r["papers"][0]
+    assert rec["assessed"] is False and rec["model_score"] is None
+    assert rec["reason"] == "no claim received a verdict"
+
+
+def test_checkpoint_record_without_claims_is_refused(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    cp.write_text(
+        json.dumps({"header": checkpoint_header(_RUN)}) + "\n"
+        + json.dumps({"paper_id": "local:nv_a"}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(BenchFormatError, match="line 2"):
+        load_checkpoint(cp, checkpoint_header(_RUN))
+
+
+def test_complete_last_line_without_a_newline_is_kept(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    cp.write_bytes(cp.read_bytes().rstrip(b"\n"))
+    _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a", "local:nv_b"}
