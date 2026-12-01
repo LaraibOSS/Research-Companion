@@ -168,8 +168,17 @@ def _last_name(author: str) -> str:
     else:
         parts = author.split()
         surname = parts[-1] if parts else ""
-    return re.sub(r"[^a-z0-9]", "", surname.lower())
+    # Fold accents before dropping what is left: without this "Erdoğmuş"
+    # became "erdomu" and no longer matched "Erdogmus".
+    return re.sub(r"[^a-z0-9]", "", _fold(surname).lower().translate(_UNDECOMPOSED))
 
+
+#: Letters that Unicode does not decompose into a base letter and an accent,
+#: with the plain spelling people type for them.
+_UNDECOMPOSED = str.maketrans({
+    "ł": "l", "ø": "o", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe",
+    "ı": "i", "þ": "th",
+})
 
 def author_overlap(claimed: list[str], authoritative: list[str]) -> float:
     """Fraction of `claimed` authors whose surname appears in `authoritative`.

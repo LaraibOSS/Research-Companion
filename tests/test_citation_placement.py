@@ -73,8 +73,11 @@ class TestParseAuthorYearMarkers:
         assert self._pairs("a normal aside (see figure 3) with no year") == set()
 
     def test_accented_surname_normalized(self):
-        # "Gutiérrez" -> normalized surname loses the accent (matches library norm).
-        assert ("gutirrez", 2024) in self._pairs("Gutiérrez et al. (2024)")
+        # "Gutiérrez" -> the accent is folded to its base letter, so it pairs
+        # with a library entry spelled "Gutierrez". (It used to drop the
+        # letter, giving "gutirrez", which matched only another accented copy.)
+        assert ("gutierrez", 2024) in self._pairs("Gutiérrez et al. (2024)")
+        assert ("gutierrez", 2024) in self._pairs("Gutierrez et al. (2024)")
 
 
 class TestLibraryAuthorYearIndex:
