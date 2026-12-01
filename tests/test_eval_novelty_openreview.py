@@ -600,3 +600,30 @@ def test_json_output_stays_parseable_when_the_agents_print(tmp_path, capsys):
     captured = capsys.readouterr()
     assert json.loads(captured.out)["n_cases"] == 2
     assert "without cached extraction" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# A failed run names what actually failed
+# ---------------------------------------------------------------------------
+
+
+def test_failed_search_is_named_as_the_reason():
+    def search(query: str):
+        raise ConnectionError("S2 unreachable")
+
+    case = _seed("local:nv_a", 4)
+    r = run_cases([case], llm=_llm_for({"local:nv_a": [("novel", 1.0)]}), search=search)
+    assert r["papers"][0]["reason"] == "agent run failed: S2 unreachable"
+    assert r["papers"][0]["prior_art_count"] is None
+
+
+def test_missing_extraction_is_named_as_the_reason():
+    store.PaperMetadata(paper_id="local:nv_a", title="Test paper local:nv_a",
+                        authors=["A"]).save()
+    store.save_text("local:nv_a", "Fulltext. We propose X here.")
+    r = run_cases([{"paper_id": "local:nv_a", "human_novelty": 4.0}],
+                  llm=_llm_for({"local:nv_a": [("novel", 1.0)]}), search=_fake_search)
+    reason = r["papers"][0]["reason"]
+    assert reason.startswith("agent run failed: ")
+    assert "extraction" in reason
+    assert "dependency failed" not in reason

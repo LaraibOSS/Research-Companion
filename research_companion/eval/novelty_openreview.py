@@ -270,10 +270,15 @@ def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> 
         record["reason"] = REASON_NO_TEXT
         return record
     if novelty is None or not novelty.ok:
+        # Report the first agent that actually failed. Everything after it is
+        # "dependency failed: <name>", which says where the run stopped, not why.
+        errors = [
+            r.error for r in (results.get("ingest"), priorart, novelty)
+            if r is not None and r.error
+        ]
         error = next(
-            (r.error for r in (novelty, priorart, results.get("ingest"))
-             if r is not None and r.error),
-            "no novelty result",
+            (e for e in errors if not e.startswith("dependency failed:")),
+            errors[0] if errors else "no novelty result",
         )
         record["error"] = error
         record["reason"] = REASON_RUN_FAILED + error
