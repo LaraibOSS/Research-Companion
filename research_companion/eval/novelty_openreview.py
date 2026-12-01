@@ -23,9 +23,16 @@ Verdict → score map
     overlaps     → 2.0
     anticipated  → 1.0
 
-Paper score = confidence-weighted mean over claims.
-If total confidence is 0 (all claims have confidence 0), use a plain mean.
-If there are no claims, the score is 3.0 (neutral).
+Paper score = confidence-weighted mean over the claims that received one of
+those four verdicts. If their confidences sum to 0, a plain mean.
+
+What gets no score
+------------------
+There is no neutral score. A claim whose verdict is anything else (the agent
+writes "unassessed") is left out of its paper's score. A paper is *not
+assessed* -- no score, a stated reason, outside the correlation -- when it has
+no text in the store, its agent run failed, no claims were extracted, or no
+claim received a verdict.
 
 Rank correlation
 ----------------
@@ -53,7 +60,12 @@ VERDICT_SCORES: dict[str, float] = {
     "anticipated": 1.0,
 }
 
-_NEUTRAL_SCORE = 3.0
+ASSESSED_VERDICTS: tuple[str, ...] = ("novel", "incremental", "overlaps", "anticipated")
+
+REASON_NO_TEXT = "no text in the store for this paper"
+REASON_NO_CLAIMS = "no claims were extracted"
+REASON_NO_VERDICT = "no claim received a verdict"
+REASON_RUN_FAILED = "agent run failed: "
 
 
 # ---------------------------------------------------------------------------
@@ -138,30 +150,85 @@ def load_cases(path: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# _score_paper: map claim list to a 1-5 float
+# score_paper / paper_record
 # ---------------------------------------------------------------------------
 
-def _score_paper(claims: list[dict]) -> float:
-    """Map a list of novelty claims to a 1-5 score.
+def score_paper(claims: list[dict]) -> float | None:
+    """The 1-5 score of a paper, from the claims that received a verdict.
 
-    Score = confidence-weighted mean of per-claim scores.
-    Falls back to plain mean if total confidence == 0.
-    Returns _NEUTRAL_SCORE (3.0) if there are no claims.
+    Confidence-weighted mean of the per-claim scores; a plain mean when the
+    confidences sum to 0. None when no claim received a verdict: a paper the
+    check could not assess has no score, not a middling one.
     """
-    if not claims:
-        return _NEUTRAL_SCORE
+    assessed = [c for c in claims if c.get("verdict") in ASSESSED_VERDICTS]
+    if not assessed:
+        return None
+    scores = [VERDICT_SCORES[c["verdict"]] for c in assessed]
+    weights = [float(c.get("confidence", 0.0)) for c in assessed]
+    total = sum(weights)
+    if total == 0.0:
+        return sum(scores) / len(scores)
+    return sum(s * w for s, w in zip(scores, weights, strict=True)) / total
 
-    total_confidence = sum(float(c.get("confidence", 0.0)) for c in claims)
-    claim_scores = [VERDICT_SCORES.get(c.get("verdict"), _NEUTRAL_SCORE) for c in claims]
 
-    if total_confidence == 0.0:
-        return sum(claim_scores) / len(claim_scores)
+def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> dict:
+    """One paper's row: its score, or why it has none.
 
-    weighted = sum(
-        claim_scores[i] * float(claims[i].get("confidence", 0.0))
-        for i in range(len(claims))
-    )
-    return weighted / total_confidence
+    *results* is what ``run_agents`` returned for the paper (None when the
+    agents were not run). ``error`` is set only when the run itself failed,
+    which is what a resumed run retries; ``reason`` says why any not-assessed
+    paper has no score.
+    """
+    results = results or {}
+    novelty = results.get("novelty")
+    priorart = results.get("priorart")
+    record = {
+        "paper_id": case["paper_id"],
+        "human_novelty": float(case["human_novelty"]),
+        "assessed": False,
+        "model_score": None,
+        "reason": "",
+        "error": "",
+        "claims_total": 0,
+        "claims_assessed": 0,
+        "verdict_counts": {},
+        "claims": [],
+        "prior_art_count": (
+            priorart.data.get("count") if priorart is not None and priorart.ok else None
+        ),
+    }
+    if no_text:
+        record["reason"] = REASON_NO_TEXT
+        return record
+    if novelty is None or not novelty.ok:
+        error = next(
+            (r.error for r in (novelty, priorart, results.get("ingest"))
+             if r is not None and r.error),
+            "no novelty result",
+        )
+        record["error"] = error
+        record["reason"] = REASON_RUN_FAILED + error
+        return record
+
+    claims = [
+        {"verdict": c.get("verdict"), "confidence": float(c.get("confidence", 0.0))}
+        for c in novelty.data.get("claims", [])
+    ]
+    counts: dict[str, int] = {}
+    for c in claims:
+        counts[c["verdict"]] = counts.get(c["verdict"], 0) + 1
+    record["claims"] = claims
+    record["claims_total"] = len(claims)
+    record["claims_assessed"] = sum(1 for c in claims if c["verdict"] in ASSESSED_VERDICTS)
+    record["verdict_counts"] = counts
+
+    score = score_paper(claims)
+    if score is None:
+        record["reason"] = REASON_NO_VERDICT if claims else REASON_NO_CLAIMS
+        return record
+    record["assessed"] = True
+    record["model_score"] = score
+    return record
 
 
 # ---------------------------------------------------------------------------
@@ -189,9 +256,7 @@ def run_cases(
 
     Returns
     -------
-    dict with keys:
-        ``papers``: list of per-paper dicts (paper_id, human_novelty, model_score).
-        ``rank_agreement``: Spearman rank correlation float in [-1, 1].
+    dict with ``papers``: one record per case (see ``paper_record``).
     """
     from research_companion.agents.base import AgentContext
     from research_companion.agents.bus import Bus
@@ -199,6 +264,7 @@ def run_cases(
     from research_companion.agents.novelty import NoveltyAgent
     from research_companion.agents.orchestrator import run_agents
     from research_companion.agents.priorart import PriorArtAgent
+    from research_companion.store import load_text
 
     overrides: dict = {}
     if llm is not None:
@@ -206,44 +272,20 @@ def run_cases(
     if search is not None:
         overrides["_search"] = search
 
-    paper_rows: list[dict] = []
-
+    records: list[dict] = []
     for case in cases:
         paper_id = case["paper_id"]
-        human_novelty = float(case["human_novelty"])
-
-        ctx = AgentContext(
-            paper_id=paper_id,
-            bus=Bus(),
-            data=dict(overrides),
-        )
+        # No text means nothing to assess. Checked here so the model is never
+        # paid to read an empty paper.
+        if not (load_text(paper_id) or "").strip():
+            records.append(paper_record(case, None, no_text=True))
+            continue
+        ctx = AgentContext(paper_id=paper_id, bus=Bus(), data=dict(overrides))
         agents = [IngestAgent(), PriorArtAgent(), NoveltyAgent()]
         results = asyncio.run(run_agents(agents, ctx))
+        records.append(paper_record(case, results))
 
-        novelty_result = results.get("novelty")
-        agent_ok = bool(novelty_result and novelty_result.ok)
-        if agent_ok:
-            claims = novelty_result.data.get("claims", [])
-            model_score = _score_paper(claims)
-        else:
-            # Agent failed — use neutral score so we still include the row
-            model_score = _NEUTRAL_SCORE
-
-        paper_rows.append({
-            "paper_id": paper_id,
-            "human_novelty": human_novelty,
-            "model_score": model_score,
-            "agent_ok": agent_ok,
-        })
-
-    human_scores = [r["human_novelty"] for r in paper_rows]
-    model_scores = [r["model_score"] for r in paper_rows]
-    ra = rank_correlation(human_scores, model_scores)
-
-    return {
-        "papers": paper_rows,
-        "rank_agreement": ra,
-    }
+    return {"papers": records}
 
 
 # ---------------------------------------------------------------------------
@@ -284,14 +326,10 @@ def main(argv: list[str] | None = None) -> int:
     cases = load_cases(args.cases)
     result = run_cases(cases)
 
-    print(f"rank_agreement (Spearman): {result['rank_agreement']:.4f}")
     print(f"papers evaluated: {len(result['papers'])}")
     for row in result["papers"]:
-        print(
-            f"  {row['paper_id']}"
-            f"  human={row['human_novelty']:.1f}"
-            f"  model={row['model_score']:.2f}"
-        )
+        model = "n/a" if row["model_score"] is None else f"{row['model_score']:.2f}"
+        print(f"  {row['paper_id']}  human={row['human_novelty']:.1f}  model={model}")
 
     if args.out:
         out_dir = Path(args.out)
