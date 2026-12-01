@@ -48,11 +48,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import random
 import sys
 from collections.abc import Callable
 from pathlib import Path
+
+from research_companion.eval._common import read_jsonl
 
 # ---------------------------------------------------------------------------
 # Public constants
@@ -153,28 +156,46 @@ def permutation_pvalue(a: list[float], b: list[float], *,
 # load_cases
 # ---------------------------------------------------------------------------
 
-def load_cases(path: str) -> list[dict]:
-    """Load evaluation cases from a JSONL file.
+def _usable_score(value: object) -> float | None:
+    """*value* as a reviewer score, or None when it is not a number from 1 to 5."""
+    # bool is an int in Python; "true" is not a score.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    score = float(value)
+    if not math.isfinite(score) or not 1.0 <= score <= 5.0:
+        return None
+    return score
 
-    Each line must contain at least ``paper_id`` (str) and
-    ``human_novelty`` (float 1-5).  Papers must already be in the store.
+
+def load_cases(path: str | Path) -> tuple[list[dict], list[dict]]:
+    """Read a cases file: ``(usable cases, skipped rows)``.
+
+    A usable case has a ``paper_id`` and a ``human_novelty`` from 1 to 5;
+    other keys on the row are kept. A row that cannot be used -- not JSON, a
+    missing field, a score that is not a number in range, a paper already
+    listed -- comes back in the second list as ``{"line", "reason"}`` so the
+    run can report it. It is never dropped silently and never stops the run.
     """
     cases: list[dict] = []
-    with open(path, encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"cases.jsonl line {lineno}: invalid JSON — {exc}") from exc
-            if "paper_id" not in obj or "human_novelty" not in obj:
-                raise ValueError(
-                    f"cases.jsonl line {lineno}: missing 'paper_id' or 'human_novelty'"
-                )
-            cases.append(obj)
-    return cases
+    skipped: list[dict] = []
+    seen: set[str] = set()
+    for line, obj, error in read_jsonl(path):
+        if obj is None:
+            reason = error
+        elif not obj.get("paper_id") or not isinstance(obj["paper_id"], str):
+            reason = "missing 'paper_id'"
+        elif "human_novelty" not in obj:
+            reason = "missing 'human_novelty'"
+        elif _usable_score(obj["human_novelty"]) is None:
+            reason = "'human_novelty' is not a number between 1 and 5"
+        elif obj["paper_id"] in seen:
+            reason = "duplicate paper_id"
+        else:
+            seen.add(obj["paper_id"])
+            cases.append({**obj, "human_novelty": _usable_score(obj["human_novelty"])})
+            continue
+        skipped.append({"line": line, "reason": reason})
+    return cases, skipped
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
-    cases = load_cases(args.cases)
+    cases, _skipped = load_cases(args.cases)
     result = run_cases(cases)
 
     print(f"papers evaluated: {len(result['papers'])}")

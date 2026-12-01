@@ -15,6 +15,7 @@ import pytest
 from research_companion import store
 from research_companion.eval.novelty_openreview import (
     VERDICT_SCORES,
+    load_cases,
     permutation_pvalue,
     run_cases,
     score_paper,
@@ -241,3 +242,36 @@ def test_claim_totals_cover_every_paper():
     r = _run(script, {"local:nv_a": 4, "local:nv_b": 2})
     assert r["claims"] == {"total": 3, "assessed": 2,
                            "by_verdict": {"novel": 1, "overlaps": 1, "unassessed": 1}}
+
+
+# ---------------------------------------------------------------------------
+# Reading cases: a row that cannot be used is listed, not fatal and not lost
+# ---------------------------------------------------------------------------
+
+
+def test_bad_rows_are_listed_with_line_numbers(tmp_path):
+    rows = [
+        '{"paper_id": "local:nv_a", "human_novelty": 4, "title": "Kept"}',
+        "not json",
+        '{"human_novelty": 3}',
+        '{"paper_id": "local:nv_b"}',
+        '{"paper_id": "local:nv_c", "human_novelty": "high"}',
+        '{"paper_id": "local:nv_d", "human_novelty": true}',
+        '{"paper_id": "local:nv_e", "human_novelty": 7}',
+        '{"paper_id": "local:nv_f", "human_novelty": NaN}',
+        '{"paper_id": "local:nv_a", "human_novelty": 2}',
+    ]
+    path = tmp_path / "cases.jsonl"
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    cases, skipped = load_cases(path)
+
+    assert cases == [{"paper_id": "local:nv_a", "human_novelty": 4.0, "title": "Kept"}]
+    assert [s["line"] for s in skipped] == [2, 3, 4, 5, 6, 7, 8, 9]
+    reasons = {s["line"]: s["reason"] for s in skipped}
+    assert reasons[2].startswith("not valid JSON")
+    assert reasons[3] == "missing 'paper_id'"
+    assert reasons[4] == "missing 'human_novelty'"
+    for line in (5, 6, 7, 8):
+        assert reasons[line] == "'human_novelty' is not a number between 1 and 5"
+    assert reasons[9] == "duplicate paper_id"
