@@ -587,3 +587,16 @@ def test_main_reports_an_unreadable_cases_file(tmp_path, capsys):
     rc = main([str(tmp_path / "missing.jsonl")], llm=_llm_for({}), search=_fake_search)
     assert rc == 2
     assert "Cannot read" in capsys.readouterr().err
+
+
+def test_json_output_stays_parseable_when_the_agents_print(tmp_path, capsys):
+    # A paper that was added but never built makes the graph build print a
+    # notice to stdout on every agent run. It must not land in the --json output.
+    store.PaperMetadata(paper_id="local:nv_unbuilt", title="Unbuilt", authors=["A"]).save()
+    store.save_text("local:nv_unbuilt", "Some text.")
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    rc = main([str(cases_file), "--json"], llm=_llm_for(_TWO), search=_fake_search)
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["n_cases"] == 2
+    assert "without cached extraction" in captured.err

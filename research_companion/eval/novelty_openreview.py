@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import math
 import os
@@ -544,7 +545,10 @@ def run_cases(
             continue
         ctx = AgentContext(paper_id=paper_id, bus=Bus(), data=dict(overrides))
         agents = [IngestAgent(), PriorArtAgent(), NoveltyAgent()]
-        results = asyncio.run(run_agents(agents, ctx))
+        # The agents print progress to stdout (the graph build does). Send it
+        # to stderr, so stdout carries only what this harness prints.
+        with contextlib.redirect_stdout(sys.stderr):
+            results = asyncio.run(run_agents(agents, ctx))
         record = paper_record(case, results)
         records.append(record)
         # A failed run is not recorded: an outage must not become a permanent
