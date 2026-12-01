@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from research_companion import store
 from research_companion.eval.novelty_openreview import (
     VERDICT_SCORES,
+    permutation_pvalue,
     run_cases,
     score_paper,
 )
@@ -95,6 +98,12 @@ def _only_record(script, *, human: float = 4, text: bool = True, calls=None) -> 
     return record
 
 
+def _run(script, humans: dict[str, float], *, calls=None, **kwargs) -> dict:
+    """Seed every paper in *script* with its reviewer score and run them all."""
+    cases = [_seed(pid, humans[pid]) for pid in script]
+    return run_cases(cases, llm=_llm_for(script, calls), search=_fake_search, **kwargs)
+
+
 # ---------------------------------------------------------------------------
 # Scoring: only claims with a real verdict count
 # ---------------------------------------------------------------------------
@@ -170,3 +179,65 @@ def test_paper_without_text_is_not_assessed_and_costs_nothing():
     assert rec["assessed"] is False and rec["model_score"] is None
     assert rec["reason"] == "no text in the store for this paper"
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# The result: agreement over assessed papers only, with denominators
+# ---------------------------------------------------------------------------
+
+_ORDERED = {
+    "local:nv_a": [("anticipated", 1.0)],
+    "local:nv_b": [("overlaps", 1.0)],
+    "local:nv_c": [("incremental", 1.0)],
+    "local:nv_d": [("novel", 1.0)],
+}
+_ORDERED_HUMANS = {"local:nv_a": 1, "local:nv_b": 2, "local:nv_c": 3, "local:nv_d": 4}
+
+
+def test_not_assessed_papers_are_outside_the_correlation():
+    # nv_e fails. Its reviewer score is the highest, so counting it at any
+    # middling score would break the perfect rank order of the other four.
+    script = {**_ORDERED, "local:nv_e": [("BROKEN", 1.0)]}
+    r = _run(script, {**_ORDERED_HUMANS, "local:nv_e": 5})
+    assert (r["n_cases"], r["n_assessed"], r["n_not_assessed"]) == (5, 4, 1)
+    assert r["rank_agreement"] == pytest.approx(1.0)
+    assert r["agreement_note"] == ""
+
+
+def test_p_value_is_the_permutation_test_on_the_assessed_pairs():
+    script = {**_ORDERED, "local:nv_e": [("BROKEN", 1.0)]}
+    r = _run(script, {**_ORDERED_HUMANS, "local:nv_e": 5})
+    assessed = [p for p in r["papers"] if p["assessed"]]
+    assert len(assessed) == 4
+    assert r["permutation_p"] == permutation_pvalue(
+        [p["human_novelty"] for p in assessed], [p["model_score"] for p in assessed])
+
+
+def test_fewer_than_three_assessed_gives_none_not_zero():
+    script = {"local:nv_a": [("novel", 1.0)], "local:nv_b": [("overlaps", 1.0)]}
+    r = _run(script, {"local:nv_a": 4, "local:nv_b": 2})
+    assert r["rank_agreement"] is None and r["permutation_p"] is None
+    assert r["agreement_note"] == "2 assessed, at least 3 needed"
+
+
+def test_identical_model_scores_give_none_not_zero():
+    script = {pid: [("novel", 1.0)] for pid in ("local:nv_a", "local:nv_b", "local:nv_c")}
+    r = _run(script, {"local:nv_a": 2, "local:nv_b": 3, "local:nv_c": 4})
+    assert r["n_assessed"] == 3
+    assert r["rank_agreement"] is None and r["permutation_p"] is None
+    assert r["agreement_note"] == "model scores do not vary"
+
+
+def test_identical_reviewer_scores_give_none_not_zero():
+    script = {"local:nv_a": [("novel", 1.0)], "local:nv_b": [("overlaps", 1.0)],
+              "local:nv_c": [("anticipated", 1.0)]}
+    r = _run(script, {"local:nv_a": 3, "local:nv_b": 3, "local:nv_c": 3})
+    assert r["rank_agreement"] is None and r["permutation_p"] is None
+    assert r["agreement_note"] == "reviewer scores do not vary"
+
+
+def test_claim_totals_cover_every_paper():
+    script = {"local:nv_a": [("novel", 1.0), ("maybe", 1.0)], "local:nv_b": [("overlaps", 1.0)]}
+    r = _run(script, {"local:nv_a": 4, "local:nv_b": 2})
+    assert r["claims"] == {"total": 3, "assessed": 2,
+                           "by_verdict": {"novel": 1, "overlaps": 1, "unassessed": 1}}

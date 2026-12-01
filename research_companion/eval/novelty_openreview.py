@@ -38,6 +38,10 @@ Rank correlation
 ----------------
 Spearman rank correlation implemented inline (no scipy):
   rank both lists with average-rank for ties, then Pearson on the ranks.
+Computed over assessed papers only, with a seeded two-sided permutation
+p-value. With fewer than three assessed papers, or when either list of scores
+does not vary, both are None and the result says why: an agreement that
+cannot be computed is not an agreement of 0.
 """
 from __future__ import annotations
 
@@ -45,6 +49,7 @@ import argparse
 import asyncio
 import json
 import os
+import random
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -66,6 +71,10 @@ REASON_NO_TEXT = "no text in the store for this paper"
 REASON_NO_CLAIMS = "no claims were extracted"
 REASON_NO_VERDICT = "no claim received a verdict"
 REASON_RUN_FAILED = "agent run failed: "
+
+# Below this many assessed papers a rank correlation says nothing; it is
+# reported as not computed rather than as a number.
+MIN_ASSESSED_FOR_CORRELATION = 3
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +128,25 @@ def rank_correlation(a: list[float], b: list[float]) -> float:
     if denom_a == 0 or denom_b == 0:
         return 0.0
     return num / (denom_a * denom_b)
+
+
+def permutation_pvalue(a: list[float], b: list[float], *,
+                       n_perm: int = 10_000, seed: int = 42) -> float:
+    """Two-sided permutation p-value for the rank correlation of *a* and *b*.
+
+    How often does a random pairing of the two lists give a |Spearman rho| at
+    least as large as the observed one? Seeded and dependency-free.
+    """
+    observed = abs(rank_correlation(a, b))
+    rng = random.Random(seed)
+    b_shuffled = list(b)
+    hits = 0
+    for _ in range(n_perm):
+        rng.shuffle(b_shuffled)
+        if abs(rank_correlation(a, b_shuffled)) >= observed:
+            hits += 1
+    # +1 correction avoids p == 0 from finite permutations
+    return (hits + 1) / (n_perm + 1)
 
 
 # ---------------------------------------------------------------------------
@@ -232,6 +260,51 @@ def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> 
 
 
 # ---------------------------------------------------------------------------
+# summarise
+# ---------------------------------------------------------------------------
+
+def summarise(records: list[dict]) -> dict:
+    """The run's result: agreement over assessed papers, and what was left out.
+
+    Not-assessed papers are counted in ``n_not_assessed`` and stay in
+    ``papers`` with their reasons; they take no part in ``rank_agreement`` or
+    ``permutation_p``. When the agreement cannot be computed both are None and
+    ``agreement_note`` says why.
+    """
+    assessed = [r for r in records if r["assessed"]]
+    human = [r["human_novelty"] for r in assessed]
+    model = [r["model_score"] for r in assessed]
+
+    note = ""
+    if len(assessed) < MIN_ASSESSED_FOR_CORRELATION:
+        note = f"{len(assessed)} assessed, at least {MIN_ASSESSED_FOR_CORRELATION} needed"
+    elif len(set(model)) < 2:
+        note = "model scores do not vary"
+    elif len(set(human)) < 2:
+        note = "reviewer scores do not vary"
+
+    by_verdict: dict[str, int] = {}
+    for r in records:
+        for verdict, n in r["verdict_counts"].items():
+            by_verdict[verdict] = by_verdict.get(verdict, 0) + n
+
+    return {
+        "n_cases": len(records),
+        "n_assessed": len(assessed),
+        "n_not_assessed": len(records) - len(assessed),
+        "rank_agreement": None if note else rank_correlation(human, model),
+        "permutation_p": None if note else permutation_pvalue(human, model),
+        "agreement_note": note,
+        "claims": {
+            "total": sum(r["claims_total"] for r in records),
+            "assessed": sum(r["claims_assessed"] for r in records),
+            "by_verdict": dict(sorted(by_verdict.items())),
+        },
+        "papers": records,
+    }
+
+
+# ---------------------------------------------------------------------------
 # run_cases
 # ---------------------------------------------------------------------------
 
@@ -256,7 +329,8 @@ def run_cases(
 
     Returns
     -------
-    dict with ``papers``: one record per case (see ``paper_record``).
+    The run's result (see ``summarise``); ``papers`` has one record per case
+    (see ``paper_record``).
     """
     from research_companion.agents.base import AgentContext
     from research_companion.agents.bus import Bus
@@ -285,7 +359,7 @@ def run_cases(
         results = asyncio.run(run_agents(agents, ctx))
         records.append(paper_record(case, results))
 
-    return {"papers": records}
+    return summarise(records)
 
 
 # ---------------------------------------------------------------------------
