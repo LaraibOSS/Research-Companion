@@ -1,6 +1,7 @@
 """Tests for /api/draft/citations endpoints + coverage refresh hooks (W5-C2)."""
 from __future__ import annotations
 
+import socket
 import time
 
 import pytest
@@ -12,11 +13,72 @@ _fastapi = pytest.importorskip("fastapi", reason="fastapi required for lab_api t
 from fastapi.testclient import TestClient  # noqa: E402
 
 from research_companion.agents.bus import Bus  # noqa: E402
-from research_companion.lab_api import create_lab_app  # noqa: E402
+from research_companion.lab_api import create_lab_app as _create_lab_app  # noqa: E402
+
+
+async def _no_download(target, bus):
+    """Stands in for the add-paper pipeline: the paper is never fetched."""
+
+
+def _no_resolve(ref):
+    """Stands in for the CrossRef/OpenAlex lookup: the reference stays unresolved."""
+    return None
+
+
+def create_lab_app(bus):
+    """The Lab app with its two outbound seams closed.
+
+    Every test in this file builds its app here, so none of them can download
+    a cited paper or query a catalogue by leaving a seam unset. A test that
+    cares what the download or the lookup does replaces the stand-in after.
+    """
+    app = _create_lab_app(bus)
+    app.state.add_paper_override = _no_download
+    app.state.citations_resolver_override = _no_resolve
+    return app
 
 _BIB = """[1] A. Vaswani et al. Attention is all you need. NeurIPS, 2017.
 [2] J. Devlin et al. BERT: Pre-training of deep bidirectional transformers. arXiv:1810.04805, 2018.
 [3] E. Hu et al. LoRA: Low-rank adaptation of large language models. arXiv:2106.09685, 2021."""
+
+
+_LOCAL_HOSTS = ("127.0.0.1", "::1", "localhost", "testserver")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_network(monkeypatch):
+    """Fail any test in this file that tries to reach the internet.
+
+    Setting a draft starts background work: cited papers with an arXiv id or
+    DOI are queued for download, and title-only references are looked up in
+    CrossRef and OpenAlex. A test that leaves either seam open downloads and
+    parses real PDFs on worker threads that are still running when the app
+    shuts down. That has crashed the interpreter in CI.
+
+    The background jobs swallow their own errors, so refusing the connection
+    is not enough to fail the test: attempts are recorded and checked here.
+    """
+    attempts: list[str] = []
+    real_connect = socket.socket.connect
+    real_getaddrinfo = socket.getaddrinfo
+
+    def connect(self, address):
+        host = address[0] if isinstance(address, tuple) else address
+        if str(host) not in _LOCAL_HOSTS:
+            attempts.append(str(host))
+            raise OSError(f"test tried to connect to {host}")
+        return real_connect(self, address)
+
+    def getaddrinfo(host, *args, **kwargs):
+        if str(host) not in _LOCAL_HOSTS:
+            attempts.append(str(host))
+            raise socket.gaierror(f"test tried to look up {host}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    yield
+    assert not attempts, f"test reached for the network: {sorted(set(attempts))}"
 
 
 def _seed_draft(draft_id="local:citdraft01"):
