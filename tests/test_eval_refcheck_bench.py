@@ -523,3 +523,97 @@ def test_format_summary_states_the_compared_types_rate_and_marks_the_rest():
     assert "(not compared: the venue is not compared)" in text
     assert "(not compared: the year is not compared)" in text
     assert "swapped_authors" in text and text.count("not compared:") == 2
+
+
+# ---------------------------------------------------------------------------
+# the run record
+# ---------------------------------------------------------------------------
+
+def _sample_copy(tmp_path, *, record=None, raw_record=None):
+    import shutil
+
+    from research_companion.eval.hallmark_fetch import source_path
+
+    dest = tmp_path / "dev_public.jsonl"
+    shutil.copyfile(HALLMARK_SAMPLE, dest)
+    if raw_record is not None:
+        source_path(dest).write_text(raw_record, encoding="utf-8")
+    elif record is not None:
+        source_path(dest).write_text(json.dumps(record), encoding="utf-8")
+    return dest
+
+
+def _source_record(dest, sha=None):
+    import hashlib
+
+    return {"repository": "rpatrik96/hallmark", "commit": "848b453eb37c5cabeaa5ed73c2865e0f95af52c6",
+            "path": "data/v1.2/dev_public.jsonl", "split": "dev_public",
+            "sha256": sha or hashlib.sha256(dest.read_bytes()).hexdigest(),
+            "bytes": dest.stat().st_size, "url": "https://example.invalid/x"}
+
+
+def test_an_offline_run_records_what_produced_it(capsys):
+    import hashlib
+
+    code = rb.main([str(SMOKE), "--catalogue", str(CATALOGUE), "--json"])
+    run = json.loads(capsys.readouterr().out)["run"]
+    assert code == 0
+    assert set(run) == {"date", "file", "file_sha256", "file_bytes", "dataset", "format", "limit",
+                        "delay", "catalogues", "title_match_threshold", "author_overlap_threshold"}
+    assert run["dataset"] is None
+    assert run["catalogues"] == [f"fixture: {CATALOGUE}"]
+    assert run["delay"] is None
+    assert run["title_match_threshold"] == 0.9 and run["author_overlap_threshold"] == 0.6
+    assert run["file_sha256"] == hashlib.sha256(SMOKE.read_bytes()).hexdigest()
+    assert run["file_bytes"] == SMOKE.stat().st_size
+
+
+def test_a_live_run_record_names_the_catalogues_and_delay():
+    info = rb.run_info(SMOKE, fmt="auto", limit=3, delay=0.5, catalogue=None)
+    assert info["catalogues"] == ["arxiv", "crossref", "openalex"]
+    assert info["delay"] == 0.5 and info["limit"] == 3 and info["format"] == "auto"
+
+
+def test_a_matching_source_record_is_carried_into_the_run(tmp_path, capsys):
+    dest = _sample_copy(tmp_path)
+    dest = _sample_copy(tmp_path, record=_source_record(dest))
+    code = rb.main([str(dest), "--catalogue", str(CATALOGUE), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert data["run"]["dataset"]["commit"] == "848b453eb37c5cabeaa5ed73c2865e0f95af52c6"
+    text = rb.format_summary(data)
+    assert "Dataset: rpatrik96/hallmark@848b453eb37c data/v1.2/dev_public.jsonl" in text
+    assert f"File sha256: {data['run']['file_sha256'][:12]}" in text
+
+
+def test_a_source_record_that_disagrees_with_the_file_is_refused_before_any_lookup(
+        tmp_path, capsys, monkeypatch):
+    import hashlib
+
+    dest = _sample_copy(tmp_path)
+    dest = _sample_copy(tmp_path, record=_source_record(dest, sha="0" * 64))
+
+    def boom(*_a, **_k):
+        raise AssertionError("the lookup was built")
+
+    monkeypatch.setattr(rb, "fixture_lookup", boom)
+    code = rb.main([str(dest), "--catalogue", str(CATALOGUE)])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "0" * 64 in err and hashlib.sha256(dest.read_bytes()).hexdigest() in err
+    assert "fetch it again" in err
+
+
+@pytest.mark.parametrize("raw", ["not json {", "[1, 2]", '{"commit": "abc"}', '{"sha256": 5}'])
+def test_an_unreadable_source_record_is_refused_not_ignored(tmp_path, capsys, raw):
+    dest = _sample_copy(tmp_path, raw_record=raw)
+    code = rb.main([str(dest), "--catalogue", str(CATALOGUE)])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "dev_public.jsonl.source.json" in err
+
+
+def test_a_missing_input_file_is_still_a_clean_error(tmp_path, capsys):
+    code = rb.main([str(tmp_path / "nope.jsonl"), "--catalogue", str(CATALOGUE)])
+    assert code == 2
+    assert "Cannot read" in capsys.readouterr().err

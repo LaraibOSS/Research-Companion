@@ -56,12 +56,14 @@ Run::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 
@@ -552,8 +554,14 @@ def summarize(rows: list[dict]) -> dict:
 def format_summary(result: dict) -> str:
     m = result["metrics"]
     fab, real, nc = m["fabricated"], m["real"], m["not_checked"]
-    out = [f"Reference-checker benchmark: {result['file']} ({result['format']})",
-           f"Entries run: {m['entries_run']} of {result['usable_rows']} usable"
+    out = [f"Reference-checker benchmark: {result['file']} ({result['format']})"]
+    run = result.get("run")
+    if run:
+        ds = run.get("dataset")
+        if ds:
+            out.append(f"Dataset: {ds.get('repository')}@{str(ds.get('commit'))[:12]} {ds.get('path')}")
+        out.append(f"File sha256: {run['file_sha256'][:12]}…")
+    out += [f"Entries run: {m['entries_run']} of {result['usable_rows']} usable"
            + (f" (--limit {result['limit']})" if result.get("limit") else ""),
            f"Rows skipped as malformed: {len(result['skipped'])}"]
     for s in result["skipped"][:10]:
@@ -614,6 +622,61 @@ def evaluate(path: str | Path, lookup: Lookup, *, fmt: str = "auto",
             "metrics": summarize(rows), "rows": rows}
 
 
+def run_info(path: str | Path, *, fmt: str, limit: int | None, delay: float | None,
+             catalogue: str | None) -> dict:
+    """What a result must say about the run that produced it.
+
+    The input file is hashed here, and when a provenance record sits beside it
+    (``<file>.source.json``, written by ``hallmark_fetch``) the two checksums
+    must agree. Called before any lookup is built, so a mismatch costs nothing.
+    A record that exists but cannot be read is an error, never "no record".
+    """
+    from research_companion.eval.hallmark_fetch import source_path
+    from research_companion.refcheck.validate import (
+        AUTHOR_OVERLAP_THRESHOLD,
+        TITLE_MATCH_THRESHOLD,
+    )
+
+    file = Path(path)
+    try:
+        data = file.read_bytes()
+    except OSError as exc:
+        raise BenchFormatError(f"Cannot read {file}: {exc}") from exc
+    digest = hashlib.sha256(data).hexdigest()
+
+    dataset = None
+    record_file = source_path(file)
+    if record_file.exists():
+        try:
+            dataset = json.loads(record_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise BenchFormatError(f"Cannot read the source record {record_file}: {exc}") from exc
+        if not isinstance(dataset, dict) or not isinstance(dataset.get("sha256"), str):
+            raise BenchFormatError(
+                f"The source record {record_file} is not a JSON object with a string "
+                '"sha256"; fetch it again.')
+        if dataset["sha256"] != digest:
+            raise BenchFormatError(
+                f"{file} does not match its source record {record_file}: the record says "
+                f"sha256 {dataset['sha256']}, the file is {digest}. The file was changed "
+                "after it was fetched; fetch it again.")
+
+    return {
+        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "file": str(path),
+        "file_sha256": digest,
+        "file_bytes": len(data),
+        "dataset": dataset,
+        "format": fmt,
+        "limit": limit,
+        "delay": None if catalogue else delay,
+        "catalogues": ([f"fixture: {catalogue}"] if catalogue
+                       else ["arxiv", "crossref", "openalex"]),
+        "title_match_threshold": TITLE_MATCH_THRESHOLD,
+        "author_overlap_threshold": AUTHOR_OVERLAP_THRESHOLD,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m research_companion.eval.refcheck_bench",
@@ -635,6 +698,8 @@ def main(argv: list[str] | None = None) -> int:
 
     cache = None
     try:
+        run = run_info(args.file, fmt=args.format, limit=args.limit,
+                       delay=max(0.0, args.delay), catalogue=args.catalogue)
         if args.catalogue:
             lookup = fixture_lookup(args.catalogue)
         else:
@@ -650,6 +715,7 @@ def main(argv: list[str] | None = None) -> int:
 
         result = evaluate(args.file, lookup, fmt=args.format, limit=args.limit,
                           progress=progress)
+        result["run"] = run
     except BenchFormatError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
