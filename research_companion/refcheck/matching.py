@@ -180,6 +180,22 @@ _UNDECOMPOSED = str.maketrans({
     "ı": "i", "þ": "th",
 })
 
+_ARXIV_DOI_RE = re.compile(
+    r"^(?:https?://(?:dx\.)?doi\.org/)?10\.48550/arxiv\.(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7})$",
+    re.IGNORECASE,
+)
+
+
+def arxiv_id_from_doi(doi: str | None) -> str | None:
+    """The arXiv id a DOI of the form ``10.48550/arXiv.<id>`` names, else None.
+
+    arXiv registers these DOIs with DataCite, not CrossRef, so a reference
+    cited by one can only be resolved through arXiv itself.
+    """
+    m = _ARXIV_DOI_RE.match((doi or "").strip())
+    return m.group(1).lower() if m else None
+
+
 def author_overlap(claimed: list[str], authoritative: list[str]) -> float:
     """Fraction of `claimed` authors whose surname appears in `authoritative`.
 
