@@ -6,7 +6,14 @@ per-paper model score, and reports Spearman-style rank correlation.
 
 Usage
 -----
-    python -m research_companion.eval.novelty_openreview cases.jsonl [--out DIR]
+    python -m research_companion.eval.novelty_openreview cases.jsonl
+        [--limit N] [--checkpoint FILE] [--out DIR]
+        [--provider P --model M] [--json]
+
+One model call per paper plus one per claim. ``--limit`` runs the first N
+cases; ``--checkpoint`` records each finished paper so an interrupted run
+resumes without paying again; ``--out`` writes the result as JSON and as a
+Markdown summary.
 
 Each line of ``cases.jsonl`` must be a JSON object::
 
@@ -80,6 +87,9 @@ REASON_RUN_FAILED = "agent run failed: "
 # reported as not computed rather than as a number.
 MIN_ASSESSED_FOR_CORRELATION = 3
 
+N_PERMUTATIONS = 10_000
+PERMUTATION_SEED = 42
+
 # What the novelty agent cuts before the model sees it: the paper's text, and
 # each prior-art abstract. Recorded with every run so a result says what was
 # dropped. tests/test_eval_novelty_openreview.py fails if the agent's limits
@@ -142,7 +152,8 @@ def rank_correlation(a: list[float], b: list[float]) -> float:
 
 
 def permutation_pvalue(a: list[float], b: list[float], *,
-                       n_perm: int = 10_000, seed: int = 42) -> float:
+                       n_perm: int = N_PERMUTATIONS,
+                       seed: int = PERMUTATION_SEED) -> float:
     """Two-sided permutation p-value for the rank correlation of *a* and *b*.
 
     How often does a random pairing of the two lists give a |Spearman rho| at
@@ -554,10 +565,75 @@ def run_cases(
 
 
 # ---------------------------------------------------------------------------
+# What a person reads
+# ---------------------------------------------------------------------------
+
+def summary_lines(result: dict) -> list[str]:
+    """The result in a few lines, every count beside its denominator."""
+    claims = result["claims"]
+    lines = [
+        f"papers: {result['n_assessed']} assessed of {result['n_cases']} "
+        f"({result['n_not_assessed']} not assessed)",
+        f"claims: {claims['assessed']} assessed of {claims['total']}",
+    ]
+    if result["rank_agreement"] is None:
+        lines.append(f"rank agreement (Spearman): n/a ({result['agreement_note']})")
+    else:
+        lines.append(
+            f"rank agreement (Spearman): {result['rank_agreement']:.3f}   "
+            f"permutation p = {result['permutation_p']:.3f} "
+            f"({N_PERMUTATIONS:,} permutations, seed {PERMUTATION_SEED})"
+        )
+    if result.get("n_skipped_rows"):
+        where = ", ".join(str(row["line"]) for row in result["skipped_rows"])
+        lines.append(f"rows skipped: {result['n_skipped_rows']} (lines {where})")
+    return lines
+
+
+def _system_score(record: dict) -> str:
+    return "n/a" if record["model_score"] is None else f"{record['model_score']:.2f}"
+
+
+def _cell(text: str) -> str:
+    """*text* made safe for one Markdown table cell."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def render_markdown(result: dict) -> str:
+    """The committed summary of a run, generated from its result."""
+    run = result.get("run") or {}
+    lines = [f"# Novelty vs. OpenReview ({run.get('date') or 'date not recorded'})", ""]
+    if run:
+        prompt = str(run.get("prompt_sha256") or "")[:12] or "not recorded"
+        lines.append(
+            f"- provider {run.get('provider') or 'not recorded'}, "
+            f"model {run.get('model') or 'not recorded'}, prompt {prompt}"
+        )
+        if run.get("cases_file"):
+            limit = f", first {run['limit']} only" if run.get("limit") else ""
+            lines.append(f"- cases: {run['cases_file']}{limit}")
+    lines += [f"- {line}" for line in summary_lines(result)]
+    lines += ["", "| paper_id | system | human | assessed | reason |", "|---|---|---|---|---|"]
+    for record in result["papers"]:
+        lines.append(
+            f"| {_cell(record['paper_id'])} | {_system_score(record)} "
+            f"| {record['human_novelty']} | {'yes' if record['assessed'] else 'no'} "
+            f"| {_cell(record['reason'])} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    llm: Callable[[str], str] | None = None,
+    search: Callable[[str], list] | None = None,
+) -> int:
+    """Run the harness. *llm* and *search* are test seams, as in ``run_cases``."""
     parser = argparse.ArgumentParser(
         prog="python -m research_companion.eval.novelty_openreview",
         description="Novelty-vs-OpenReview evaluation harness.",
@@ -567,18 +643,28 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to a JSONL file with evaluation cases "
              '(each line: {"paper_id": "...", "human_novelty": 1-5})',
     )
-    parser.add_argument(
-        "--out",
-        metavar="DIR",
-        default=None,
-        help="Optional directory to write novelty_openreview.json",
-    )
+    parser.add_argument("--limit", type=int, default=None, metavar="N",
+                        help="run only the first N usable cases")
+    parser.add_argument("--checkpoint", metavar="FILE", default=None,
+                        help="record each finished paper here; a later run with the same "
+                             "file reuses them instead of calling the model again")
+    parser.add_argument("--out", metavar="DIR", default=None,
+                        help="directory to write novelty_openreview.json and .md")
+    parser.add_argument("--provider", default=None)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--json", action="store_true", help="print the full result as JSON")
     args = parser.parse_args(argv)
 
-    # Honest banner when no API keys are set
-    has_anthropic = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    has_openai = bool(os.environ.get("OPENAI_API_KEY"))
-    if not has_anthropic and not has_openai:
+    run = run_info(provider=args.provider, model=args.model,
+                   cases_file=args.cases, limit=args.limit)
+
+    # Honest banner when the default providers have no key set
+    if (
+        llm is None
+        and run["provider"] in ("anthropic", "openai")
+        and not os.environ.get("ANTHROPIC_API_KEY")
+        and not os.environ.get("OPENAI_API_KEY")
+    ):
         print(
             "\n"
             "NOTE: Neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set.\n"
@@ -588,20 +674,34 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
-    cases, _skipped = load_cases(args.cases)
-    result = run_cases(cases)
+    try:
+        cases, skipped = load_cases(args.cases)
+        result = run_cases(cases, llm=llm, search=search, limit=args.limit, run=run,
+                           skipped_rows=skipped, checkpoint=args.checkpoint)
+    except BenchFormatError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
-    print(f"papers evaluated: {len(result['papers'])}")
-    for row in result["papers"]:
-        model = "n/a" if row["model_score"] is None else f"{row['model_score']:.2f}"
-        print(f"  {row['paper_id']}  human={row['human_novelty']:.1f}  model={model}")
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        for line in summary_lines(result):
+            print(line)
+        for row in result["papers"]:
+            why = "" if row["assessed"] else f"  not assessed: {row['reason']}"
+            print(f"  {row['paper_id']}  human={row['human_novelty']}"
+                  f"  system={_system_score(row)}{why}")
 
     if args.out:
+        from research_companion.store import atomic_write_text
+
         out_dir = Path(args.out)
         out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / "novelty_openreview.json"
-        out_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"\nResults written to {out_path}")
+        atomic_write_text(out_dir / "novelty_openreview.json",
+                          json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        atomic_write_text(out_dir / "novelty_openreview.md", render_markdown(result))
+        # stderr, so --json leaves stdout as nothing but the result
+        print(f"Results written to {out_dir}", file=sys.stderr)
 
     return 0
 

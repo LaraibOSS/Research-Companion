@@ -20,10 +20,13 @@ from research_companion.eval.novelty_openreview import (
     checkpoint_header,
     load_cases,
     load_checkpoint,
+    main,
     permutation_pvalue,
+    render_markdown,
     run_cases,
     run_info,
     score_paper,
+    summary_lines,
 )
 from research_companion.prompts import extraction_prompt_sha256, novelty_prompt_sha256
 
@@ -456,3 +459,131 @@ def test_corrected_label_is_used_without_a_rerun(tmp_path):
     assert second["papers"][0]["human_novelty"] == 2.0
     assert second["papers"][0]["model_score"] == 5.0
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# What a person sees: denominators first, "n/a" where nothing was computed
+# ---------------------------------------------------------------------------
+
+_FIVE = {**_ORDERED, "local:nv_e": [("BROKEN", 1.0)]}
+_FIVE_HUMANS = {**_ORDERED_HUMANS, "local:nv_e": 5}
+
+
+def test_summary_leads_with_denominators():
+    # nv_e fails outright, so it has no claims to count; nv_d has one claim
+    # with a verdict and one without.
+    script = {**_FIVE, "local:nv_d": [("novel", 1.0), ("maybe", 1.0)]}
+    r = _run(script, _FIVE_HUMANS)
+    lines = summary_lines(r)
+    assert lines[:2] == ["papers: 4 assessed of 5 (1 not assessed)",
+                         "claims: 4 assessed of 5"]
+    assert lines[2].startswith("rank agreement (Spearman): 1.000   permutation p = 0.")
+    assert lines[2].endswith("(10,000 permutations, seed 42)")
+    assert len(lines) == 3
+
+
+def test_summary_says_na_when_agreement_was_not_computed():
+    r = _run(_TWO, _TWO_HUMANS)
+    assert summary_lines(r)[2] == "rank agreement (Spearman): n/a (2 assessed, at least 3 needed)"
+
+
+def test_summary_names_the_skipped_lines():
+    skipped = [{"line": 3, "reason": "x"}, {"line": 7, "reason": "y"}]
+    r = _run(_TWO, _TWO_HUMANS, skipped_rows=skipped)
+    assert summary_lines(r)[3] == "rows skipped: 2 (lines 3, 7)"
+
+
+def test_markdown_shows_not_assessed_papers_as_na():
+    script = {"local:nv_a": [("novel", 1.0)], "local:nv_b": [("maybe", 1.0)]}
+    md = render_markdown(_run(script, _TWO_HUMANS, run=_RUN))
+    assert "| local:nv_a | 5.00 | 4.0 | yes |  |" in md
+    assert "| local:nv_b | n/a | 2.0 | no | no claim received a verdict |" in md
+    assert "papers: 1 assessed of 2 (1 not assessed)" in md
+    assert "provider a, model m1" in md
+
+
+def test_markdown_keeps_a_reason_inside_its_table_cell():
+    r = _run(_TWO, _TWO_HUMANS)
+    r["papers"][0]["reason"] = "agent run failed: bad | pipe\nand a newline"
+    row = next(line for line in render_markdown(r).splitlines() if "local:nv_a" in line)
+    assert row.endswith("| agent run failed: bad \\| pipe and a newline |")
+
+
+def _cases_file(tmp_path, script, humans) -> Path:
+    path = tmp_path / "cases.jsonl"
+    path.write_text(
+        "".join(json.dumps(_seed(pid, humans[pid])) + "\n" for pid in script),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_main_writes_json_and_markdown(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _FIVE, _FIVE_HUMANS)
+    out = tmp_path / "out"
+    rc = main([str(cases_file), "--out", str(out)], llm=_llm_for(_FIVE), search=_fake_search)
+    assert rc == 0
+
+    saved = json.loads((out / "novelty_openreview.json").read_text(encoding="utf-8"))
+    assert (saved["n_cases"], saved["n_assessed"]) == (5, 4)
+    assert saved["permutation_p"] is not None
+    assert saved["run"]["prompt_sha256"] == novelty_prompt_sha256()
+    assert saved["run"]["cases_file"] == str(cases_file)
+
+    md = (out / "novelty_openreview.md").read_text(encoding="utf-8")
+    assert "papers: 4 assessed of 5 (1 not assessed)" in md
+
+    printed = capsys.readouterr().out
+    assert printed.startswith("papers: 4 assessed of 5 (1 not assessed)")
+    assert "local:nv_e" in printed and "not assessed: agent run failed" in printed
+
+
+def test_main_json_flag_prints_only_json(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    rc = main([str(cases_file), "--json", "--out", str(tmp_path / "out")],
+              llm=_llm_for(_TWO), search=_fake_search)
+    assert rc == 0
+    printed = json.loads(capsys.readouterr().out)  # stdout must parse as a whole
+    assert printed["n_cases"] == 2
+
+
+def test_main_limit_and_skipped_rows_reach_the_result(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _FIVE, _FIVE_HUMANS)
+    with cases_file.open("a", encoding="utf-8") as fh:
+        fh.write("not json\n")
+    main([str(cases_file), "--json", "--limit", "2"], llm=_llm_for(_FIVE), search=_fake_search)
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["n_cases"] == 2
+    assert printed["run"]["limit"] == 2
+    assert [s["line"] for s in printed["skipped_rows"]] == [6]
+
+
+def test_main_resumes_from_a_checkpoint(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    cp = tmp_path / "cp.jsonl"
+    main([str(cases_file), "--checkpoint", str(cp)], llm=_llm_for(_TWO), search=_fake_search)
+    calls: list[str] = []
+    rc = main([str(cases_file), "--checkpoint", str(cp)],
+              llm=_llm_for(_TWO, calls), search=_fake_search)
+    assert rc == 0 and calls == []
+
+
+def test_main_refuses_a_mismatched_checkpoint(tmp_path, capsys):
+    cases_file = _cases_file(tmp_path, _TWO, _TWO_HUMANS)
+    cp = tmp_path / "cp.jsonl"
+    main([str(cases_file), "--checkpoint", str(cp), "--model", "m1"],
+         llm=_llm_for(_TWO), search=_fake_search)
+    capsys.readouterr()
+    calls: list[str] = []
+    rc = main([str(cases_file), "--checkpoint", str(cp), "--model", "m2"],
+              llm=_llm_for(_TWO, calls), search=_fake_search)
+    assert rc == 2 and calls == []
+    captured = capsys.readouterr()
+    assert "written by a different run" in captured.err
+    assert captured.out == ""
+
+
+def test_main_reports_an_unreadable_cases_file(tmp_path, capsys):
+    rc = main([str(tmp_path / "missing.jsonl")], llm=_llm_for({}), search=_fake_search)
+    assert rc == 2
+    assert "Cannot read" in capsys.readouterr().err
