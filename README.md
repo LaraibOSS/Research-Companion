@@ -575,6 +575,7 @@ API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and optional `HF_TOKEN` for sem
 | `RESEARCH_COMPANION_MAX_INGESTS` | How many papers are parsed and analysed at once in the Lab (1–8). Lower it if adding many papers runs out of memory | `2` |
 | `RESEARCH_COMPANION_ZOTERO_URL` | Where Zotero's local API answers, for `import-zotero` | `http://localhost:23119` |
 | `NCBI_EMAIL` / `NCBI_API_KEY` | Optional — raises PubMed/E-utilities rate limits | – |
+| `OPENALEX_API_KEY` | Optional and free — raises OpenAlex's daily allowance from about 100 title searches to about 1,000. Without it, long reference lists can come back "could not verify". Also settable in the Lab's Settings | – |
 
 **What leaves your machine.** Your papers, notes, graph and reports are stored on disk under `RESEARCH_COMPANION_DIR`, and nothing is uploaded to a Research Companion service: there isn't one. Three things do go out, each to a service you chose:
 
