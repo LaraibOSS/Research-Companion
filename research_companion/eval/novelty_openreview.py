@@ -222,6 +222,30 @@ def load_cases(path: str | Path) -> tuple[list[dict], list[dict]]:
 # score_paper / paper_record
 # ---------------------------------------------------------------------------
 
+def _confidence(value: object) -> float:
+    """*value* as a weight: 0.0 unless it is a finite number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    weight = float(value)
+    return weight if math.isfinite(weight) else 0.0
+
+
+def _claim_view(claim: object) -> dict:
+    """The two fields of a claim the harness scores, in a fixed vocabulary.
+
+    Anything that is not one of the four verdicts is "unassessed", and a
+    confidence that is not a finite number is 0.0. The agent already does
+    both; the harness repeats it so that nothing it is handed -- by the agent
+    or by a checkpoint file -- can turn into a score by another route.
+    """
+    if not isinstance(claim, dict):
+        return {"verdict": "unassessed", "confidence": 0.0}
+    verdict = claim.get("verdict")
+    if not isinstance(verdict, str) or verdict not in ASSESSED_VERDICTS:
+        verdict = "unassessed"
+    return {"verdict": verdict, "confidence": _confidence(claim.get("confidence"))}
+
+
 def score_paper(claims: list[dict]) -> float | None:
     """The 1-5 score of a paper, from the claims that received a verdict.
 
@@ -229,15 +253,51 @@ def score_paper(claims: list[dict]) -> float | None:
     confidences sum to 0. None when no claim received a verdict: a paper the
     check could not assess has no score, not a middling one.
     """
-    assessed = [c for c in claims if c.get("verdict") in ASSESSED_VERDICTS]
+    assessed = [c for c in map(_claim_view, claims) if c["verdict"] in ASSESSED_VERDICTS]
     if not assessed:
         return None
     scores = [VERDICT_SCORES[c["verdict"]] for c in assessed]
-    weights = [float(c.get("confidence", 0.0)) for c in assessed]
+    weights = [c["confidence"] for c in assessed]
     total = sum(weights)
     if total == 0.0:
         return sum(scores) / len(scores)
     return sum(s * w for s, w in zip(scores, weights, strict=True)) / total
+
+
+def _blank_record(case: dict) -> dict:
+    return {
+        "paper_id": case["paper_id"],
+        "human_novelty": float(case["human_novelty"]),
+        "assessed": False,
+        "model_score": None,
+        "reason": "",
+        "error": "",
+        "claims_total": 0,
+        "claims_assessed": 0,
+        "verdict_counts": {},
+        "claims": [],
+        "prior_art_count": None,
+    }
+
+
+def _apply_claims(record: dict, raw_claims: list) -> dict:
+    """Set everything in *record* that follows from the claims, and return it."""
+    claims = [_claim_view(c) for c in raw_claims]
+    counts: dict[str, int] = {}
+    for c in claims:
+        counts[c["verdict"]] = counts.get(c["verdict"], 0) + 1
+    score = score_paper(claims)
+    record["claims"] = claims
+    record["claims_total"] = len(claims)
+    record["claims_assessed"] = sum(1 for c in claims if c["verdict"] in ASSESSED_VERDICTS)
+    record["verdict_counts"] = counts
+    record["assessed"] = score is not None
+    record["model_score"] = score
+    if score is None:
+        record["reason"] = REASON_NO_VERDICT if claims else REASON_NO_CLAIMS
+    else:
+        record["reason"] = ""
+    return record
 
 
 def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> dict:
@@ -251,21 +311,9 @@ def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> 
     results = results or {}
     novelty = results.get("novelty")
     priorart = results.get("priorart")
-    record = {
-        "paper_id": case["paper_id"],
-        "human_novelty": float(case["human_novelty"]),
-        "assessed": False,
-        "model_score": None,
-        "reason": "",
-        "error": "",
-        "claims_total": 0,
-        "claims_assessed": 0,
-        "verdict_counts": {},
-        "claims": [],
-        "prior_art_count": (
-            priorart.data.get("count") if priorart is not None and priorart.ok else None
-        ),
-    }
+    record = _blank_record(case)
+    if priorart is not None and priorart.ok:
+        record["prior_art_count"] = priorart.data.get("count")
     if no_text:
         record["reason"] = REASON_NO_TEXT
         return record
@@ -284,25 +332,23 @@ def paper_record(case: dict, results: dict | None, *, no_text: bool = False) -> 
         record["reason"] = REASON_RUN_FAILED + error
         return record
 
-    claims = [
-        {"verdict": c.get("verdict"), "confidence": float(c.get("confidence", 0.0))}
-        for c in novelty.data.get("claims", [])
-    ]
-    counts: dict[str, int] = {}
-    for c in claims:
-        counts[c["verdict"]] = counts.get(c["verdict"], 0) + 1
-    record["claims"] = claims
-    record["claims_total"] = len(claims)
-    record["claims_assessed"] = sum(1 for c in claims if c["verdict"] in ASSESSED_VERDICTS)
-    record["verdict_counts"] = counts
+    claims = novelty.data.get("claims", [])
+    return _apply_claims(record, claims if isinstance(claims, list) else [])
 
-    score = score_paper(claims)
-    if score is None:
-        record["reason"] = REASON_NO_VERDICT if claims else REASON_NO_CLAIMS
-        return record
-    record["assessed"] = True
-    record["model_score"] = score
-    return record
+
+def record_from_checkpoint(case: dict, stored: dict) -> dict:
+    """A paper's row rebuilt from its checkpoint line.
+
+    Only the claims (and the prior-art count) are taken from the file. The
+    score and everything else are computed again, so a reused paper is scored
+    by the same rules as one run now, and a line cannot carry a score its
+    claims do not support.
+    """
+    record = _blank_record(case)
+    count = stored.get("prior_art_count")
+    if isinstance(count, int) and not isinstance(count, bool):
+        record["prior_art_count"] = count
+    return _apply_claims(record, stored["claims"])
 
 
 # ---------------------------------------------------------------------------
@@ -437,7 +483,11 @@ def load_checkpoint(path: str | Path, header: dict) -> dict[str, dict]:
                     + ". Use a new checkpoint file for this run."
                 )
             continue
-        if not isinstance(obj, dict) or not isinstance(obj.get("paper_id"), str):
+        if (
+            not isinstance(obj, dict)
+            or not isinstance(obj.get("paper_id"), str)
+            or not isinstance(obj.get("claims"), list)
+        ):
             raise BenchFormatError(
                 f"Checkpoint {p} is damaged at line {no}: not a paper record."
             )
@@ -451,9 +501,16 @@ def append_checkpoint(path: str | Path, header: dict, record: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     existing = p.read_bytes() if p.exists() else b""
     if existing and not existing.endswith(b"\n"):
-        # A write that was cut off left half a line. Drop it, or the next
-        # record would be glued onto it and both would be unreadable.
-        existing = existing[: existing.rfind(b"\n") + 1]
+        tail = existing[existing.rfind(b"\n") + 1:]
+        try:
+            json.loads(tail.decode("utf-8"))
+        except ValueError:
+            # A write that was cut off left half a line. Drop it, or the next
+            # record would be glued onto it and both would be unreadable.
+            existing = existing[: len(existing) - len(tail)]
+        else:
+            # A whole record that only lacks its newline: keep it.
+            existing += b"\n"
         p.write_bytes(existing)
     with p.open("a", encoding="utf-8", newline="\n") as fh:
         if not existing:
@@ -498,8 +555,9 @@ def run_cases(
         carried into the result so they are reported beside it.
     checkpoint:
         A file to record each finished paper in (needs *run*). Papers already
-        in it are reused without a model call, with the reviewer score taken
-        from the current case. A paper whose run failed, or that has no text,
+        in it are reused without a model call: their claims are read from the
+        file and scored again, and the reviewer score is taken from the
+        current case. A paper whose run failed, or that has no text,
         is not recorded, so the next run tries it again.
 
     Returns
@@ -541,7 +599,7 @@ def run_cases(
     for case in cases:
         paper_id = case["paper_id"]
         if paper_id in done:
-            records.append({**done[paper_id], "human_novelty": float(case["human_novelty"])})
+            records.append(record_from_checkpoint(case, done[paper_id]))
             continue
         # No text means nothing to assess. Checked here so the model is never
         # paid to read an empty paper.
