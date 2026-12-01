@@ -36,7 +36,7 @@ Input formats
      "type": "<optional category>"}
 
 ``hallmark``: an adapter for the HALLMARK dataset (github.com/rpatrik96/hallmark,
-MIT, 2,526 labelled BibTeX entries, 14 hallucination types). The adapter is
+MIT, v1.2.5, 14 hallucination types). The adapter is
 verified against 15 real rows of ``dev_public`` at the pinned commit (one per
 hallucination type, plus one VALID row; tests/fixtures/hallmark_dev_sample.jsonl).
 The real file uses ``fields`` (a dict of BibTeX fields), ``label``
@@ -795,7 +795,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if cache is not None:
-        result["cache"] = {"path": str(cache.path), "hits": cache.hits,
+        # The file name only: a saved result is published, and the directory
+        # is a path on the machine that ran it.
+        result["cache"] = {"path": cache.path.name, "hits": cache.hits,
                            "stored": cache.stored, "unreadable_lines": cache.unreadable_lines}
     exit_code = 0
     if args.out:
