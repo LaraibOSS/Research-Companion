@@ -43,27 +43,30 @@ not a hard generalization test.  Precision is 1.0 by construction under the orac
 ## 2. Novelty-vs-OpenReview Harness (`novelty_openreview`)
 
 Compares research-companion's NoveltyAgent verdicts against human reviewer scores from
-OpenReview, reporting Spearman rank correlation.
+OpenReview, reporting Spearman rank correlation with a permutation p-value.
 
-### Important: this eval requires network access and LLM API keys
+### Important: this eval requires network access and a model
 
 Running it live requires:
 
-1. A valid `ANTHROPIC_API_KEY` (default) or `OPENAI_API_KEY`.
+1. A configured model provider (by default a valid `ANTHROPIC_API_KEY`, or
+   `OPENAI_API_KEY`).
 2. Network access to Semantic Scholar (prior-art search).
-3. ~25 ICLR papers already ingested in the store (see below).
+3. The ICLR papers already in the store, with their text (see below).
 
-### How to assemble ~25 ICLR cases
+It makes one model call per paper plus one per claimed contribution.
+
+### How to assemble ICLR cases
 
 1. Go to [OpenReview](https://openreview.net) and find ICLR papers with
-   published reviews that include a **Novelty** or **Contribution** rating (1-5).
+   published reviews that include a **Novelty** or **Contribution** rating.
 2. For each paper:
    a. Download the PDF.
    b. Add it to the store: `research-companion add path/to/paper.pdf --title "..." --authors "..."`.
    c. Build the graph: `research-companion build`.
 3. Compute `human_novelty` for each paper as the **average** of the reviewer
-   novelty/contribution scores (e.g. if three reviewers rate 3, 4, 3 the average
-   is 3.33).
+   novelty/contribution scores, on a 1-5 scale (e.g. if three reviewers rate
+   3, 4, 3 the average is 3.33).
 4. Create a `cases.jsonl` file, one JSON object per line:
 
    ```jsonl
@@ -71,29 +74,85 @@ Running it live requires:
    {"paper_id": "local:def456", "human_novelty": 4.5}
    ```
 
+A row that is not valid JSON, lacks either field, has a `human_novelty` that
+is not a number from 1 to 5, or repeats a `paper_id` is skipped. Skipped rows
+are listed in the result with their line numbers; they never stop the run and
+are never dropped silently.
+
 ### Running it
 
 ```bash
-python -m research_companion.eval.novelty_openreview cases.jsonl --out eval/results/
+python -m research_companion.eval.novelty_openreview cases.jsonl \
+    --limit 5 --checkpoint eval/results/novelty_checkpoint.jsonl --out eval/results/
 ```
 
-Set your API key first:
+- `--limit N` runs only the first N usable cases. Start with a few.
+- `--checkpoint FILE` appends each finished paper to FILE as one JSONL line.
+  Re-running with the same file reuses those papers without calling the model
+  again, so an interrupted run resumes.
+  - A paper whose run **failed** (a model error, an unreachable search) is not
+    recorded, so the next run tries it again. A paper with no text in the
+    store is not recorded either. A run that completed and found nothing to
+    assess is recorded: that is a result, not an outage.
+  - A checkpoint written with a different prompt, provider or model is
+    refused before any model call. Use one checkpoint file per run
+    configuration.
+  - A reused paper takes its `human_novelty` from the current cases file, so
+    correcting a label does not need a paid re-run. The checkpoint keeps each
+    claim's verdict and confidence.
+  - A last line cut off by a crash is ignored.
+- `--provider P --model M` choose the model; otherwise the configured default.
+- `--out DIR` writes `novelty_openreview.json` and a `novelty_openreview.md`
+  generated from it.
+- `--json` prints the full result on stdout and nothing else.
 
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...   # or OPENAI_API_KEY=sk-...
+### What counts as assessed
+
+- A **claim** is assessed when the agent gave it one of the four verdicts:
+  `novel` (5.0), `incremental` (3.5), `overlaps` (2.0), `anticipated` (1.0).
+  Any other verdict is recorded as `unassessed` and gets no score.
+- A **paper** is assessed when its agent run succeeded and at least one claim
+  is assessed. Its score is the confidence-weighted mean over its assessed
+  claims only.
+- A paper is **not assessed** when it has no text in the store, its run
+  failed, no claims were extracted, or no claim received a verdict. It has no
+  score and a stated reason.
+
+There is no neutral score. Not-assessed papers are counted beside the result
+and take no part in the correlation or the p-value.
+
+### What it reports
+
+```
+papers: 91 assessed of 100 (9 not assessed)
+claims: 512 assessed of 540
+rank agreement (Spearman): 0.310   permutation p = 0.003 (10,000 permutations, seed 42)
 ```
 
-The harness will print an honest warning to stderr if neither key is set.
+(The numbers above only show the format.)
 
-### Output
-
-- `eval/results/novelty_openreview.json` — per-paper scores and rank agreement.
-- Console output: Spearman rank correlation + per-paper breakdown.
+- With fewer than three assessed papers, or when the system's scores or the
+  reviewers' scores do not vary at all, the agreement cannot be computed. It
+  is reported as `n/a` with the reason, never as 0.
+- The result records the run: date, provider, model, a hash of the two novelty
+  prompts, the cases file and the limit.
+- It also records that the agent reads only the first 20,000 characters of a
+  paper and the first 300 of each prior-art abstract. These are limits of the
+  run as a whole; the result does not yet say which individual papers were
+  actually cut.
+- Each paper's row has its score or its reason, its claims by verdict, and how
+  many prior-art papers the search returned for it.
 
 ### Committed result: a small pilot, not significant
 
-It has been run once, live, as a pilot: `eval/results/novelty_openreview.md`
-and `.json` (2026-07-03, 10 ICLR 2025 papers, all agent runs succeeded).
+`eval/results/novelty_openreview.md` and `.json` come from the one live run so
+far (2026-07-03, 10 ICLR 2025 papers, all agent runs succeeded). They were
+produced by the earlier version of this harness, which gave a neutral 3.0 to
+anything it could not assess and did not write the p-value itself (it was
+added by hand afterwards). No run failed in the pilot, but the files do not
+have the fields described above and do not record how many claims went
+without a verdict.
+
 Spearman rank agreement with the averaged reviewer scores was rho = 0.283,
 with a seeded two-sided permutation p = 0.416 (10,000 permutations) -- **not
 significant**. System scores compress toward "novel" (4.4-5.0) while reviewer
