@@ -408,3 +408,41 @@ def test_cli_live_mode_uses_the_cache_flag(tmp_path, capsys, monkeypatch):
     assert code == 0
     assert "Live run" in captured.err
     assert f"Cache {cache_file}: 0 responses replayed, 1 recorded" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# the HALLMARK adapter on real rows
+# ---------------------------------------------------------------------------
+
+# 15 rows copied unchanged from HALLMARK dev_public (dataset HALLMARK,
+# repository rpatrik96/hallmark, MIT licence, commit
+# 848b453eb37c5cabeaa5ed73c2865e0f95af52c6) by
+# scripts/generate_hallmark_fixture.py.
+HALLMARK_SAMPLE = REPO / "tests" / "fixtures" / "hallmark_dev_sample.jsonl"
+
+
+def test_real_hallmark_rows_all_load():
+    loaded = rb.load_entries(HALLMARK_SAMPLE)
+    assert loaded.format == "hallmark" and loaded.skipped == []
+    assert len(loaded.entries) == 15
+    assert sum(e.label == "real" for e in loaded.entries) == 1
+    assert all(e.reference.title and e.reference.authors for e in loaded.entries)
+
+
+def test_a_real_hallmark_doi_and_year_reach_the_reference():
+    by_type = {e.type: e.reference for e in rb.load_entries(HALLMARK_SAMPLE).entries}
+    assert by_type["future_date"].year == 2033
+    assert by_type["fabricated_doi"].doi == "10.47281/bed.57189"
+
+
+def test_the_validator_really_ignores_venue_and_year():
+    # If this fails, the validator now compares one of them: move the type
+    # out of HALLMARK_NOT_COMPARED in the same change.
+    ref = rb.reference_from_bibtex({"title": "Memory Efficient Online Meta Learning",
+        "author": "Ada Alpha and Ben Beta", "booktitle": "Symposium That Does Not Exist",
+        "year": "2033"})
+    record = {"title": "Memory Efficient Online Meta Learning",
+              "authors": ["Ada Alpha", "Ben Beta"], "year": 2019, "venue": "ICML"}
+    rows = rb.run_bench([rb.BenchEntry(1, ref.raw, "fabricated", "future_date", ref)],
+                        lambda r: record)
+    assert rows[0]["status"] == "verified"
