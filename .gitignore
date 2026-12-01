@@ -58,3 +58,6 @@ docs/ARS_INTEGRATION_STUDY.md
 
 # cached by scripts/build_doc_pdf.py
 scripts/.mermaid.min.js
+
+# HALLMARK split downloaded by research_companion.eval.hallmark_fetch
+eval/cases/hallmark/
