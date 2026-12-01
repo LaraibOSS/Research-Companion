@@ -14,9 +14,12 @@ from pathlib import Path
 import pytest
 
 from research_companion import store
+from research_companion.eval._common import BenchFormatError
 from research_companion.eval.novelty_openreview import (
     VERDICT_SCORES,
+    checkpoint_header,
     load_cases,
+    load_checkpoint,
     permutation_pvalue,
     run_cases,
     run_info,
@@ -334,3 +337,122 @@ def test_result_without_skipped_rows_says_zero():
     r = _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4})
     assert r["n_skipped_rows"] == 0 and r["skipped_rows"] == []
     assert r["run"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint: an interrupted run resumes without paying twice
+# ---------------------------------------------------------------------------
+
+_RUN = {"provider": "a", "model": "m1", "prompt_sha256": "s"}
+_TWO = {"local:nv_a": [("novel", 1.0)], "local:nv_b": [("overlaps", 1.0)]}
+_TWO_HUMANS = {"local:nv_a": 4, "local:nv_b": 2}
+
+
+def test_second_run_reuses_the_checkpoint_and_makes_no_calls(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    first = _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    calls: list[str] = []
+    second = _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp, calls=calls)
+    assert calls == []
+    assert second["papers"] == first["papers"]
+    assert second["n_assessed"] == 2
+
+
+def test_failed_run_is_retried_on_resume(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    broken = {"local:nv_a": [("novel", 1.0)], "local:nv_b": [("BROKEN", 1.0)]}
+    first = _run(broken, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    assert [p["assessed"] for p in first["papers"]] == [True, False]
+    assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a"}
+
+    calls: list[str] = []
+    second = _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp, calls=calls)
+    assert set(calls) == {"local:nv_b"}
+    assert [p["assessed"] for p in second["papers"]] == [True, True]
+
+
+def test_paper_with_nothing_assessable_is_not_run_again(tmp_path):
+    # The run completed and found no claims: that is a result, not an outage.
+    cp = tmp_path / "cp.jsonl"
+    script = {"local:nv_a": []}
+    _run(script, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    calls: list[str] = []
+    second = _run(script, {"local:nv_a": 4}, run=_RUN, checkpoint=cp, calls=calls)
+    assert calls == []
+    assert second["papers"][0]["reason"] == "no claims were extracted"
+
+
+def test_paper_without_text_is_not_checkpointed(tmp_path):
+    # Adding the paper's text later must be picked up by the next run.
+    cp = tmp_path / "cp.jsonl"
+    case = _seed("local:nv_a", 4, text=False)
+    run_cases([case], llm=_llm_for({"local:nv_a": [("novel", 1.0)]}), search=_fake_search,
+              run=_RUN, checkpoint=cp)
+    assert load_checkpoint(cp, checkpoint_header(_RUN)) == {}
+
+
+def test_checkpoint_from_another_model_stops_before_any_call(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    calls: list[str] = []
+    with pytest.raises(BenchFormatError, match="model.*m1.*m2"):
+        _run(_TWO, _TWO_HUMANS, run={**_RUN, "model": "m2"}, checkpoint=cp, calls=calls)
+    assert calls == []
+
+
+def test_checkpoint_needs_a_run_record(tmp_path):
+    with pytest.raises(ValueError, match="run"):
+        _run(_TWO, _TWO_HUMANS, checkpoint=tmp_path / "cp.jsonl")
+
+
+def test_truncated_last_line_is_ignored(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    with cp.open("a", encoding="utf-8") as fh:
+        fh.write('{"paper_id": "local:nv_b", "hum')
+    assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a"}
+
+
+def test_resume_after_a_truncated_line_leaves_a_readable_checkpoint(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    with cp.open("a", encoding="utf-8") as fh:
+        fh.write('{"paper_id": "local:nv_b", "hum')
+    _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a", "local:nv_b"}
+
+
+def test_damaged_line_in_the_middle_is_an_error_with_its_line_number(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    _run(_TWO, _TWO_HUMANS, run=_RUN, checkpoint=cp)
+    lines = cp.read_text(encoding="utf-8").splitlines()
+    lines[1] = lines[1][:20]
+    cp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(BenchFormatError, match="line 2"):
+        load_checkpoint(cp, checkpoint_header(_RUN))
+
+
+def test_interrupted_run_keeps_finished_papers(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    scripted = _llm_for(_TWO)
+
+    def llm(prompt: str) -> str:
+        if "local:nv_b" in prompt:
+            raise KeyboardInterrupt
+        return scripted(prompt)
+
+    cases = [_seed(pid, _TWO_HUMANS[pid]) for pid in _TWO]
+    with pytest.raises(KeyboardInterrupt):
+        run_cases(cases, llm=llm, search=_fake_search, run=_RUN, checkpoint=cp)
+    assert set(load_checkpoint(cp, checkpoint_header(_RUN))) == {"local:nv_a"}
+
+
+def test_corrected_label_is_used_without_a_rerun(tmp_path):
+    cp = tmp_path / "cp.jsonl"
+    script = {"local:nv_a": [("novel", 1.0)]}
+    _run(script, {"local:nv_a": 4}, run=_RUN, checkpoint=cp)
+    calls: list[str] = []
+    second = _run(script, {"local:nv_a": 2}, run=_RUN, checkpoint=cp, calls=calls)
+    assert second["papers"][0]["human_novelty"] == 2.0
+    assert second["papers"][0]["model_score"] == 5.0
+    assert calls == []
