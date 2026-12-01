@@ -71,6 +71,7 @@ from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 
+from research_companion import openalex
 from research_companion.eval._common import BenchFormatError, fmt_rate, rate, read_jsonl
 from research_companion.refcheck.validate import Reference, RefVerdict
 
@@ -676,6 +677,8 @@ def run_info(path: str | Path, *, fmt: str, limit: int | None, delay: float | No
         "delay": None if catalogue else delay,
         "catalogues": ([f"fixture: {catalogue}"] if catalogue
                        else ["arxiv", "crossref", "openalex"]),
+        # Whether, never what: the key itself is a secret.
+        "openalex_key": None if catalogue else openalex.has_key(),
         "title_match_threshold": TITLE_MATCH_THRESHOLD,
         "author_overlap_threshold": AUTHOR_OVERLAP_THRESHOLD,
     }
@@ -705,6 +708,9 @@ def render_markdown(result: dict) -> str:
     lines.append(f"- file sha256: {run.get('file_sha256') or 'not recorded'}")
     if run:
         lines.append(f"- catalogues: {', '.join(run.get('catalogues') or []) or 'not recorded'}")
+        if run.get("openalex_key") is not None:
+            lines.append("- OpenAlex API key: "
+                         + ("sent" if run["openalex_key"] else "not sent"))
         lines.append("- delay between network calls: "
                      + (f"{run['delay']:g} s" if run.get("delay") is not None else "none"))
         lines.append("- entries: "
