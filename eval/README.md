@@ -225,9 +225,11 @@ python -m research_companion.eval.refcheck_bench eval/cases/refcheck_smoke.jsonl
     --catalogue eval/cases/refcheck_smoke_catalogue.json
 ```
 
-Live, against arXiv -> CrossRef -> OpenAlex (network, no model). No API key is
-sent. OpenAlex now answers only a limited number of requests a day without
-one, so expect a run of any size to be partial: see the HALLMARK result below.
+Live, against arXiv -> CrossRef -> OpenAlex (network, no model). OpenAlex
+answers only about 100 title searches a day without an API key, so a keyless
+run of any size will be partial: see the HALLMARK result below. Set a free key
+in the Lab's Settings, or as `OPENALEX_API_KEY`, to raise that to about 1,000 a
+day. The result records whether a key was sent, never the key.
 
 ```bash
 python -m research_companion.eval.hallmark_fetch --split dev_public

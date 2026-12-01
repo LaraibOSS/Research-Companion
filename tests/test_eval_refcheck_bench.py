@@ -559,8 +559,10 @@ def test_an_offline_run_records_what_produced_it(capsys):
     run = json.loads(capsys.readouterr().out)["run"]
     assert code == 0
     assert set(run) == {"date", "file", "file_sha256", "file_bytes", "dataset", "format", "limit",
-                        "delay", "catalogues", "title_match_threshold", "author_overlap_threshold"}
+                        "delay", "catalogues", "openalex_key", "title_match_threshold",
+                        "author_overlap_threshold"}
     assert run["dataset"] is None
+    assert run["openalex_key"] is None  # a fixture run asks no catalogue
     assert run["catalogues"] == [f"fixture: {CATALOGUE}"]
     assert run["delay"] is None
     assert run["title_match_threshold"] == 0.9 and run["author_overlap_threshold"] == 0.6
@@ -572,6 +574,25 @@ def test_a_live_run_record_names_the_catalogues_and_delay():
     info = rb.run_info(SMOKE, fmt="auto", limit=3, delay=0.5, catalogue=None)
     assert info["catalogues"] == ["arxiv", "crossref", "openalex"]
     assert info["delay"] == 0.5 and info["limit"] == 3 and info["format"] == "auto"
+
+
+def test_a_live_run_record_says_whether_an_openalex_key_was_sent(monkeypatch):
+    """Without a key OpenAlex stops answering after about a hundred searches,
+    so a result means something different with and without one."""
+    monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
+    info = rb.run_info(SMOKE, fmt="auto", limit=None, delay=1.0, catalogue=None)
+    assert info["openalex_key"] is False
+    monkeypatch.setenv("OPENALEX_API_KEY", "k-123")
+    info = rb.run_info(SMOKE, fmt="auto", limit=None, delay=1.0, catalogue=None)
+    assert info["openalex_key"] is True
+    assert "k-123" not in json.dumps(info)
+    md = rb.render_markdown({"file": "f", "format": "native", "usable_rows": 0, "skipped": [],
+                             "limit": None, "metrics": rb.summarize([]), "rows": [], "run": info})
+    assert "- OpenAlex API key: sent" in md
+    info["openalex_key"] = False
+    md = rb.render_markdown({"file": "f", "format": "native", "usable_rows": 0, "skipped": [],
+                             "limit": None, "metrics": rb.summarize([]), "rows": [], "run": info})
+    assert "- OpenAlex API key: not sent" in md
 
 
 def test_a_matching_source_record_is_carried_into_the_run(tmp_path, capsys):
