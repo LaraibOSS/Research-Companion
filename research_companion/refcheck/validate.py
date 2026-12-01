@@ -88,6 +88,29 @@ def _identifiers_conflict(claimed: str | None, authoritative: str | None) -> boo
     return claimed.strip().lower() != authoritative.strip().lower()
 
 
+def _could_not_verify(errors: list[str]) -> str:
+    """The reason given when no source produced an answer.
+
+    When OpenAlex refused because the day's allowance is spent, waiting a
+    moment will not help, so the reason says what will: a key, or tomorrow.
+    The opening sentence is the same in both cases; other code recognises a
+    reference that could not be checked by it.
+    """
+    from research_companion import openalex
+    from research_companion.refcheck.retrieval import OPENALEX_ALLOWANCE_SPENT
+
+    opening = ("Could not verify — no bibliographic source could be reached. "
+               "This is not evidence the reference is missing")
+    if OPENALEX_ALLOWANCE_SPENT not in errors:
+        return f"{opening}; try again shortly."
+    if openalex.has_key():
+        return (f"{opening}. OpenAlex refused the request because today's "
+                "allowance for this API key is used up. It resets at midnight UTC.")
+    return (f"{opening}. OpenAlex refused the request because today's allowance "
+            "for requests without an API key is used up. Add a free OpenAlex key "
+            "in Settings to raise it.")
+
+
 def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     # Distinguish "the sources answered, and none of them has this" from "we
     # could not reach the sources". Both used to surface as the first message,
@@ -98,14 +121,8 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     record = outcome.record
     if record is None:
         if not outcome.any_reachable:
-            return RefVerdict(
-                status="unverified",
-                reasons=[
-                    "Could not verify — no bibliographic source could be "
-                    "reached. This is not evidence the reference is missing; "
-                    "try again shortly."
-                ],
-            )
+            return RefVerdict(status="unverified",
+                              reasons=[_could_not_verify(outcome.errors)])
         return RefVerdict(
             status="unverified",
             reasons=["No matching record found in authoritative sources"],

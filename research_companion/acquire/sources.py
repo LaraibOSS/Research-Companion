@@ -74,7 +74,8 @@ def _merge_external_ids(ids: dict, external) -> dict:
 # Seam-injectable fetchers (network lives here and only here)
 # ---------------------------------------------------------------------------
 
-def _get_json(url: str, params: dict | None = None, email: str = "") -> dict | None:
+def _get_json(url: str, params: dict | None = None, email: str = "",
+              headers: dict | None = None) -> dict | None:
     """Ported from oa_locator.py, with one correction: the User-Agent now
     carries the contact email.
 
@@ -86,7 +87,7 @@ def _get_json(url: str, params: dict | None = None, email: str = "") -> dict | N
     from research_companion.acquire.http import user_agent
     try:
         with httpx.Client(timeout=_TIMEOUT,
-                          headers={"User-Agent": user_agent(email)},
+                          headers={"User-Agent": user_agent(email), **(headers or {})},
                           follow_redirects=True) as client:
             resp = client.get(url, params=params)
             resp.raise_for_status()
@@ -131,13 +132,15 @@ def _fetch_unpaywall(doi: str, email: str) -> dict | None:
 
 def _fetch_openalex(ids: dict, title: str, email: str = "") -> dict | None:
     """Ported verbatim from oa_locator.py."""
+    from research_companion.openalex import auth_headers
+
     if ids.get("doi"):
         return _get_json(OPENALEX_DOI_API.format(doi=quote(ids["doi"], safe="/")),
-                         email=email)
+                         email=email, headers=auth_headers())
     if not title:
         return None
     data = _get_json(OPENALEX_SEARCH_API, params={"search": title, "per-page": "1"},
-                     email=email)
+                     email=email, headers=auth_headers())
     results = (data or {}).get("results") or []
     return results[0] if results else None
 

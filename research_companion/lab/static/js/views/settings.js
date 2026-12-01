@@ -83,6 +83,7 @@ function _render(s) {
   const openaiInfo    = keyInfo.openai_api_key    || { set: false, masked: null };
   const hfInfo        = keyInfo.hf_token          || { set: false, masked: null };
   const compatInfo    = keyInfo.openai_compatible_api_key || { set: false, masked: null };
+  const openalexInfo  = keyInfo.openalex_api_key  || { set: false, masked: null };
   const fields = providerFields(s.provider || 'anthropic');
 
   _el.innerHTML = `
@@ -176,6 +177,25 @@ function _render(s) {
     </div>
     <div class="settings-section-actions">
       <button class="btn btn-accent btn-sm" id="save-oa-lookups">Save</button>
+    </div>
+  </div>
+
+  <!-- 2b-2. Catalogue lookups -->
+  <div class="settings-card" id="sc-catalogues">
+    <div class="settings-card-title">Catalogue Lookups</div>
+    <div class="settings-field">
+      <label class="settings-label">OpenAlex API key</label>
+      <input type="password" class="settings-input" id="s-openalex-key" autocomplete="new-password"
+        placeholder="${openalexInfo.set ? 'Saved: ' + escapeHtml(openalexInfo.masked || '****') + ' — type to replace' : 'optional'}">
+      <span class="settings-hint">Optional and free. OpenAlex is one of the catalogues used to
+        check references and to find papers. Without a key it answers about 100 title searches
+        a day, shared by everyone on your network. After that, a reference only OpenAlex would
+        have matched is reported as <em>could not verify</em> until the next day. A free key
+        raises this to about 1,000 a day. Create one at
+        <code>openalex.org/settings/api-key</code>. The key is sent only to OpenAlex.</span>
+    </div>
+    <div class="settings-section-actions">
+      <button class="btn btn-accent btn-sm" id="save-catalogues">Save</button>
     </div>
   </div>
 
@@ -439,6 +459,22 @@ function _wireEvents(s) {
         anthropic_api_key: '', openai_api_key: '', hf_token: '',
       };
       await _savePatch(formState, s, saveOaLookups);
+    });
+  }
+
+  // Save catalogue lookups section
+  const saveCatalogues = _el.querySelector('#save-catalogues');
+  if (saveCatalogues) {
+    saveCatalogues.addEventListener('click', async () => {
+      const openalexKey = _el.querySelector('#s-openalex-key').value.trim();
+      const formState = {
+        provider: s.provider, model: s.model,
+        theme: s.theme, accent: s.accent, density: s.density,
+        k_sections: s.k_sections, char_budget: s.char_budget,
+        anthropic_api_key: '', openai_api_key: '', hf_token: '',
+        openalex_api_key: openalexKey,
+      };
+      await _savePatch(formState, s, saveCatalogues);
     });
   }
 

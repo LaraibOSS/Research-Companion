@@ -150,3 +150,16 @@ test('validateSettings checks the context length and URLs', () => {
   assert.equal(validateSettings({ ollama_url: 'ftp://h' }).length, 1);
   assert.ok(isHttpUrlOrEmpty('') && !isHttpUrlOrEmpty('http://'));
 });
+
+test('buildSettingsPatch sends a typed OpenAlex key in the keys block', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', anthropic_api_key: '', openai_api_key: '', hf_token: '', openalex_api_key: 'oa-key' };
+  const patch = buildSettingsPatch(formState, original);
+  assert.deepEqual(patch.keys, { openalex_api_key: 'oa-key' });
+});
+
+test('buildSettingsPatch leaves a blank OpenAlex key alone', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', anthropic_api_key: '', openai_api_key: '', hf_token: '', openalex_api_key: '' };
+  assert.deepEqual(buildSettingsPatch(formState, original), {});
+});

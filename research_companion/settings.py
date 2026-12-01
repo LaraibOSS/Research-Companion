@@ -32,6 +32,10 @@ SECRET_KEYS: dict[str, str] = {
     # Semantic Scholar issues free keys with far higher rate limits than the
     # shared anonymous pool, which throttles ordinary Brainstorm use.
     "s2_api_key": "S2_API_KEY",
+    # OpenAlex answers about a hundred title searches a day without a key and
+    # about a thousand with a free one. Past that it refuses, and a reference
+    # only OpenAlex would have matched comes back "could not verify".
+    "openalex_api_key": "OPENALEX_API_KEY",
     # Optional: many self-hosted OpenAI-compatible servers need no key at all.
     # Named <provider>_api_key so key lookups keyed on the provider find it.
     "openai_compatible_api_key": "RESEARCH_COMPANION_API_KEY",
