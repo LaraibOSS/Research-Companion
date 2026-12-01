@@ -56,7 +56,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from research_companion.eval._common import read_jsonl
+from research_companion.eval._common import BenchFormatError, read_jsonl
 
 # ---------------------------------------------------------------------------
 # Public constants
@@ -362,6 +362,90 @@ def run_info(*, provider: str | None, model: str | None, cases_file: str,
 
 
 # ---------------------------------------------------------------------------
+# Checkpoint: one line per finished paper, so an interrupted run resumes
+# ---------------------------------------------------------------------------
+
+_HEADER_KEYS = ("prompt_sha256", "provider", "model")
+
+
+def checkpoint_header(run: dict) -> dict:
+    """What must match for a checkpoint to be reused: the prompt and the model."""
+    return {key: run.get(key) for key in _HEADER_KEYS}
+
+
+def load_checkpoint(path: str | Path, header: dict) -> dict[str, dict]:
+    """The paper records already in *path*, by paper id.
+
+    A missing or empty file is an empty checkpoint. A file written under a
+    different prompt, provider or model is refused: mixing its records into
+    this run would report one result for two different checks. A last line
+    that is not complete JSON is a write that was cut off, and is ignored; a
+    damaged line anywhere else is an error.
+    """
+    p = Path(path)
+    if not p.exists():
+        return {}
+    lines = [
+        (no, line) for no, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if line.strip()
+    ]
+    if not lines:
+        return {}
+
+    records: dict[str, dict] = {}
+    for index, (no, line) in enumerate(lines):
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            if index == len(lines) - 1:
+                break
+            raise BenchFormatError(
+                f"Checkpoint {p} is damaged at line {no}: not valid JSON."
+            ) from exc
+        if index == 0:
+            found = obj.get("header") if isinstance(obj, dict) else None
+            if not isinstance(found, dict):
+                raise BenchFormatError(
+                    f"Checkpoint {p} does not start with a header line; "
+                    "it was not written by this harness."
+                )
+            differing = [
+                f"{key} is {found.get(key)!r} there and {header.get(key)!r} now"
+                for key in _HEADER_KEYS if found.get(key) != header.get(key)
+            ]
+            if differing:
+                raise BenchFormatError(
+                    f"Checkpoint {p} was written by a different run: "
+                    + "; ".join(differing)
+                    + ". Use a new checkpoint file for this run."
+                )
+            continue
+        if not isinstance(obj, dict) or not isinstance(obj.get("paper_id"), str):
+            raise BenchFormatError(
+                f"Checkpoint {p} is damaged at line {no}: not a paper record."
+            )
+        records[obj["paper_id"]] = obj
+    return records
+
+
+def append_checkpoint(path: str | Path, header: dict, record: dict) -> None:
+    """Add one finished paper to the checkpoint, writing the header if it is new."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    existing = p.read_bytes() if p.exists() else b""
+    if existing and not existing.endswith(b"\n"):
+        # A write that was cut off left half a line. Drop it, or the next
+        # record would be glued onto it and both would be unreadable.
+        existing = existing[: existing.rfind(b"\n") + 1]
+        p.write_bytes(existing)
+    with p.open("a", encoding="utf-8", newline="\n") as fh:
+        if not existing:
+            fh.write(json.dumps({"header": header}, ensure_ascii=False) + "\n")
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        fh.flush()
+
+
+# ---------------------------------------------------------------------------
 # run_cases
 # ---------------------------------------------------------------------------
 
@@ -373,6 +457,7 @@ def run_cases(
     limit: int | None = None,
     run: dict | None = None,
     skipped_rows: list[dict] | None = None,
+    checkpoint: str | Path | None = None,
 ) -> dict:
     """Run the NoveltyAgent pipeline over *cases* and return evaluation results.
 
@@ -394,6 +479,11 @@ def run_cases(
     skipped_rows:
         Rows of the cases file that could not be used (see ``load_cases``),
         carried into the result so they are reported beside it.
+    checkpoint:
+        A file to record each finished paper in (needs *run*). Papers already
+        in it are reused without a model call, with the reviewer score taken
+        from the current case. A paper whose run failed, or that has no text,
+        is not recorded, so the next run tries it again.
 
     Returns
     -------
@@ -410,6 +500,15 @@ def run_cases(
 
     if limit is not None:
         cases = cases[:limit]
+    done: dict[str, dict] = {}
+    header: dict = {}
+    if checkpoint is not None:
+        if not run:
+            raise ValueError("run_cases: a checkpoint needs the run record (run=...)")
+        header = checkpoint_header(run)
+        # Read before anything is run: a checkpoint from another model or
+        # prompt must stop the run before it spends anything.
+        done = load_checkpoint(checkpoint, header)
     if llm is None and run and run.get("provider"):
         from research_companion import llm as llm_module
 
@@ -424,6 +523,9 @@ def run_cases(
     records: list[dict] = []
     for case in cases:
         paper_id = case["paper_id"]
+        if paper_id in done:
+            records.append({**done[paper_id], "human_novelty": float(case["human_novelty"])})
+            continue
         # No text means nothing to assess. Checked here so the model is never
         # paid to read an empty paper.
         if not (load_text(paper_id) or "").strip():
@@ -432,7 +534,12 @@ def run_cases(
         ctx = AgentContext(paper_id=paper_id, bus=Bus(), data=dict(overrides))
         agents = [IngestAgent(), PriorArtAgent(), NoveltyAgent()]
         results = asyncio.run(run_agents(agents, ctx))
-        records.append(paper_record(case, results))
+        record = paper_record(case, results)
+        records.append(record)
+        # A failed run is not recorded: an outage must not become a permanent
+        # "not assessed". A run that completed and found nothing to assess is.
+        if checkpoint is not None and not record["error"]:
+            append_checkpoint(checkpoint, header, record)
 
     result = summarise(records)
     papers = result.pop("papers")
