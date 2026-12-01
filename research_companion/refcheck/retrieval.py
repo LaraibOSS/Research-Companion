@@ -170,6 +170,13 @@ def _best_match(
 # activate this recorder; everything else is unaffected.
 # ---------------------------------------------------------------------------
 
+#: Recorded in place of the usual failure line when OpenAlex answers 429.
+#: OpenAlex uses 429 for a spent daily allowance (and for bursts, which this
+#: code does not produce: its requests are sequential). A caller that sees
+#: this line can tell the user what to do about it instead of "try again
+#: shortly".
+OPENALEX_ALLOWANCE_SPENT = "openalex: refused, the daily allowance is used up (429)"
+
 _transport_failures: ContextVar[list[str] | None] = ContextVar(
     "refcheck_transport_failures", default=None,
 )
@@ -179,7 +186,11 @@ def _record_transport_failure(resolver: str, exc: BaseException) -> None:
     """Note that `resolver` could not be reached, when a caller is listening."""
     sink = _transport_failures.get()
     if sink is not None:
-        sink.append(f"{resolver}: {type(exc).__name__}: {exc}")
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if resolver == "openalex" and status == 429:
+            sink.append(OPENALEX_ALLOWANCE_SPENT)
+        else:
+            sink.append(f"{resolver}: {type(exc).__name__}: {exc}")
 
 
 def transport_failures_recorded() -> int | None:
@@ -222,8 +233,10 @@ def crossref_lookup(
 
 def _openalex_search(query: str, *, rows: int = 5, timeout: float = 30.0) -> list[dict]:
     """Query the OpenAlex search endpoint. Returns [] on failure."""
+    from research_companion.openalex import auth_headers
+
     params = {"search": query, "per-page": rows}
-    headers = {"User-Agent": USER_AGENT}
+    headers = {"User-Agent": USER_AGENT, **auth_headers()}
     try:
         with httpx.Client(timeout=timeout, headers=headers) as client:
             resp = client.get(OPENALEX_SEARCH_API, params=params)

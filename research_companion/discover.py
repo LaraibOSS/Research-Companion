@@ -423,7 +423,10 @@ def search_topic_openalex(
     year_max: int | None = None,
     timeout: float = 30.0,
 ) -> list[DiscoveredPaper]:
-    """Search OpenAlex works (generous rate limits, no key required)."""
+    """Search OpenAlex works. No key is required; one is sent when the user
+    has set it, which raises the daily allowance."""
+    from research_companion.openalex import auth_headers
+
     params: dict[str, Any] = {"search": query, "per-page": min(limit, 50)}
     params.update(_polite_params())
     filters = []
@@ -433,7 +436,8 @@ def search_topic_openalex(
         filters.append(f"to_publication_date:{year_max}-12-31")
     if filters:
         params["filter"] = ",".join(filters)
-    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
+    with httpx.Client(timeout=timeout,
+                      headers={"User-Agent": USER_AGENT, **auth_headers()}) as client:
         resp = _get_with_backoff(client, OPENALEX_SEARCH, params=params)
     known = _existing_ids()
     out = []
