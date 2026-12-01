@@ -9,6 +9,7 @@ is counted beside the result and never inside it.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -18,9 +19,10 @@ from research_companion.eval.novelty_openreview import (
     load_cases,
     permutation_pvalue,
     run_cases,
+    run_info,
     score_paper,
 )
-from research_companion.prompts import extraction_prompt_sha256
+from research_companion.prompts import extraction_prompt_sha256, novelty_prompt_sha256
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -275,3 +277,60 @@ def test_bad_rows_are_listed_with_line_numbers(tmp_path):
     for line in (5, 6, 7, 8):
         assert reasons[line] == "'human_novelty' is not a number between 1 and 5"
     assert reasons[9] == "duplicate paper_id"
+
+
+# ---------------------------------------------------------------------------
+# The run record: which model, which prompt, which limits
+# ---------------------------------------------------------------------------
+
+
+def test_limit_runs_only_the_first_n_cases():
+    calls: list[str] = []
+    script = {pid: [("novel", 1.0)] for pid in ("local:nv_a", "local:nv_b", "local:nv_c")}
+    r = _run(script, {"local:nv_a": 2, "local:nv_b": 3, "local:nv_c": 4}, calls=calls, limit=2)
+    assert [p["paper_id"] for p in r["papers"]] == ["local:nv_a", "local:nv_b"]
+    assert r["n_cases"] == 2
+    assert "local:nv_c" not in calls
+
+
+def test_run_record_names_the_model_and_the_prompt():
+    info = run_info(provider="ollama", model="m1", cases_file="c.jsonl", limit=5)
+    assert (info["provider"], info["model"], info["limit"]) == ("ollama", "m1", 5)
+    assert info["cases_file"] == "c.jsonl"
+    assert info["prompt_sha256"] == novelty_prompt_sha256()
+    assert (info["fulltext_char_limit"], info["abstract_char_limit"]) == (20000, 300)
+    assert info["date"].endswith("+00:00")
+
+
+def test_run_record_resolves_the_default_provider_and_model():
+    # conftest pins the provider to anthropic; no model given means its default.
+    from research_companion import llm
+
+    info = run_info(provider=None, model=None, cases_file="c.jsonl", limit=None)
+    assert info["provider"] == "anthropic"
+    assert info["model"] == llm.default_model("anthropic")
+
+
+def test_recorded_truncation_limits_match_the_agent():
+    # The harness records the agent's truncation as constants of the run. If
+    # the agent's limits change, this fails until the record changes with them.
+    from research_companion.agents import novelty
+
+    src = Path(novelty.__file__).read_text(encoding="utf-8")
+    assert "fulltext[:20000]" in src
+    assert "abstract[:300]" in src
+
+
+def test_result_carries_run_and_skipped_rows():
+    script = {"local:nv_a": [("novel", 1.0)]}
+    skipped = [{"line": 2, "reason": "not valid JSON (Expecting value)"}]
+    r = _run(script, {"local:nv_a": 4}, run={"provider": "x"}, skipped_rows=skipped)
+    assert r["run"] == {"provider": "x"}
+    assert r["n_skipped_rows"] == 1
+    assert r["skipped_rows"] == skipped
+
+
+def test_result_without_skipped_rows_says_zero():
+    r = _run({"local:nv_a": [("novel", 1.0)]}, {"local:nv_a": 4})
+    assert r["n_skipped_rows"] == 0 and r["skipped_rows"] == []
+    assert r["run"] == {}

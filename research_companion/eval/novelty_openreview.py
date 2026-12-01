@@ -53,6 +53,7 @@ import os
 import random
 import sys
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 
 from research_companion.eval._common import read_jsonl
@@ -78,6 +79,13 @@ REASON_RUN_FAILED = "agent run failed: "
 # Below this many assessed papers a rank correlation says nothing; it is
 # reported as not computed rather than as a number.
 MIN_ASSESSED_FOR_CORRELATION = 3
+
+# What the novelty agent cuts before the model sees it: the paper's text, and
+# each prior-art abstract. Recorded with every run so a result says what was
+# dropped. tests/test_eval_novelty_openreview.py fails if the agent's limits
+# stop matching these.
+FULLTEXT_CHAR_LIMIT = 20000
+ABSTRACT_CHAR_LIMIT = 300
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +334,34 @@ def summarise(records: list[dict]) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# run_info
+# ---------------------------------------------------------------------------
+
+def run_info(*, provider: str | None, model: str | None, cases_file: str,
+             limit: int | None) -> dict:
+    """What a result must say about the run that produced it.
+
+    Provider and model are resolved the way the model call resolves them
+    (argument, then environment, then default), so the record names what was
+    actually used.
+    """
+    from research_companion import llm
+    from research_companion.prompts import novelty_prompt_sha256
+
+    resolved_provider, resolved_model = llm.resolve_provider_and_model(provider, model)
+    return {
+        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "provider": resolved_provider,
+        "model": resolved_model,
+        "prompt_sha256": novelty_prompt_sha256(),
+        "cases_file": cases_file,
+        "limit": limit,
+        "fulltext_char_limit": FULLTEXT_CHAR_LIMIT,
+        "abstract_char_limit": ABSTRACT_CHAR_LIMIT,
+    }
+
+
+# ---------------------------------------------------------------------------
 # run_cases
 # ---------------------------------------------------------------------------
 
@@ -334,6 +370,9 @@ def run_cases(
     *,
     llm: Callable[[str], str] | None = None,
     search: Callable[[str], list] | None = None,
+    limit: int | None = None,
+    run: dict | None = None,
+    skipped_rows: list[dict] | None = None,
 ) -> dict:
     """Run the NoveltyAgent pipeline over *cases* and return evaluation results.
 
@@ -343,10 +382,18 @@ def run_cases(
         List of dicts with ``paper_id`` and ``human_novelty``.
     llm:
         Optional LLM callable seam (prompt -> raw text).  When *None*, the
-        real default LLM is used (requires an API key + network).
+        real LLM is used (requires an API key + network): the provider and
+        model named in *run* when given, else the configured default.
     search:
         Optional search callable seam (query -> list[DiscoveredPaper]).
         When *None*, the real ``search_topic`` is used.
+    limit:
+        Run only the first *limit* cases.
+    run:
+        The run record (see ``run_info``), carried into the result.
+    skipped_rows:
+        Rows of the cases file that could not be used (see ``load_cases``),
+        carried into the result so they are reported beside it.
 
     Returns
     -------
@@ -360,6 +407,13 @@ def run_cases(
     from research_companion.agents.orchestrator import run_agents
     from research_companion.agents.priorart import PriorArtAgent
     from research_companion.store import load_text
+
+    if limit is not None:
+        cases = cases[:limit]
+    if llm is None and run and run.get("provider"):
+        from research_companion import llm as llm_module
+
+        llm = llm_module.text_callable(run["provider"], run.get("model"))
 
     overrides: dict = {}
     if llm is not None:
@@ -380,7 +434,16 @@ def run_cases(
         results = asyncio.run(run_agents(agents, ctx))
         records.append(paper_record(case, results))
 
-    return summarise(records)
+    result = summarise(records)
+    papers = result.pop("papers")
+    skipped = list(skipped_rows or [])
+    return {
+        "run": dict(run or {}),
+        **result,
+        "n_skipped_rows": len(skipped),
+        "skipped_rows": skipped,
+        "papers": papers,
+    }
 
 
 # ---------------------------------------------------------------------------
