@@ -412,7 +412,7 @@ def test_cli_live_mode_uses_the_cache_flag(tmp_path, capsys, monkeypatch):
     captured = capsys.readouterr()
     assert code == 0
     assert "Live run" in captured.err
-    assert f"Cache {cache_file}: 0 responses replayed, 1 recorded" in captured.out
+    assert "Cache c.jsonl: 0 responses replayed, 1 recorded" in captured.out
 
 
 # ---------------------------------------------------------------------------
@@ -717,3 +717,18 @@ def test_markdown_shows_the_dataset_commit_when_there_is_one(tmp_path, capsys):
     assert "data/v1.2/dev_public.jsonl" in md
     del data["run"]
     assert "False-accusation rate" in rb.render_markdown(data)
+
+
+def test_the_result_names_the_cache_file_without_its_directory(tmp_path, capsys, monkeypatch):
+    """A saved result is published; it must not carry a path from the machine
+    it ran on."""
+    real_build = rb.build_live_lookup
+    monkeypatch.setattr(rb, "build_live_lookup",
+                        lambda **kw: real_build(**kw, **_fake_sources([])))
+    cache_file = tmp_path / "private" / "cache.jsonl"
+    code = rb.main([str(_cases(tmp_path)), "--cache", str(cache_file), "--delay", "0",
+                    "--limit", "1", "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert data["cache"]["path"] == "cache.jsonl"
+    assert "private" not in json.dumps(data["cache"])
