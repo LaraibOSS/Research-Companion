@@ -36,16 +36,17 @@ Input formats
      "type": "<optional category>"}
 
 ``hallmark``: an adapter for the HALLMARK dataset (github.com/rpatrik96/hallmark,
-MIT, 2,526 labelled BibTeX entries, 14 hallucination types). **The field
-mapping is designed from HALLMARK's published description and has NOT been
-verified against the real file**, which this project has not downloaded. It
+MIT, 2,526 labelled BibTeX entries, 14 hallucination types). The adapter is
+verified against 15 real rows of ``dev_public`` at the pinned commit (one per
+hallucination type, plus one VALID row; tests/fixtures/hallmark_dev_sample.jsonl).
+The real file uses ``fields`` (a dict of BibTeX fields), ``label``
+(``VALID``/``HALLUCINATED``) and ``hallucination_type``. The adapter also
 accepts, per JSONL row: the entry as ``bibtex`` / ``bibtex_entry`` /
-``raw_bibtex`` / ``entry`` (a BibTeX string) or ``fields`` (a dict of BibTeX
-fields); the label as ``label`` (``VALID``/``HALLUCINATED``, case-insensitive;
-``real``/``fabricated`` also accepted) or a boolean ``is_hallucinated``; the
-type as ``hallucination_type`` / ``type`` / ``category``. If the real file
-differs, loading fails with a message naming these fields -- adjust the adapter
-rather than the data.
+``raw_bibtex`` / ``entry`` (a BibTeX string); the label as ``real`` /
+``fabricated`` (case-insensitive) or a boolean ``is_hallucinated``; the type as
+``type`` / ``category``. Those other spellings are not exercised by real data.
+If a file differs, loading fails with a message naming these fields -- adjust
+the adapter rather than the data.
 
 Run::
 
