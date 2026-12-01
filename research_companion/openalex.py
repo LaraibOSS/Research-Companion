@@ -12,11 +12,9 @@ from __future__ import annotations
 
 import os
 
-ENV_VAR = "OPENALEX_API_KEY"
-
 
 def _key() -> str:
-    return os.environ.get(ENV_VAR, "").strip()
+    return os.environ.get("OPENALEX_API_KEY", "").strip()
 
 
 def has_key() -> bool:
