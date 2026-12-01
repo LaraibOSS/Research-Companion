@@ -196,17 +196,22 @@ product command: it is a measurement tool for people working on the checker.
 - `type` -- optional category for the per-type breakdown.
 
 **HALLMARK** ([rpatrik96/hallmark](https://github.com/rpatrik96/hallmark),
-MIT; 2,526 labelled BibTeX entries, 14 hallucination types), via `--format
-hallmark` or auto-detection. **The adapter is unverified against the real
-file**: its field mapping was designed from the dataset's published
-description, and the dataset has not been downloaded here. It accepts the
-entry as `bibtex` / `bibtex_entry` / `raw_bibtex` / `entry` (a BibTeX string)
-or `fields` (a dict of BibTeX fields); the label as `label` (`VALID` /
-`HALLUCINATED`, case-insensitive) or a boolean `is_hallucinated`; the type as
+MIT licence, v1.2.5), via `--format hallmark` or auto-detection. The dataset
+is pinned to commit `848b453eb37c5cabeaa5ed73c2865e0f95af52c6`; its
+`dev_public` split has 1,119 entries (501 valid, 618 hallucinated across 14
+types). The dataset is not copied into this repository. Fifteen of its rows
+(the first of each hallucination type and the first valid one) are kept
+unchanged in `tests/fixtures/hallmark_dev_sample.jsonl` under that licence, and
+the adapter is tested against them; it also loads all 1,119 dev rows with none
+skipped. `test_public` has not been downloaded or run, so it stays a fair
+final check.
+
+The adapter accepts the entry as `bibtex` / `bibtex_entry` / `raw_bibtex` /
+`entry` (a BibTeX string) or `fields` (a dict of BibTeX fields, which is what
+the real file carries); the label as `label` (`VALID` / `HALLUCINATED`,
+case-insensitive) or a boolean `is_hallucinated`; the type as
 `hallucination_type` / `type` / `category`. A file that matches neither format
-fails with a message naming these fields -- if the real file differs, fix the
-adapter (`_entry_from_hallmark`) rather than the data, and say so when
-reporting.
+fails with a message naming these fields.
 
 Rows that cannot be read are reported with their line numbers and excluded;
 they are never silently dropped.
@@ -220,16 +225,27 @@ python -m research_companion.eval.refcheck_bench eval/cases/refcheck_smoke.jsonl
     --catalogue eval/cases/refcheck_smoke_catalogue.json
 ```
 
-Live, against arXiv -> CrossRef -> OpenAlex (network, no API key, no model):
+Live, against arXiv -> CrossRef -> OpenAlex (network, no model). No API key is
+sent. OpenAlex now answers only a limited number of requests a day without
+one, so expect a run of any size to be partial: see the HALLMARK result below.
 
 ```bash
-python -m research_companion.eval.refcheck_bench hallmark.jsonl --format hallmark \
-    --cache eval/results/hallmark_catalogue_cache.jsonl --delay 1.0 --limit 200
+python -m research_companion.eval.hallmark_fetch --split dev_public
+python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.jsonl \
+    --format hallmark --cache hallmark_cache.jsonl --out eval/results/hallmark_dev
 ```
 
+- The first command downloads the split from the pinned commit into
+  `eval/cases/hallmark/` (git-ignored), checks its sha256 before writing it,
+  and records where it came from beside it. The benchmark refuses to run on a
+  file that no longer matches that record.
 - Requests are sequential, with `--delay` seconds (default 1.0) between
-  network calls. At three catalogues per entry, the full 2,526-entry file is
-  a few hours; start with `--limit`.
+  network calls. The 1,119-entry dev split took about an hour with most
+  OpenAlex calls refused; a complete run will take longer. Start with
+  `--limit`.
+- `--out DIR` saves the result as `refcheck_bench.json` and a generated
+  `refcheck_bench.md`. Every result records the run that produced it: date,
+  file and checksum, dataset commit, catalogues, delay and thresholds.
 - `--cache FILE` records every catalogue **response** (not verdicts) as one
   JSONL line. Re-running with the same file replays what was recorded and asks
   only for the rest, so an interrupted run resumes; a truncated last line is
@@ -251,6 +267,100 @@ python -m research_companion.eval.refcheck_bench hallmark.jsonl --format hallmar
 - **Not checked**: entries for which no catalogue could be reached. Counted
   separately and excluded from both rates.
 - **Per type**: the same rates for each `type`, each with its denominator.
+  For HALLMARK, the five types that change only a venue or a year are marked
+  "not compared", because the checker compares title, authors and identifiers
+  and nothing else. They stay in the detection rate; a second line gives the
+  rate over the nine types it does compare.
+
+### HALLMARK dev result: a partial run
+
+One live run on 2026-12-01 over all 1,119 entries of `dev_public`. The full
+result, with every row's verdict and reasons, is in
+`eval/results/hallmark_dev/`.
+
+**Only 661 of the 1,119 entries could be checked.** For the other 458 (169
+valid, 289 hallucinated) no catalogue gave an answer, so they are excluded
+from both rates below. Probed straight after the run, OpenAlex refused
+requests that carry no API key ("Insufficient budget", retry after about ten
+hours); the cache holds 76 OpenAlex answers against 807 from CrossRef. The
+status of each call was not logged during the run, so that cause is inferred
+for the individual entries. In effect, an entry that arXiv and CrossRef did not
+match had no third catalogue, and the checker correctly said "could not
+verify" instead of "not found".
+
+This skews what was measured. The checked entries lean towards those CrossRef
+could match, and the direction of the effect on either rate is not known.
+Treat the numbers as a first reading, not as the checker's accuracy on this
+set.
+
+| | |
+|---|---|
+| False-accusation rate | 26.2% (87 of 332 valid entries checked; 169 not checked) |
+| Detection rate | 67.5% (222 of 329 hallucinated entries checked; 289 not checked) |
+| Detection among the nine types the checker compares | 87.6% (177 of 202 checked) |
+
+| type | checked | flagged | not checked | compared |
+|---|---|---|---|---|
+| plausible_fabrication | 32 | 32 | 46 | yes |
+| swapped_authors | 33 | 33 | 38 | yes |
+| chimeric_title | 18 | 18 | 29 | yes |
+| placeholder_authors | 16 | 16 | 25 | yes |
+| fabricated_doi | 19 | 19 | 19 | yes |
+| hybrid_fabrication | 15 | 15 | 16 | yes |
+| merged_citation | 17 | 17 | 13 | yes |
+| near_miss_title | 33 | 19 | 19 | yes |
+| partial_author_list | 19 | 8 | 13 | yes |
+| arxiv_version_mismatch | 28 | 13 | 21 | no: the venue and year are not compared |
+| nonexistent_venue | 29 | 11 | 10 | no: the venue is not compared |
+| wrong_venue | 31 | 10 | 18 | no: the venue is not compared |
+| future_date | 16 | 5 | 14 | no: the year is not compared |
+| preprint_as_published | 23 | 6 | 8 | no: the venue is not compared |
+| valid | 332 | 87 | 169 | yes |
+
+What this does not show:
+
+- **A complete run.** 41% of the entries were not checked.
+- **Run-to-run variation.** This is one run on one day, and the catalogues
+  change.
+- **Anything beyond the dev split.** `test_public` was not run.
+- **A reproducible replay.** The catalogue cache is 38 MB and is not
+  committed, so repeating the run means asking the catalogues again. The same
+  cache file does let a later run pick up the unchecked entries without
+  repeating the rest.
+
+### Findings for later work
+
+Observations from this run. None is fixed here; each needs its own
+before-and-after measurement.
+
+- **OpenAlex without a key stops answering.** This affects anyone using the
+  checker, not only this benchmark: references that arXiv and CrossRef do not
+  match come back as "could not verify".
+- **Most false accusations come from matching the wrong record.** In 57 of the
+  87, the record taken as the match has a different title from the cited paper
+  (title similarity below the checker's own 0.9 threshold), and the entry is
+  then flagged because the authors differ. One example: a book chapter called
+  "Model-Based Reinforcement Learning" taken as the match for a paper whose
+  longer title contains those words.
+- **20 of the 87 were not found at all**, 7 of them cited with a DOI.
+- **10 of the 87 matched the right record and were still flagged**: 7 for a DOI
+  conflict (5 of those cite an arXiv DOI while the record carries another DOI),
+  3 for author overlap, of which at least 2 are a surname spelled without its
+  accents ("Erdogmus" against "Erdoğmuş").
+- **Entries citing an arXiv DOI** (`10.48550/arXiv.…`) are looked up in
+  CrossRef, which does not register those DOIs; the arXiv id is not derived
+  from the DOI. Of 19 such valid entries that were checked, 9 were flagged.
+- **45 of the 222 detections are incidental.** They are in the five types the
+  checker does not compare: real papers with only a venue or year changed,
+  flagged for an author mismatch (32) or not found (13), not for the venue or
+  year. The same behaviour produces the false accusations above, so the 67.5%
+  overstates what the checker detects on purpose.
+- **Misses**: 82 of the 107 are in the five types the checker does not compare.
+  The other 25 are a title changed by a word or two (14 `near_miss_title`) and
+  an author list with names dropped (11 `partial_author_list`).
+- A failed OpenAlex call is recorded under the name "crossref", and a failed
+  arXiv call under "openalex" (`refcheck/retrieval.py`).
+
 
 ### The smoke set
 
@@ -285,7 +395,8 @@ fabrication that reuses the real authors defeats the containment rule.
 
 This is 30 hand-picked entries against a hand-written catalogue. It shows
 which kinds of fabrication the checker can and cannot see; it is not an
-estimate of field accuracy. That needs a live run on a set like HALLMARK.
+estimate of field accuracy. The HALLMARK result above is the first measurement
+on data the checker was not built around.
 
 ---
 
