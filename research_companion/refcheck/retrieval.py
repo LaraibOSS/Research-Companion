@@ -230,7 +230,7 @@ def _openalex_search(query: str, *, rows: int = 5, timeout: float = 30.0) -> lis
             resp.raise_for_status()
         return resp.json().get("results", [])
     except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.HTTPError) as exc:
-        _record_transport_failure("crossref", exc)
+        _record_transport_failure("openalex", exc)
         return []
 
 
@@ -258,7 +258,7 @@ def _arxiv_fetch(arxiv_id: str, *, timeout: float = 30.0) -> dict | None:
             resp = client.get(ARXIV_API, params={"id_list": arxiv_id, "max_results": 1})
             resp.raise_for_status()
     except httpx.HTTPError as exc:
-        _record_transport_failure("openalex", exc)
+        _record_transport_failure("arxiv", exc)
         return None
     feed = feedparser.parse(resp.text)
     if not feed.entries:
