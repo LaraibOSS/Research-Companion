@@ -440,17 +440,28 @@ def test_a_real_hallmark_doi_and_year_reach_the_reference():
     assert by_type["fabricated_doi"].doi == "10.47281/bed.57189"
 
 
-def test_the_validator_really_ignores_venue_and_year():
-    # If this fails, the validator now compares one of them: move the type
-    # out of HALLMARK_NOT_COMPARED in the same change.
+def _venue_and_year_row(year: str, type_: str) -> dict:
     ref = rb.reference_from_bibtex({"title": "Memory Efficient Online Meta Learning",
         "author": "Ada Alpha and Ben Beta", "booktitle": "Symposium That Does Not Exist",
-        "year": "2033"})
+        "year": year})
     record = {"title": "Memory Efficient Online Meta Learning",
               "authors": ["Ada Alpha", "Ben Beta"], "year": 2019, "venue": "ICML"}
-    rows = rb.run_bench([rb.BenchEntry(1, ref.raw, "fabricated", "future_date", ref)],
-                        lambda r: record)
-    assert rows[0]["status"] == "verified"
+    return rb.run_bench([rb.BenchEntry(1, ref.raw, "fabricated", type_, ref)],
+                        lambda r: record)[0]
+
+
+def test_the_validator_really_ignores_the_venue_and_a_year_unlike_the_record():
+    # If this fails, the validator now compares one of them: move the type
+    # out of HALLMARK_NOT_COMPARED in the same change.
+    assert _venue_and_year_row("2021", "wrong_venue")["status"] == "verified"
+
+
+def test_the_validator_flags_a_year_that_has_not_happened():
+    # Why future_date is in HALLMARK_COMPARED. This test used to assert the
+    # opposite: the year was not looked at, and a 2033 citation verified.
+    row = _venue_and_year_row("2099", "future_date")
+    assert row["status"] == "suspect"
+    assert row["reasons"] == ["Cited year 2099 is in the future"]
 
 
 # ---------------------------------------------------------------------------
@@ -469,13 +480,12 @@ def test_not_compared_reasons_are_the_stated_ones():
         "wrong_venue": "the venue is not compared",
         "nonexistent_venue": "the venue is not compared",
         "preprint_as_published": "the venue is not compared",
-        "future_date": "the year is not compared",
         "arxiv_version_mismatch": "the venue and year are not compared"}
 
 
 def _five_rows():
     return [_row("fabricated", "verified", type_="wrong_venue"),
-            _row("fabricated", "verified", type_="future_date"),
+            _row("fabricated", "verified", type_="arxiv_version_mismatch"),
             _row("fabricated", "suspect", type_="swapped_authors"),
             _row("fabricated", "verified", type_="near_miss_title"),
             _row("real", "verified", type_="valid")]
@@ -521,7 +531,7 @@ def test_format_summary_states_the_compared_types_rate_and_marks_the_rest():
     text = rb.format_summary(result)
     assert "  Among types the checker compares: 50.0% (1 of 2 checked)" in text
     assert "(not compared: the venue is not compared)" in text
-    assert "(not compared: the year is not compared)" in text
+    assert "(not compared: the venue and year are not compared)" in text
     assert "swapped_authors" in text and text.count("not compared:") == 2
 
 

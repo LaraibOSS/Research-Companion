@@ -95,13 +95,15 @@ HALLMARK_NOT_COMPARED: dict[str, str] = {
     "wrong_venue": "the venue is not compared",
     "nonexistent_venue": "the venue is not compared",
     "preprint_as_published": "the venue is not compared",
-    "future_date": "the year is not compared",
     "arxiv_version_mismatch": "the venue and year are not compared",
 }
 HALLMARK_COMPARED: tuple[str, ...] = (
     "plausible_fabrication", "near_miss_title", "merged_citation", "chimeric_title",
     "partial_author_list", "swapped_authors", "placeholder_authors", "fabricated_doi",
     "hybrid_fabrication",
+    # The year is not compared with the record, but a year that has not
+    # happened yet is flagged on its own (validate._future_year_reason).
+    "future_date",
 )
 _REAL_WORDS = {"valid", "real", "genuine", "clean"}
 _FAKE_WORDS = {"hallucinated", "hallucination", "fabricated", "fake", "invalid"}
