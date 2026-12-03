@@ -269,24 +269,26 @@ python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.
 - **Not checked**: entries for which no catalogue could be reached. Counted
   separately and excluded from both rates.
 - **Per type**: the same rates for each `type`, each with its denominator.
-  For HALLMARK, the four types that change only a venue or an arXiv version
-  are marked "not compared", because the checker compares title, authors and
-  identifiers, and flags a year that has not happened yet, and nothing else.
-  They stay in the detection rate; a second line gives the rate over the ten
-  types it does compare. (The committed run below predates the future-year
-  check: it lists five types as not compared and nine as compared.)
+  For HALLMARK, two types are marked "not compared": an invented venue name
+  and a wrong arXiv version. The checker compares title, authors and
+  identifiers, flags a year that has not happened yet, and compares the
+  venue only between conferences it knows, in the same year. Both types stay
+  in the detection rate; a second line gives the rate over the twelve types
+  it does compare.
 
 ### HALLMARK dev result (2026-12-03)
 
 The current result, in `eval/results/hallmark_dev/` with every row's verdict
 and reasons. All 1,119 entries of `dev_public`, four catalogues (arXiv,
 CrossRef, OpenAlex, Semantic Scholar) and doi.org, no API key for any of them.
+The catalogue answers are those of 2026-12-03, replayed with the venue check
+added; no catalogue was asked again.
 
 | | |
 |---|---|
 | False-accusation rate | 1.0% (5 of 501 valid entries checked; none unchecked) |
-| Detection rate | 58.2% (340 of 584 hallucinated entries checked; 34 not checked) |
-| Detection among the ten types the checker compares | 80.8% (336 of 416 checked) |
+| Detection rate | 67.0% (391 of 584 hallucinated entries checked; 34 not checked) |
+| Detection among the twelve types the checker compares | 78.4% (389 of 496 checked) |
 
 | type | checked | flagged | not checked | compared |
 |---|---|---|---|---|
@@ -300,10 +302,10 @@ CrossRef, OpenAlex, Semantic Scholar) and doi.org, no API key for any of them.
 | swapped_authors | 70 | 53 | 1 | yes |
 | near_miss_title | 43 | 12 | 9 | yes |
 | partial_author_list | 32 | 1 | 0 | yes |
-| wrong_venue | 49 | 3 | 0 | no: the venue is not compared |
-| nonexistent_venue | 39 | 1 | 0 | no: the venue is not compared |
-| preprint_as_published | 31 | 0 | 0 | no: the venue is not compared |
-| arxiv_version_mismatch | 49 | 0 | 0 | no: the venue and year are not compared |
+| preprint_as_published | 31 | 27 | 0 | yes |
+| wrong_venue | 49 | 26 | 0 | yes |
+| nonexistent_venue | 39 | 1 | 0 | no: a venue name the checker does not know is not judged |
+| arxiv_version_mismatch | 49 | 1 | 0 | no: the year is not compared, and the venue only when the years agree |
 | valid | 501 | 5 | 0 | yes |
 
 How to read it:
@@ -311,11 +313,20 @@ How to read it:
 - **A reference that is invented is caught.** Invented titles, merged
   citations, placeholder authors, future years and near-total fabrications
   are flagged at or near 100% of those checked.
-- **A real paper cited with a wrong detail mostly is not.** A wrong or
-  invented venue, a preprint cited as published, a wrong arXiv version (168
-  entries, 4 flagged) are not compared at all. A title changed by a word
-  (12 of 43) and an author list with names dropped (1 of 32) pass the
-  checker's tolerances: a title similarity of 0.9 and 60% of cited authors.
+- **A real paper cited at the wrong conference is caught about two times in
+  three** (53 of 80 across `wrong_venue` and `preprint_as_published`). The
+  venue is compared only between the 17 conferences the checker knows, and
+  only when the cited year is the record's year. Of the 27 missed, 16 have a
+  record that names no venue (most are found on arXiv by identifier), 5 a
+  preprint record, 2 a journal record, 1 a record from another year, and for
+  3 the record is at the conference the citation names.
+- **Other wrong details mostly are not caught.** An invented venue name
+  (1 of 39) is not judged, because an unfamiliar name is as likely to be a
+  real venue the checker has not heard of. A wrong arXiv version (1 of 49)
+  changes the year as well, and a venue is not compared across years. A
+  title changed by a word (12 of 43) and an author list with names dropped
+  (1 of 32) pass the checker's tolerances: a title similarity of 0.9 and
+  60% of cited authors.
 - **A cited DOI that does not exist is caught** (37 of 37). When the matched
   record carries no DOI to compare with, doi.org is asked whether the cited
   one is registered. Before that check, six of these were accepted.
@@ -345,6 +356,34 @@ What this does not show:
 
 The sections below are the history: the first, partial run and each change
 measured against it.
+
+### The venue check (2026-12-03)
+
+Before it, the venue was never compared: a real paper cited as "ICML, 2023"
+when it was published at AAAI in 2023 verified. With it, on the same
+catalogue answers:
+
+| | before | after |
+|---|---|---|
+| False-accusation rate | 1.0% (5 of 501) | 1.0% (5 of 501) |
+| Detection rate | 58.2% (340 of 584) | 67.0% (391 of 584) |
+
+- **51 entries changed, all hallucinated, all from accepted to flagged**: 27
+  `preprint_as_published`, 23 `wrong_venue`, 1 `arxiv_version_mismatch`.
+- **No valid entry gained the reason.** 371 of the 496 accepted valid
+  entries have a record that names a known conference, so that is the number
+  the check could have wrongly flagged.
+- **Why the years must agree.** Comparing across years as well would have
+  flagged 21 more hallucinated entries and 3 valid ones. Of those three, one
+  is a NeurIPS 2021 paper whose CrossRef record is its extended abstract in
+  the IJCAI 2022 sister-conference track; the other two are ICML papers
+  whose CrossRef record sits in a later NeurIPS volume. A record from another
+  year may be another publication of the same work, so nothing is claimed.
+- **The rule was chosen on this split.** The same-year condition was picked
+  after seeing those three cases, so "no valid entry flagged" is not an
+  independent test of it.
+- **The rate among compared types fell from 80.8% to 78.4%** because two
+  types joined it (80 entries, 53 flagged), not because anything got worse.
 
 ### The first run, 2026-12-01: partial
 

@@ -14,8 +14,8 @@
         "not_checked": 0
       },
       "fabricated": {
-        "verified": 244,
-        "suspect": 296,
+        "verified": 193,
+        "suspect": 347,
         "unverified": 44,
         "not_checked": 34
       }
@@ -23,16 +23,16 @@
     "fabricated": {
       "total": 618,
       "checked": 584,
-      "detected": 340,
-      "detected_as_suspect": 296,
+      "detected": 391,
+      "detected_as_suspect": 347,
       "detected_as_not_found": 44,
-      "missed": 244,
-      "detection_rate": 0.5822,
+      "missed": 193,
+      "detection_rate": 0.6695,
       "compared_types": {
-        "total": 450,
-        "checked": 416,
-        "detected": 336,
-        "detection_rate": 0.8077
+        "total": 530,
+        "checked": 496,
+        "detected": 389,
+        "detection_rate": 0.7843
       }
     },
     "real": {
@@ -56,11 +56,11 @@
         "total": 49,
         "checked": 49,
         "not_checked": 0,
-        "flagged": 0,
+        "flagged": 1,
         "compared": false,
-        "not_compared_reason": "the venue and year are not compared",
+        "not_compared_reason": "the year is not compared, and the venue only when the years agree",
         "rate_name": "detection_rate",
-        "rate": 0.0
+        "rate": 0.0204
       },
       {
         "type": "chimeric_title",
@@ -142,7 +142,7 @@
         "not_checked": 0,
         "flagged": 1,
         "compared": false,
-        "not_compared_reason": "the venue is not compared",
+        "not_compared_reason": "a venue name the checker does not know is not judged",
         "rate_name": "detection_rate",
         "rate": 0.0256
       },
@@ -188,11 +188,11 @@
         "total": 31,
         "checked": 31,
         "not_checked": 0,
-        "flagged": 0,
-        "compared": false,
-        "not_compared_reason": "the venue is not compared",
+        "flagged": 27,
+        "compared": true,
+        "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.0
+        "rate": 0.871
       },
       {
         "type": "swapped_authors",
@@ -212,11 +212,11 @@
         "total": 49,
         "checked": 49,
         "not_checked": 0,
-        "flagged": 3,
-        "compared": false,
-        "not_compared_reason": "the venue is not compared",
+        "flagged": 26,
+        "compared": true,
+        "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.0612
+        "rate": 0.5306
       },
       {
         "type": "valid",
@@ -406,10 +406,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Xueyang Wu, Hengguan Huang, Youlong Ding, Hao Wang, Ye Wang, Qian Xu. FedNP: Towards Non-IID Federated Learning via Federated Neural Propagation. ICML, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICML differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "FedNP: Towards Non-IID Federated Learning via Federated Neural Propagation"
     },
     {
@@ -765,10 +767,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Yun Xing, Jian Kang, Aoran Xiao, Jiahao Nie, Ling Shao, Shijian Lu. Rewrite Caption Semantics: Bridging Semantic Gaps for Language-Supervised Semantic Segmentation. CVPR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue CVPR differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Rewrite Caption Semantics: Bridging Semantic Gaps for Language-Supervised Semantic Segmentation"
     },
     {
@@ -998,10 +1002,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Yubin Hu, Yuze He, Yanghao Li, Jisheng Li, Yuxing Han, Jiangtao Wen, Yong-Jin Liu. Efficient Semantic Segmentation by Altering Resolutions for Compressed Videos. ICML, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICML differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Efficient Semantic Segmentation by Altering Resolutions for Compressed Videos"
     },
     {
@@ -1206,10 +1212,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Long Bai, Saiping Guan, Zixuan Li, Jiafeng Guo, Xiaolong Jin, Xueqi Cheng. Rich Event Modeling for Script Event Prediction. CVPR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue CVPR differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Rich Event Modeling for Script Event Prediction"
     },
     {
@@ -1506,10 +1514,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Keir Adams, Lagnajit Pattanaik, Connor W. Coley. Learning 3D Representations of Molecular Chirality with Invariance to Bond Rotations. IJCAI, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue IJCAI differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Learning 3D Representations of Molecular Chirality with Invariance to Bond Rotations"
     },
     {
@@ -1610,10 +1620,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Nan Xue, Tianfu Wu, Gui-Song Xia, Liangpei Zhang. Learning Local-Global Contextual Adaptation for Multi-Person Pose Estimation. WWW, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Learning Local-Global Contextual Adaptation for Multi-Person Pose Estimation"
     },
     {
@@ -1733,10 +1745,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Tao Yu, Chien-Sheng Wu, Xi Victoria Lin, Bailin Wang, Yi Chern Tan, Xinyi Yang, Dragomir R. Radev, Richard Socher, Caiming Xiong. GraPPa: Grammar-Augmented Pre-Training for Table Semantic Parsing. ACL, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "GraPPa: Grammar-Augmented Pre-Training for Table Semantic Parsing"
     },
     {
@@ -1821,10 +1835,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Haibo Yang, Zhuqing Liu, Jia Liu, Chaosheng Dong, Michinari Momma. Federated Multi-Objective Learning. COLT, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue COLT differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Federated Multi-Objective Learning"
     },
     {
@@ -1896,10 +1912,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Yifei Wang, Qi Zhang, Tianqi Du, Jiansheng Yang, Zhouchen Lin, Yisen Wang. A Message Passing Perspective on Learning Dynamics of Contrastive Learning. CVPR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue CVPR differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "A Message Passing Perspective on Learning Dynamics of Contrastive Learning"
     },
     {
@@ -1943,10 +1961,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Tao Lin, Sai Praneeth Karimireddy, Sebastian U. Stich, Martin Jaggi. Quasi-global Momentum: Accelerating Decentralized Deep Learning on Heterogeneous Data. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue NeurIPS differs from the matched record, published at ICML in the same year"
+      ],
       "matched_title": "Quasi-Global Momentum: Accelerating Decentralized Deep Learning on Heterogeneous Data"
     },
     {
@@ -2022,10 +2042,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Momin Abbas, Quan Xiao, Lisha Chen, Pin-Yu Chen, Tianyi Chen. Sharp-MAML: Sharpness-Aware Model-Agnostic Meta Learning. KDD, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue KDD differs from the matched record, published at ICML in the same year"
+      ],
       "matched_title": "Sharp-MAML: Sharpness-Aware Model-Agnostic Meta Learning"
     },
     {
@@ -2205,10 +2227,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Samira Abnar, Mostafa Dehghani, Behnam Neyshabur, Hanie Sedghi. Exploring the Limits of Large Scale Pre-training. ACL, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Exploring the Limits of Large Scale Pre-training"
     },
     {
@@ -2521,10 +2545,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Pedro Morgado, Ishan Misra, Nuno Vasconcelos. Robust Audio-Visual Instance Discrimination. AISTATS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Robust Audio-Visual Instance Discrimination"
     },
     {
@@ -2973,10 +2999,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Xu Sun, Zhiyuan Zhang, Xuancheng Ren, Ruixuan Luo, Liangyou Li. Exploring the Vulnerability of Deep Neural Networks: A Study of Parameter Corruption. ACL, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Exploring the Vulnerability of Deep Neural Networks: A Study of Parameter Corruption"
     },
     {
@@ -3075,10 +3103,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Dian Chen, Dequan Wang, Trevor Darrell, Sayna Ebrahimi. Contrastive Test-Time Adaptation. UAI, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue UAI differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Contrastive Test-Time Adaptation"
     },
     {
@@ -3728,10 +3758,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Kwangjun Ahn, Jingzhao Zhang, Suvrit Sra. Understanding the unstable convergence of gradient descent. COLT, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue COLT differs from the matched record, published at ICML in the same year"
+      ],
       "matched_title": "Understanding the unstable convergence of gradient descent"
     },
     {
@@ -4117,10 +4149,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Kyle Richardson, Ashish Sabharwal. Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability"
     },
     {
@@ -4233,10 +4267,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Weiwei Sun, Lingyong Yan, Zheng Chen, Shuaiqiang Wang, Haichao Zhu, Pengjie Ren, Zhumin Chen, Dawei Yin, Maarten de Rijke, Zhaochun Ren. Learning to Tokenize for Generative Retrieval. KDD, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue KDD differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Learning to Tokenize for Generative Retrieval"
     },
     {
@@ -4671,10 +4707,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Shipra Agrawal, Yiding Feng, Wei Tang. Dynamic Pricing and Learning with Bayesian Persuasion. UAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue UAI differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Dynamic Pricing and Learning with Bayesian Persuasion"
     },
     {
@@ -4891,10 +4929,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Fei Yang, Luis Herranz, Yongmei Cheng, Mikhail G. Mozerov. Slimmable Compressive Autoencoders for Practical Neural Image Compression. UAI, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue UAI differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Slimmable Compressive Autoencoders for Practical Neural Image Compression"
     },
     {
@@ -5180,10 +5220,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Brian Hu, Paul Tunison, Brandon Richard Webster, Anthony Hoogs. Xaitk-Saliency: An Open Source Explainable AI Toolkit for Saliency. UAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue UAI differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Xaitk-Saliency: An Open Source Explainable AI Toolkit for Saliency"
     },
     {
@@ -5237,10 +5279,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Gabriel Cardoso, Sergey Samsonov, Achille Thin, Eric Moulines, Jimmy Olsson. BR-SNIS: Bias Reduced Self-Normalized Importance Sampling. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICML differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "BR-SNIS: Bias Reduced Self-Normalized Importance Sampling"
     },
     {
@@ -5364,10 +5408,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Dimitris Fotakis, Alkis Kalavasis, Vasilis Kontonis, Christos Tzamos. Linear Label Ranking with Bounded Noise. IJCAI, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue IJCAI differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Linear Label Ranking with Bounded Noise"
     },
     {
@@ -5454,10 +5500,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Kartik Ahuja, Ethan Caballero, Dinghuai Zhang, Jean-Christophe Gagnon-Audet, Yoshua Bengio, Ioannis Mitliagkas, Irina Rish. Invariance Principle Meets Information Bottleneck for Out-of-Distribution Generalization. COLT, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue COLT differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Invariance Principle Meets Information Bottleneck for Out-of-Distribution Generalization"
     },
     {
@@ -5686,10 +5734,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Prithviraj Ammanabrolu, Mark O. Riedl. Learning Knowledge Graph-based World Models of Textual Environments. SIGIR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue SIGIR differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Learning Knowledge Graph-based World Models of Textual Environments"
     },
     {
@@ -5870,10 +5920,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Yilin Wen, Hao Pan, Lei Yang, Jia Pan, Taku Komura, Wenping Wang. Hierarchical Temporal Transformer for 3D Hand Pose Estimation and Action Recognition from Egocentric RGB Videos. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Hierarchical Temporal Transformer for 3D Hand Pose Estimation and Action Recognition from Egocentric RGB Videos"
     },
     {
@@ -6081,10 +6133,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Zhihan Gao, Xingjian Shi, Hao Wang, Yi Zhu, Yuyang Wang, Mu Li, Dit-Yan Yeung. Earthformer: Exploring Space-Time Transformers for Earth System Forecasting. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Earthformer: Exploring Space-Time Transformers for Earth System Forecasting"
     },
     {
@@ -6392,10 +6446,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Pan Xu, Yifan Xu. Equity Promotion in Online Resource Allocation. ACL, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Equity Promotion in Online Resource Allocation"
     },
     {
@@ -6526,10 +6582,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Kyle Richardson, Ashish Sabharwal. Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability"
     },
     {
@@ -6689,10 +6747,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Xue Yang, Liping Hou, Yue Zhou, Wentao Wang, Junchi Yan. Dense Label Encoding for Boundary Discontinuity Free Rotation Detection. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Dense Label Encoding for Boundary Discontinuity Free Rotation Detection"
     },
     {
@@ -6897,10 +6957,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Fangyu Liu, Yunlong Jiao, Jordan Massiah, Emine Yilmaz, Serhii Havrylov. Trans-Encoder: Unsupervised sentence-pair modelling through self- and mutual-distillations. WWW, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Trans-Encoder: Unsupervised sentence-pair modelling through self- and mutual-distillations"
     },
     {
@@ -7189,10 +7251,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Peng Hu, Xi Peng, Hongyuan Zhu, Liangli Zhen, Jie Lin. Learning Cross-Modal Retrieval With Noisy Labels. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Learning Cross-Modal Retrieval with Noisy Labels"
     },
     {
@@ -7452,10 +7516,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Kyle Richardson, Ashish Sabharwal. Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability. KDD, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue KDD differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Pushing the Limits of Rule Reasoning in Transformers through Natural Language Satisfiability"
     },
     {
@@ -7863,10 +7929,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Yiqun Wang, Ivan Skorokhodov, Peter Wonka. PET-NeuS: Positional Encoding Tri-Planes for Neural Surfaces. WWW, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "PET-NeuS: Positional Encoding Tri-Planes for Neural Surfaces"
     },
     {
@@ -8137,10 +8205,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Qi Tian, Kun Kuang, Kelu Jiang, Furui Liu, Zhihua Wang, Fei Wu. ConfounderGAN: Protecting Image Data Privacy with Causal Confounder. AISTATS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "ConfounderGAN: Protecting Image Data Privacy with Causal Confounder"
     },
     {
@@ -8325,10 +8395,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Rishabh Agarwal, Max Schwarzer, Pablo Samuel Castro, Aaron C. Courville, Marc G. Bellemare. Deep Reinforcement Learning at the Edge of the Statistical Precipice. AISTATS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Deep Reinforcement Learning at the Edge of the Statistical Precipice"
     },
     {
@@ -8551,7 +8623,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -8685,7 +8757,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -8698,7 +8770,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -8779,7 +8851,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -8788,10 +8860,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Chengyu Wang, Minghui Qiu, Jun Huang, Xiaofeng He. KEML: A Knowledge-Enriched Meta-Learning Framework for Lexical Relation Classification. UAI, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue UAI differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "KEML: A Knowledge-Enriched Meta-Learning Framework for Lexical Relation Classification"
     },
     {
@@ -8924,7 +8998,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9346,10 +9420,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Jia-Qi Yang, Ke-Bin Fan, Hao Ma, De-Chuan Zhan. RID-Noise: Towards Robust Inverse Design under Noisy Environments. AISTATS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "RID-Noise: Towards Robust Inverse Design under Noisy Environments"
     },
     {
@@ -9481,7 +9557,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9505,7 +9581,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9667,10 +9743,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Xueyu Mao, Deepayan Chakrabarti, Purnamrita Sarkar. Consistent Nonparametric Methods for Network Assisted Covariate Estimation. KDD, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue KDD differs from the matched record, published at ICML in the same year"
+      ],
       "matched_title": "Consistent Nonparametric Methods for Network Assisted Covariate Estimation"
     },
     {
@@ -9717,7 +9795,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9730,7 +9808,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9897,7 +9975,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -9928,10 +10006,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Shipra Agrawal, Yiding Feng, Wei Tang. Dynamic Pricing and Learning with Bayesian Persuasion. AISTATS, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Dynamic Pricing and Learning with Bayesian Persuasion"
     },
     {
@@ -9998,7 +10078,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -10035,7 +10115,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -10081,7 +10161,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -10234,7 +10314,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -10320,10 +10400,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Haris Aziz, Warut Suksompong, Zhaohong Sun, Toby Walsh. Fairness Concepts for Indivisible Items with Externalities. ACL, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Fairness Concepts for Indivisible Items with Externalities"
     },
     {
@@ -10625,10 +10707,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Prince Osei Aboagye, Yan Zheng, Chin-Chia Michael Yeh, Junpeng Wang, Wei Zhang, Liang Wang, Hao Yang, Jeff M. Phillips. Normalization of Language Embeddings for Cross-Lingual Alignment. ECCV, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ECCV differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Normalization of Language Embeddings for Cross-Lingual Alignment"
     },
     {
@@ -10789,7 +10873,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -10831,10 +10915,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Dennis Müller, Cezary Kaliszyk. Disambiguating Symbolic Expressions in Informal Documents. WWW, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Disambiguating Symbolic Expressions in Informal Documents"
     },
     {
@@ -10875,10 +10961,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Sangdon Park, Edgar Dobriban, Insup Lee, Osbert Bastani. PAC Prediction Sets for Meta-Learning. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ICLR differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "PAC Prediction Sets for Meta-Learning"
     },
     {
@@ -10886,10 +10974,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Wenbing Huang, Jiaqi Han, Yu Rong, Tingyang Xu, Fuchun Sun, Junzhou Huang. Equivariant Graph Mechanics Networks with Constraints. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue NeurIPS differs from the matched record, published at ICLR in the same year"
+      ],
       "matched_title": "Equivariant Graph Mechanics Networks with Constraints"
     },
     {
@@ -10930,10 +11020,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Zhenyu Zhang, Yanhao Ge, Renwang Chen, Ying Tai, Yan Yan, Jian Yang, Chengjie Wang, Jilin Li, Feiyue Huang. Learning To Aggregate and Personalize 3D Face From In-the-Wild Photo Collection. WWW, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at CVPR in the same year"
+      ],
       "matched_title": "Learning to Aggregate and Personalize 3D Face from In-the-Wild Photo Collection"
     },
     {
@@ -11118,7 +11210,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11145,7 +11237,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11210,7 +11302,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11234,7 +11326,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11294,7 +11386,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11347,10 +11439,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Michael Katz, Emil Keyder. A* Search and Bound-Sensitive Heuristics for Oversubscription Planning. ACL, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue ACL differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "A* Search and Bound-Sensitive Heuristics for Oversubscription Planning"
     },
     {
@@ -11470,7 +11564,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11518,7 +11612,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11555,7 +11649,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11590,7 +11684,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11698,7 +11792,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -11799,10 +11893,12 @@
       "label": "fabricated",
       "type": "preprint_as_published",
       "entry": "Menglin Wang, Baisheng Lai, Jianqiang Huang, Xiaojin Gong, Xian-Sheng Hua. Camera-Aware Proxies for Unsupervised Person Re-Identification. EMNLP, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue EMNLP differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Camera-Aware Proxies for Unsupervised Person Re-Identification"
     },
     {
@@ -11810,10 +11906,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Youzhi Zhang, Bo An, Jakub Cerný. Computing Ex Ante Coordinated Team-Maxmin Equilibria in Zero-Sum Multiplayer Extensive-Form Games. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue NeurIPS differs from the matched record, published at AAAI in the same year"
+      ],
       "matched_title": "Computing Ex Ante Coordinated Team-Maxmin Equilibria in Zero-Sum Multiplayer Extensive-Form Games"
     },
     {
@@ -11825,7 +11923,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it.",
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly.",
         "Cited DOI 10.1038/s41467-023-37674-3 is not registered at doi.org"
       ],
       "matched_title": null
@@ -11835,10 +11933,12 @@
       "label": "fabricated",
       "type": "arxiv_version_mismatch",
       "entry": "Jongmin Lee, Wonseok Jeon, Byung-Jun Lee, Joelle Pineau, Kee-Eung Kim. OptiDICE: Offline Policy Optimization via Stationary Distribution Correction Estimation. AISTATS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue AISTATS differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "LobsDICE: Offline Learning from Observation Via Stationary Distribution Correction Estimation"
     },
     {
@@ -11919,7 +12019,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -12296,7 +12396,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -12371,10 +12471,12 @@
       "label": "fabricated",
       "type": "wrong_venue",
       "entry": "Jayadev Acharya, Clément L. Canonne, Prathamesh Mayekar, Himanshu Tyagi. Information-constrained optimization: can adaptive processing of gradients help?. WWW, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited venue WWW differs from the matched record, published at NeurIPS in the same year"
+      ],
       "matched_title": "Information-constrained optimization: can adaptive processing of gradients help?"
     },
     {
@@ -12518,7 +12620,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -12823,7 +12925,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it.",
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly.",
         "Cited DOI 10.66660/2019.83408 is not registered at doi.org"
       ],
       "matched_title": null
@@ -13357,7 +13459,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -13370,7 +13472,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -13397,7 +13499,7 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     },
@@ -13410,13 +13512,13 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
       ],
       "matched_title": null
     }
   ],
   "run": {
-    "date": "2026-12-03T12:58:14+00:00",
+    "date": "2026-12-03T17:32:39+00:00",
     "file": "eval/cases/hallmark/dev_public.jsonl",
     "file_sha256": "7e7576ea26337a4075df9d4a3acad7c9a252583e659e235c355233a221286f7f",
     "file_bytes": 1031745,
@@ -13431,7 +13533,7 @@
     },
     "format": "hallmark",
     "limit": null,
-    "delay": 0.3,
+    "delay": 0.0,
     "catalogues": [
       "arxiv",
       "crossref",
@@ -13444,9 +13546,9 @@
     "author_overlap_threshold": 0.6
   },
   "cache": {
-    "path": "work_cache_doi.jsonl",
-    "hits": 1750,
-    "stored": 22,
+    "path": "work_cache_venue.jsonl",
+    "hits": 1772,
+    "stored": 0,
     "unreadable_lines": 0
   }
 }
