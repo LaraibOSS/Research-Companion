@@ -10,9 +10,10 @@ from collections.abc import Callable
 
 import httpx
 
-from research_companion.connectors.base import USER_AGENT
+from research_companion.connectors.base import USER_AGENT, record_failure
 from research_companion.discover import DiscoveredPaper
 from research_companion.refcheck import matching
+from research_companion.refcheck.parse import cited_title
 from research_companion.refcheck.validate import Reference
 
 SEARCH_API = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
@@ -87,7 +88,7 @@ def _best(ref: Reference, results: list[dict]) -> dict | None:
     best, score = None, -1.0
     for r in results:
         rec = parse_europepmc_result(r)
-        s = matching.title_similarity(ref.title, rec["title"])
+        s = matching.title_similarity(cited_title(ref), rec["title"])
         if s > score:
             best, score = rec, s
     return best if best is not None and score >= MATCH_FLOOR else None
@@ -100,7 +101,8 @@ def _http_search(query: str, *, rows: int = 10, timeout: float = 30.0) -> list[d
             resp = c.get(SEARCH_API, params=params)
             resp.raise_for_status()
         return resp.json().get("resultList", {}).get("result", [])
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError) as exc:
+        record_failure("europepmc", exc)
         return []
 
 
@@ -125,7 +127,7 @@ class EuropePMCConnector:
         self._fetch_xml = fetch_xml
 
     def resolve(self, ref: Reference) -> dict | None:
-        return _best(ref, self._search(ref.title))
+        return _best(ref, self._search(cited_title(ref)))
 
     def search(self, query: str, *, limit: int) -> list[DiscoveredPaper]:
         out: list[DiscoveredPaper] = []
