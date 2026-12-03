@@ -63,6 +63,15 @@ def _title_from(raw: str) -> str:
 #: A plain capitalised word — the shape of a surname in an author list.
 _NAMEY_RE = re.compile(r"^[A-Z][a-z]+$")
 
+#: Where one part of an entry ends and the next begins: a full stop after a
+#: lowercase letter, digit or bracket; after a word ending in two capitals
+#: ("XAI.", "3D."), which an initial ("J.") is not. A "?" does not end a
+#: part: it is as often in the middle of a title as at its end.
+_SEGMENT_END_RE = re.compile(r"(?<=[a-z0-9\)])\.+\s+|(?<=[A-Z0-9][A-Z])\.+\s+")
+
+#: Words that join the names in an author list.
+_NAME_JOINERS = frozenset({"and", "et", "al", "al."})
+
 #: Volume/page/year debris that marks a segment as a venue line, not a title.
 _VENUE_DEBRIS_RE = re.compile(r"\d{4}|\d+\(\d+\)|:\d+")
 
@@ -81,22 +90,54 @@ def probable_title(raw: str) -> str:
     string when there is nothing to split, so a bare title still works.
     """
     raw = (raw or "").strip()
-    segments = [s.strip() for s in re.split(r"(?<=[a-z0-9\)])\.\s+", raw)
+    segments = [s.strip() for s in _SEGMENT_END_RE.split(raw)
                 if len(s.strip()) >= 10]
     if len(segments) < 2:
         return raw
 
-    def score(segment: str) -> float:
+    def score(index: int, segment: str) -> float:
         words = segment.split()
         if len(words) < 2:
             return -99.0
         tail = words[1:]
-        lower_ratio = sum(1 for w in tail if w[:1].islower()) / len(tail)
-        namey_ratio = sum(1 for w in words if _NAMEY_RE.match(w)) / len(words)
+        # "and" joins names as often as it joins title words, so it says
+        # nothing about which of the two a segment is.
+        lower_ratio = sum(1 for w in tail if w[:1].islower()
+                          and w.strip(",;") not in _NAME_JOINERS) / len(tail)
+        namey_ratio = sum(1 for w in words if _NAMEY_RE.match(w.strip(",;"))) / len(words)
         debris = 1.0 if _VENUE_DEBRIS_RE.search(segment) else 0.0
-        return lower_ratio - namey_ratio - debris
+        # A title in title case is all capitalised words, exactly like a list
+        # of names. What a list of names has and a title does not is a comma
+        # after every second or third word.
+        listy = min(1.0, 2.0 * segment.count(",") / len(words))
+        # With nothing else to go on, names come first: when the opening
+        # segment has no lowercase word it is the authors, not the title.
+        opening_names = 0.5 if index == 0 and lower_ratio == 0 else 0.0
+        return lower_ratio - namey_ratio - debris - listy - opening_names
 
-    return max(segments, key=score)
+    scored = [(score(i, s), -i, s) for i, s in enumerate(segments)]
+    return max(scored)[2]
+
+
+def cited_title(ref: Reference) -> str:
+    """The title to search a catalogue with and to compare a record against.
+
+    A reference read from a bibliography line has no title of its own: its
+    ``title`` is the line with the identifiers removed, and the title inside
+    it has to be guessed (``probable_title``). A reference built from separate
+    fields (BibTeX, an API call) already has its title, and guessing again
+    from the line can throw it away: a title in title case scores like a list
+    of names, and the search then goes out with the authors.
+
+    So the guess is made only when ``title`` is the line itself, or what
+    parsing the line would have produced. Any other title was supplied, and
+    is used as it is.
+    """
+    title = (ref.title or "").strip()
+    raw = (ref.raw or "").strip()
+    if title and (not raw or title not in (raw, _title_from(raw))):
+        return title
+    return probable_title(raw or title)
 
 
 def parse_reference_string(raw: str) -> Reference:
