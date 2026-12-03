@@ -16,7 +16,7 @@ import httpx
 
 from research_companion.refcheck import matching
 from research_companion.refcheck.parse import cited_title
-from research_companion.refcheck.validate import Reference
+from research_companion.refcheck.validate import Reference, record_settles_lookup
 
 USER_AGENT = "research-companion/0.1 (https://github.com/LaraibOSS/Research-Companion)"
 CROSSREF_SEARCH_API = "https://api.crossref.org/works"
@@ -310,14 +310,33 @@ def arxiv_lookup(
             "arxiv_id": arxiv_id}
 
 
-def chained_lookup(*retrievers: Callable[[Reference], dict | None]) -> Callable[[Reference], dict | None]:
-    """Combine retrievers into one lookup that returns the first non-None hit."""
+def chained_lookup(
+    *retrievers: Callable[[Reference], dict | None],
+    agrees: Callable[[Reference, dict], bool] | None = None,
+) -> Callable[[Reference], dict | None]:
+    """Combine retrievers into one lookup.
+
+    Without `agrees`, the first record any retriever offers is returned.
+
+    With it, a record that does not agree with the citation is kept aside
+    and the next retriever is asked; the first record that agrees is
+    returned. A catalogue asked for a paper it does not hold answers with
+    its closest title, which is another paper, and stopping there reports a
+    correct citation as wrong. When no record agrees, the first one offered
+    is returned, so a citation that is wrong is still shown against the
+    record it came closest to.
+    """
     def _lookup(ref: Reference) -> dict | None:
+        first: dict | None = None
         for retriever in retrievers:
             record = retriever(ref)
-            if record is not None:
+            if record is None:
+                continue
+            if agrees is None or agrees(ref, record):
                 return record
-        return None
+            if first is None:
+                first = record
+        return first
     return _lookup
 
 
@@ -342,7 +361,7 @@ def default_lookup(*, connectors=None) -> Callable[[Reference], dict | None]:
     if names:
         from research_companion.connectors import enabled_connectors
         retrievers.extend(conn.resolve for conn in enabled_connectors(names))
-    return chained_lookup(*retrievers)
+    return chained_lookup(*retrievers, agrees=record_settles_lookup)
 
 
 # ---------------------------------------------------------------------------
