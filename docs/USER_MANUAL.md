@@ -760,6 +760,7 @@ research-companion rebuttal <paper-id> <reviews>    # grounded reviewer response
 research-companion refcheck <paper-id> [--connectors NAMES]  # citation validator standalone
 research-companion check-compliance <paper-id> --venue <slug>  # desk-reject linter (page/sections/anonymity/citations)
 research-companion check-stats <paper-id>           # recompute p-values + GRIM (Statcheck)
+research-companion check-results <paper-id> --against <folder>   # reported numbers vs your logs
 research-companion check-overlap <paper-id> [--semantic] [--allow-remote]  # near-duplicate passages vs your library (+ opt-in paraphrase pass)
 research-companion export-bib [--format bibtex|ris] # export the library as BibTeX/RIS
 research-companion import-bib <file.bib>            # import a Zotero/Mendeley .bib into the library
