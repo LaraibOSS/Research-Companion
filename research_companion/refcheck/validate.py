@@ -185,8 +185,8 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     # around the title (see matching.title_is_cited).
     cited_text = ref.raw or ref.title
     # Imported here: parse imports Reference from this module.
-    from research_companion.refcheck.parse import probable_title
-    cited_title = probable_title(cited_text)
+    from research_companion.refcheck.parse import cited_title as _cited_title
+    cited_title = _cited_title(ref)
     record_authors = record.get("authors") or []
     title_ok = matching.title_is_cited(cited_text, record.get("title", "")) or \
         matching.short_title_matches_exactly(cited_text, record.get("title", ""),
@@ -194,7 +194,7 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     if not title_ok:
         reasons.append("Title does not match the authoritative record")
     elif (matching.title_matched_by_containment(cited_text, record.get("title", ""),
-                                                probable_title(cited_text))
+                                                cited_title)
           and matching.authors_corroborate(cited_text, record.get("authors") or []) is False):
         # The record's title appears inside the cited line, but none of its
         # authors do. A short title is contained in many longer ones, so this

@@ -15,7 +15,7 @@ from contextvars import ContextVar
 import httpx
 
 from research_companion.refcheck import matching
-from research_companion.refcheck.parse import probable_title
+from research_companion.refcheck.parse import cited_title
 from research_companion.refcheck.validate import Reference
 
 USER_AGENT = "research-companion/0.1 (https://github.com/LaraibOSS/Research-Companion)"
@@ -141,7 +141,7 @@ def _best_match(
         score = matching.title_similarity(ref.title, record["title"])
         if not matching.title_is_cited(cited, record["title"]) and \
                 matching.short_title_matches_exactly(
-                    cited, record["title"], probable_title(cited), record.get("authors") or []):
+                    cited, record["title"], cited_title(ref), record.get("authors") or []):
             score = max(score, floor)
         elif matching.title_is_cited(cited, record["title"]):
             # A short catalogue title contained in a longer cited title passes
@@ -149,7 +149,7 @@ def _best_match(
             # different work, and accepting it would report a reference that
             # may not exist as found.
             contained_only = matching.title_matched_by_containment(
-                cited, record["title"], probable_title(cited))
+                cited, record["title"], cited_title(ref))
             if not (contained_only and matching.authors_corroborate(
                     cited, record.get("authors") or []) is False):
                 score = max(score, floor)
@@ -226,8 +226,8 @@ def crossref_lookup(
 ) -> dict | None:
     """Resolve a Reference to an authoritative CrossRef record, or None."""
     # Search with the title alone; the full line finds nothing (see
-    # parse.probable_title).
-    items = search(probable_title(ref.raw or ref.title))
+    # parse.cited_title).
+    items = search(cited_title(ref))
     return _best_match(ref, items, parse_crossref_item)
 
 
@@ -254,8 +254,8 @@ def openalex_lookup(
 ) -> dict | None:
     """Resolve a Reference to an authoritative OpenAlex record, or None."""
     # Search with the title alone; the full line finds nothing (see
-    # parse.probable_title).
-    items = search(probable_title(ref.raw or ref.title))
+    # parse.cited_title).
+    items = search(cited_title(ref))
     return _best_match(ref, items, parse_openalex_item)
 
 

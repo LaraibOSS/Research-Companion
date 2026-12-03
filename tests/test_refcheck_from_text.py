@@ -302,11 +302,13 @@ def test_a_bare_title_survives_unchanged():
 
 
 def test_the_lookup_queries_the_extracted_title():
-    """The fix only works if retrieval searches with probable_title."""
+    """The fix only works if retrieval searches with the title inside the
+    line. It now goes through parse.cited_title, which guesses with
+    probable_title for a line and uses a title supplied as its own field."""
     import pathlib
 
     src = pathlib.Path("research_companion/refcheck/retrieval.py").read_text(encoding="utf-8")
-    assert "probable_title(ref.raw or ref.title)" in src
+    assert src.count("items = search(cited_title(ref))") == 2
     assert "items = search(ref.title)" not in src
     # and candidate acceptance must use the whole-line comparison too
     assert "title_is_cited(cited" in src

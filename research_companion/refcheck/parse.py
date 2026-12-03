@@ -119,6 +119,27 @@ def probable_title(raw: str) -> str:
     return max(scored)[2]
 
 
+def cited_title(ref: Reference) -> str:
+    """The title to search a catalogue with and to compare a record against.
+
+    A reference read from a bibliography line has no title of its own: its
+    ``title`` is the line with the identifiers removed, and the title inside
+    it has to be guessed (``probable_title``). A reference built from separate
+    fields (BibTeX, an API call) already has its title, and guessing again
+    from the line can throw it away: a title in title case scores like a list
+    of names, and the search then goes out with the authors.
+
+    So the guess is made only when ``title`` is the line itself, or what
+    parsing the line would have produced. Any other title was supplied, and
+    is used as it is.
+    """
+    title = (ref.title or "").strip()
+    raw = (ref.raw or "").strip()
+    if title and (not raw or title not in (raw, _title_from(raw))):
+        return title
+    return probable_title(raw or title)
+
+
 def parse_reference_string(raw: str) -> Reference:
     """Parse one freeform bibliography entry into a Reference (best-effort)."""
     return Reference(
