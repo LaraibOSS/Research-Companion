@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 import httpx
 
-from research_companion.connectors.base import USER_AGENT, RateLimiter
+from research_companion.connectors.base import USER_AGENT, RateLimiter, record_failure
 from research_companion.discover import DiscoveredPaper
 from research_companion.refcheck import matching
 from research_companion.refcheck.validate import Reference
@@ -116,8 +116,12 @@ def _http_search(query: str, *, rows: int = 10, timeout: float = 30.0) -> list[d
         with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as c:
             resp = c.get(SEARCH_API, params=params)
             resp.raise_for_status()
+        if resp.status_code != 200:
+            # DBLP answers 202 with an HTML page when it suspects a bot.
+            raise ValueError(f"status {resp.status_code}, not a search result")
         return _hits_from_json(resp.json())
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        record_failure("dblp", exc)
         return []
 
 

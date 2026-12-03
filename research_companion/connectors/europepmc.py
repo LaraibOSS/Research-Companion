@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import httpx
 
-from research_companion.connectors.base import USER_AGENT
+from research_companion.connectors.base import USER_AGENT, record_failure
 from research_companion.discover import DiscoveredPaper
 from research_companion.refcheck import matching
 from research_companion.refcheck.validate import Reference
@@ -100,7 +100,8 @@ def _http_search(query: str, *, rows: int = 10, timeout: float = 30.0) -> list[d
             resp = c.get(SEARCH_API, params=params)
             resp.raise_for_status()
         return resp.json().get("resultList", {}).get("result", [])
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError) as exc:
+        record_failure("europepmc", exc)
         return []
 
 
