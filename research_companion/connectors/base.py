@@ -27,6 +27,19 @@ class Connector(Protocol):
     def fetch_fulltext(self, ident: str) -> str | None: ...
 
 
+def record_failure(connector: str, exc: BaseException) -> None:
+    """Tell the reference lookup that this connector could not be consulted.
+
+    A connector returns an empty result when the network fails, so a caller
+    that only wants papers is never broken by an outage. The reference
+    checker needs the difference: "nothing found" from a catalogue that was
+    never reached is not a finding. Outside a lookup this does nothing.
+    """
+    from research_companion.refcheck.retrieval import _record_transport_failure
+
+    _record_transport_failure(connector, exc)
+
+
 class RateLimiter:
     """Minimal in-process spacing so we respect NCBI's 3 req/s etiquette.
 

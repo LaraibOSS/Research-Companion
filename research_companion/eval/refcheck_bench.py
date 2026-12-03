@@ -380,6 +380,8 @@ def build_live_lookup(
         partial(r.arxiv_lookup, fetch=recorded("arxiv", arxiv_fetch or r._arxiv_fetch)),
         partial(r.crossref_lookup, search=recorded("crossref", crossref_search or r._crossref_search)),
         partial(r.openalex_lookup, search=recorded("openalex", openalex_search or r._openalex_search)),
+        # The same preference the product's lookup applies.
+        agrees=r.record_settles_lookup,
     )
 
 
@@ -434,7 +436,8 @@ def fixture_lookup(path: str | Path) -> Lookup:
                 "year": rec.get("year")}
 
     return r.chained_lookup(partial(r.arxiv_lookup, fetch=fetch),
-                            partial(r.crossref_lookup, search=search))
+                            partial(r.crossref_lookup, search=search),
+                            agrees=r.record_settles_lookup)
 
 
 # ---------------------------------------------------------------------------

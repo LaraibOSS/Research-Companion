@@ -450,6 +450,25 @@ Over everything each run checked, the figures are 26.8% (105 of 392) and 18.4%
 
 This run is not committed either, and it is one run on one day.
 
+### Asking the next catalogue: not yet measurable
+
+The lookup now keeps a record that disagrees with the citation aside and asks
+the next catalogue, instead of stopping at it. Run the same day, this moved
+two valid entries from falsely accused to accepted and nothing else among the
+valid ones: 17.8% (83 of 465 checked). The run says little, because OpenAlex's
+allowance without a key was already spent and it answered no new search. The
+change only helps when a later catalogue answers.
+
+Two things were learned while trying to measure it another way:
+
+- DBLP answered every request that day with a "making sure you're not a bot"
+  page. Its connector read that as "nothing found", 83 times in a row. A
+  connector that cannot be consulted is now reported as could not verify.
+- Asked for the 83 falsely accused entries by title, Semantic Scholar returned
+  a record that agrees with the citation for 77, one that disagrees for 2,
+  and nothing for 2; 2 requests could not be completed. It is not yet one of
+  the reference checker's catalogues.
+
 ### The smoke set
 
 `eval/cases/refcheck_smoke.jsonl` has 30 entries: 15 real references to

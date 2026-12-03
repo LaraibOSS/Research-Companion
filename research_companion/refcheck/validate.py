@@ -158,27 +158,9 @@ def _could_not_verify(errors: list[str]) -> str:
             "in Settings to raise it.")
 
 
-def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
-    # Distinguish "the sources answered, and none of them has this" from "we
-    # could not reach the sources". Both used to surface as the first message,
-    # which states as fact something an outage cannot establish.
-    from research_companion.refcheck.retrieval import lookup_with_outcome
-
-    outcome = lookup_with_outcome(ref, lookup=lookup)
-    record = outcome.record
-    future_year = _future_year_reason(ref)
-    if record is None:
-        # The status stays "unverified" even with an impossible year:
-        # "suspect" says a record was found, and none was.
-        also = [future_year] if future_year else []
-        if not outcome.any_reachable:
-            return RefVerdict(status="unverified",
-                              reasons=[_could_not_verify(outcome.errors), *also])
-        return RefVerdict(
-            status="unverified",
-            reasons=["No matching record found in authoritative sources", *also],
-        )
-
+def _title_and_author_reasons(ref: Reference, record: dict) -> list[str]:
+    """Why the record's title or authors disagree with the citation; empty
+    when they agree."""
     reasons: list[str] = []
     # Compare against the FULL cited line, not just the parsed title: a
     # reference read from a paper's bibliography carries authors and venue
@@ -213,6 +195,66 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         # cited with invented authors used to verify. When the line names
         # people ahead of the title, at least one must be the record's.
         reasons.append("None of the matched record's authors appear in the citation")
+    return reasons
+
+
+def record_agrees(ref: Reference, record: dict) -> bool:
+    """Whether a catalogue record matches the citation on title and authors.
+
+    The lookup chain uses this to decide whether to stop at a record or ask
+    the next catalogue. Identifiers are left out on purpose: a conflicting
+    DOI on the right paper is a finding to report, not a reason to look for a
+    different record.
+    """
+    return not _title_and_author_reasons(ref, record)
+
+
+def _same_identifier(cited: str | None, recorded: object) -> bool:
+    a, b = (cited or "").strip().lower(), str(recorded or "").strip().lower()
+    return bool(a) and a == b
+
+
+def record_settles_lookup(ref: Reference, record: dict) -> bool:
+    """Whether the lookup chain should stop at this record.
+
+    It stops when the record agrees with the citation, and also when the
+    record carries an identifier the citation gives. That record is the work
+    the citation points at, whatever its title: a citation of one paper under
+    another paper's arXiv id must be judged against the paper the id names,
+    not against a title match found further down the chain, which would hide
+    the wrong identifier.
+    """
+    cited_arxiv = (ref.arxiv_id or matching.arxiv_id_from_doi(ref.doi) or "").strip().lower()
+    record_arxiv = re.sub(r"v\d+$", "", str(record.get("arxiv_id") or "").strip().lower())
+    if cited_arxiv and re.sub(r"v\d+$", "", cited_arxiv) == record_arxiv:
+        return True
+    if _same_identifier(ref.doi, record.get("doi")) or _same_identifier(ref.pmid, record.get("pmid")):
+        return True
+    return record_agrees(ref, record)
+
+
+def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
+    # Distinguish "the sources answered, and none of them has this" from "we
+    # could not reach the sources". Both used to surface as the first message,
+    # which states as fact something an outage cannot establish.
+    from research_companion.refcheck.retrieval import lookup_with_outcome
+
+    outcome = lookup_with_outcome(ref, lookup=lookup)
+    record = outcome.record
+    future_year = _future_year_reason(ref)
+    if record is None:
+        # The status stays "unverified" even with an impossible year:
+        # "suspect" says a record was found, and none was.
+        also = [future_year] if future_year else []
+        if not outcome.any_reachable:
+            return RefVerdict(status="unverified",
+                              reasons=[_could_not_verify(outcome.errors), *also])
+        return RefVerdict(
+            status="unverified",
+            reasons=["No matching record found in authoritative sources", *also],
+        )
+
+    reasons = _title_and_author_reasons(ref, record)
     if _doi_conflicts(ref.doi, record):
         reasons.append("Cited DOI conflicts with the authoritative record")
     if _identifiers_conflict(ref.arxiv_id, record.get("arxiv_id")):
