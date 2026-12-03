@@ -1,6 +1,6 @@
 ---
 name: refcheck
-description: "Use when someone asks whether a paper's citations or references are real, whether a bibliography contains hallucinated or fabricated references, whether an AI-written draft's citations can be trusted, or asks to verify/check the references in a PDF or paper. Looks every reference up in CrossRef, OpenAlex and arXiv. No LLM calls, no cost."
+description: "Use when someone asks whether a paper's citations or references are real, whether a bibliography contains hallucinated or fabricated references, whether an AI-written draft's citations can be trusted, or asks to verify/check the references in a PDF or paper. Looks every reference up in CrossRef, OpenAlex, arXiv and Semantic Scholar. No LLM calls, no cost."
 ---
 
 # /refcheck
@@ -35,7 +35,7 @@ This matters more than anything else in this skill. **Getting this wrong turns a
 - workshop papers, technical reports, standards
 - very recent preprints not yet indexed
 - non-English venues and regional journals
-- anything outside CrossRef/OpenAlex/arXiv coverage (biomedical often needs `--connectors europepmc`)
+- anything outside CrossRef/OpenAlex/arXiv/Semantic Scholar coverage (biomedical often needs `--connectors europepmc`)
 
 So report `unverified` as **"could not be found — check this one by hand"**, never as "this citation is fake". If several unverified entries share a pattern (all from one publisher, all very recent), say so — that points at coverage, not fabrication.
 

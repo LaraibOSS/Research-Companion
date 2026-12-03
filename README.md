@@ -366,7 +366,7 @@ skills live in [`skills/`](skills/) and answer a researcher's question directly:
 | skill | question | cost |
 |---|---|---|
 | [`/submission-check`](skills/submission-check/SKILL.md) | Would this get desk-rejected? Venue rules, statcheck/GRIM, self-overlap. | free |
-| [`/refcheck`](skills/refcheck/SKILL.md) | Do these references actually exist? Are any retracted? CrossRef / OpenAlex / arXiv. | free (network only) |
+| [`/refcheck`](skills/refcheck/SKILL.md) | Do these references actually exist? Are any retracted? CrossRef / OpenAlex / arXiv / Semantic Scholar. | free (network only) |
 | [`/literature-scout`](skills/literature-scout/SKILL.md) | What should I read on this topic? Candidates from Semantic Scholar. | free (network only) |
 | [`/research-agents`](skills/research-agents/SKILL.md) | Which agent do I want, and what will it cost? | free |
 | [`/paper-review`](skills/paper-review/SKILL.md) | What would a reviewer flag? A readiness verdict with the checks that did not run. | fast review free after a one-time paid extraction; full review paid — asks first |

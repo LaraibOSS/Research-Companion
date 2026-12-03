@@ -123,7 +123,7 @@ const _HELP = {
     what: 'Your draft\'s bibliography checked against reality: which references resolve to real '
       + 'work, which are already in your library, and which are missing or unverifiable.',
     basedOn: 'Your draft\'s reference list, matched against your library and public catalogues '
-      + '(Crossref, OpenAlex, arXiv, and any connectors you enabled).',
+      + '(Crossref, OpenAlex, arXiv, Semantic Scholar, and any connectors you enabled).',
     aiUsed: false,
   },
   notes: {

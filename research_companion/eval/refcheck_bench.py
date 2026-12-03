@@ -10,7 +10,8 @@ Every entry goes through the REAL validation path -- parse, lookup, validate --
 exactly as a bibliography line does in ``research-companion refcheck``. Only
 the catalogue behind the lookup is swappable:
 
-* live (default): arXiv -> CrossRef -> OpenAlex, sequential, with a delay
+* live (default): arXiv -> CrossRef -> OpenAlex -> Semantic Scholar,
+  sequential, with a delay
   between network calls, optionally recording every catalogue response to a
   cache file so an interrupted run resumes without re-asking;
 * ``--catalogue FILE``: an offline fixture of catalogue records, used by the
@@ -347,8 +348,9 @@ def build_live_lookup(
     crossref_search: Callable[..., list[dict]] | None = None,
     openalex_search: Callable[..., list[dict]] | None = None,
     arxiv_fetch: Callable[[str], dict | None] | None = None,
+    s2_match: Callable[..., list[dict]] | None = None,
 ) -> Lookup:
-    """The production chain -- arXiv, then CrossRef, then OpenAlex, as
+    """The production chain -- arXiv, CrossRef, OpenAlex, Semantic Scholar, as
     ``retrieval.default_lookup(connectors=[])`` -- with every network call
     spaced by *delay* seconds and recorded to *cache*.
 
@@ -380,6 +382,8 @@ def build_live_lookup(
         partial(r.arxiv_lookup, fetch=recorded("arxiv", arxiv_fetch or r._arxiv_fetch)),
         partial(r.crossref_lookup, search=recorded("crossref", crossref_search or r._crossref_search)),
         partial(r.openalex_lookup, search=recorded("openalex", openalex_search or r._openalex_search)),
+        partial(r.semanticscholar_lookup,
+                search=recorded("semanticscholar", s2_match or r._s2_match)),
         # The same preference the product's lookup applies.
         agrees=r.record_settles_lookup,
     )
@@ -681,7 +685,7 @@ def run_info(path: str | Path, *, fmt: str, limit: int | None, delay: float | No
         "limit": limit,
         "delay": None if catalogue else delay,
         "catalogues": ([f"fixture: {catalogue}"] if catalogue
-                       else ["arxiv", "crossref", "openalex"]),
+                       else ["arxiv", "crossref", "openalex", "semanticscholar"]),
         # Whether, never what: the key itself is a secret.
         "openalex_key": None if catalogue else openalex.has_key(),
         "title_match_threshold": TITLE_MATCH_THRESHOLD,
@@ -790,7 +794,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             cache = CatalogueCache(args.cache) if args.cache else None
             lookup = build_live_lookup(cache=cache, delay=max(0.0, args.delay))
-            print(f"Live run: arXiv -> CrossRef -> OpenAlex, sequential, {args.delay:g}s "
+            print("Live run: arXiv -> CrossRef -> OpenAlex -> Semantic Scholar, "
+                  f"sequential, {args.delay:g}s "
                   "between network calls. Results depend on catalogue state at run time.",
                   file=sys.stderr)
 
