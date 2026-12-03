@@ -15,6 +15,7 @@ import httpx
 from research_companion.connectors.base import USER_AGENT, RateLimiter, record_failure
 from research_companion.discover import DiscoveredPaper
 from research_companion.refcheck import matching
+from research_companion.refcheck.parse import cited_title
 from research_companion.refcheck.validate import Reference
 
 SEARCH_API = "https://dblp.org/search/publ/api"
@@ -104,7 +105,7 @@ def _best(ref: Reference, hits: list[dict]) -> dict | None:
     best, score = None, -1.0
     for h in hits:
         rec = parse_dblp_hit(h)
-        s = matching.title_similarity(ref.title, rec["title"])
+        s = matching.title_similarity(cited_title(ref), rec["title"])
         if s > score:
             best, score = rec, s
     return best if best is not None and score >= MATCH_FLOOR else None
@@ -135,7 +136,7 @@ class DBLPConnector:
 
     def resolve(self, ref: Reference) -> dict | None:
         self._limiter.wait()
-        return _best(ref, self._search(ref.title))
+        return _best(ref, self._search(cited_title(ref)))
 
     def search(self, query: str, *, limit: int) -> list[DiscoveredPaper]:
         self._limiter.wait()

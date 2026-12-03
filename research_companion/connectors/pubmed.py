@@ -16,6 +16,7 @@ import httpx
 from research_companion.connectors.base import USER_AGENT, RateLimiter, record_failure
 from research_companion.discover import DiscoveredPaper
 from research_companion.refcheck import matching
+from research_companion.refcheck.parse import cited_title
 from research_companion.refcheck.validate import Reference
 
 ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
@@ -104,9 +105,9 @@ class PubMedConnector:
             recs = self._summaries_pmids([str(ref.pmid)])
             return recs[0] if recs else None
         self._limiter.wait()
-        pmids = self._esearch(ref.title)
+        pmids = self._esearch(cited_title(ref))
         for rec in self._summaries_pmids(pmids):
-            if matching.title_similarity(ref.title, rec["title"]) >= MATCH_FLOOR:
+            if matching.title_similarity(cited_title(ref), rec["title"]) >= MATCH_FLOOR:
                 return rec
         return None
 
