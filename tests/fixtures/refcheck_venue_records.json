@@ -1,0 +1,213 @@
+{
+ "openalex": {
+  "title": "Neuro-Symbolic Language Modeling with Automaton-augmented Retrieval",
+  "display_name": "Neuro-Symbolic Language Modeling with Automaton-augmented Retrieval",
+  "authorships": [
+   {
+    "author": {
+     "display_name": "Uri Saggie Alon"
+    }
+   },
+   {
+    "author": {
+     "display_name": "Frank F. Xu"
+    }
+   },
+   {
+    "author": {
+     "display_name": "Junxian He"
+    }
+   },
+   {
+    "author": {
+     "display_name": "Sudipta Sengupta"
+    }
+   },
+   {
+    "author": {
+     "display_name": "Dan Roth"
+    }
+   },
+   {
+    "author": {
+     "display_name": "Graham Neubig"
+    }
+   }
+  ],
+  "publication_year": 2022,
+  "doi": "https://doi.org/10.48550/arxiv.2201.12431",
+  "primary_location": {
+   "source": {
+    "display_name": "International Conference on Machine Learning",
+    "type": "conference"
+   }
+  },
+  "is_retracted": false,
+  "type": "conference-paper"
+ },
+ "crossref:FedNP": {
+  "title": [
+   "FedNP: Towards Non-IID Federated Learning via Federated Neural Propagation"
+  ],
+  "author": [
+   {
+    "given": "Xueyang",
+    "family": "Wu"
+   },
+   {
+    "given": "Hengguan",
+    "family": "Huang"
+   },
+   {
+    "given": "Youlong",
+    "family": "Ding"
+   },
+   {
+    "given": "Hao",
+    "family": "Wang"
+   },
+   {
+    "given": "Ye",
+    "family": "Wang"
+   },
+   {
+    "given": "Qian",
+    "family": "Xu"
+   }
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2023,
+     6,
+     26
+    ]
+   ]
+  },
+  "DOI": "10.1609/aaai.v37i9.26237",
+  "container-title": [
+   "Proceedings of the AAAI Conference on Artificial Intelligence"
+  ],
+  "type": "journal-article"
+ },
+ "crossref:Rich Event Modeling": {
+  "title": [
+   "Rich Event Modeling for Script Event Prediction"
+  ],
+  "author": [
+   {
+    "given": "Long",
+    "family": "Bai"
+   },
+   {
+    "given": "Saiping",
+    "family": "Guan"
+   },
+   {
+    "given": "Zixuan",
+    "family": "Li"
+   },
+   {
+    "given": "Jiafeng",
+    "family": "Guo"
+   },
+   {
+    "given": "Xiaolong",
+    "family": "Jin"
+   },
+   {
+    "given": "Xueqi",
+    "family": "Cheng"
+   }
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2023,
+     6,
+     26
+    ]
+   ]
+  },
+  "DOI": "10.1609/aaai.v37i11.26478",
+  "container-title": [
+   "Proceedings of the AAAI Conference on Artificial Intelligence"
+  ],
+  "type": "journal-article"
+ },
+ "crossref:On the Expressivity of Markov Reward": {
+  "title": [
+   "On the Expressivity of Markov Reward (Extended Abstract)"
+  ],
+  "author": [
+   {
+    "given": "David",
+    "family": "Abel"
+   },
+   {
+    "given": "Will",
+    "family": "Dabney"
+   },
+   {
+    "given": "Anna",
+    "family": "Harutyunyan"
+   },
+   {
+    "given": "Mark K.",
+    "family": "Ho"
+   },
+   {
+    "given": "Michael L.",
+    "family": "Littman"
+   },
+   {
+    "given": "Doina",
+    "family": "Precup"
+   },
+   {
+    "given": "Satinder",
+    "family": "Singh"
+   }
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2022,
+     7
+    ]
+   ]
+  },
+  "DOI": "10.24963/ijcai.2022/730",
+  "container-title": [
+   "Proceedings of the Thirty-First International Joint Conference on Artificial Intelligence"
+  ],
+  "event": {
+   "name": "Thirty-First International Joint Conference on Artificial Intelligence {IJCAI-22}"
+  },
+  "type": "proceedings-article"
+ },
+ "s2": {
+  "paperId": "6f24d8b31807598de9b242a8696e999b9a190bb6",
+  "externalIds": {
+   "DBLP": "conf/icml/AcarZS21",
+   "CorpusId": 235825483
+  },
+  "title": "Memory Efficient Online Meta Learning",
+  "year": 2021,
+  "authors": [
+   {
+    "authorId": "9099509",
+    "name": "D. Acar"
+   },
+   {
+    "authorId": "98752246",
+    "name": "Ruizhao Zhu"
+   },
+   {
+    "authorId": "1699322",
+    "name": "Venkatesh Saligrama"
+   }
+  ],
+  "matchScore": 163.28018
+ }
+}

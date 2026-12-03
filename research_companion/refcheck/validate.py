@@ -239,6 +239,36 @@ def _unregistered_doi_reason(ref: Reference, record: dict | None, lookup: Lookup
     return None
 
 
+def _venue_reason(ref: Reference, record: dict) -> str | None:
+    """A reason when the citation names one conference and the record, for
+    the same year, is at another; else None.
+
+    Only conferences in refcheck/conferences.py are compared, so an unfamiliar
+    venue name on either side is not judged. The years must agree: the same
+    work is honestly published twice in different years (a sister-conference
+    track, an extended version), and the record found may be the other
+    publication. A line that mentions a workshop is not judged either, since
+    a workshop paper is often the early version of the conference paper.
+    """
+    from research_companion.refcheck import conferences
+    from research_companion.refcheck.parse import cited_title as _cited_title
+
+    if not ref.raw or ref.year is None or ref.year != record.get("year"):
+        return None
+    # The venue is whatever the line says outside the title: a title can
+    # itself name a conference.
+    title = _cited_title(ref)
+    around = ref.raw.replace(title, " ") if title else ref.raw
+    if re.search(r"(?i)\bworkshop", around):
+        return None
+    cited = conferences.conferences_named(around)
+    recorded = conferences.record_conferences(record)
+    if not cited or not recorded or cited & recorded:
+        return None
+    return (f"Cited venue {' / '.join(sorted(cited))} differs from the matched record, "
+            f"published at {' / '.join(sorted(recorded))} in the same year")
+
+
 def _same_identifier(cited: str | None, recorded: object) -> bool:
     a, b = (cited or "").strip().lower(), str(recorded or "").strip().lower()
     return bool(a) and a == b
@@ -287,6 +317,11 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         )
 
     reasons = _title_and_author_reasons(ref, record)
+    # Asked only of a record that is the cited paper: another paper's venue
+    # says nothing about this citation.
+    venue = _venue_reason(ref, record) if not reasons else None
+    if venue:
+        reasons.append(venue)
     if _doi_conflicts(ref.doi, record):
         reasons.append("Cited DOI conflicts with the authoritative record")
     if _identifiers_conflict(ref.arxiv_id, record.get("arxiv_id")):

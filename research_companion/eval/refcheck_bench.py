@@ -93,10 +93,8 @@ _HALLMARK_TYPE_KEYS = ("hallucination_type", "type", "category")
 # compares, so the summary reports them apart from the headline rate. The
 # test that pins the validator's behaviour says when to move a type.
 HALLMARK_NOT_COMPARED: dict[str, str] = {
-    "wrong_venue": "the venue is not compared",
-    "nonexistent_venue": "the venue is not compared",
-    "preprint_as_published": "the venue is not compared",
-    "arxiv_version_mismatch": "the venue and year are not compared",
+    "nonexistent_venue": "a venue name the checker does not know is not judged",
+    "arxiv_version_mismatch": "the year is not compared, and the venue only when the years agree",
 }
 HALLMARK_COMPARED: tuple[str, ...] = (
     "plausible_fabrication", "near_miss_title", "merged_citation", "chimeric_title",
@@ -105,6 +103,9 @@ HALLMARK_COMPARED: tuple[str, ...] = (
     # The year is not compared with the record, but a year that has not
     # happened yet is flagged on its own (validate._future_year_reason).
     "future_date",
+    # A known conference that differs from the record's, in the same year,
+    # is flagged (validate._venue_reason).
+    "wrong_venue", "preprint_as_published",
 )
 _REAL_WORDS = {"valid", "real", "genuine", "clean"}
 _FAKE_WORDS = {"hallucinated", "hallucination", "fabricated", "fake", "invalid"}

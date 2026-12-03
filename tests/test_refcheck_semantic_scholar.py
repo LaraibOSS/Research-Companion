@@ -64,13 +64,13 @@ def _recorded(call):
 def test_an_item_becomes_a_record():
     assert retrieval.parse_s2_item(_ITEM) == {
         "title": _TITLE, "authors": list(_AUTHORS), "year": 2023,
-        "doi": "10.1609/aaai.v37i9.26341", "arxiv_id": "2301.00001",
+        "doi": "10.1609/aaai.v37i9.26341", "arxiv_id": "2301.00001", "dblp_key": None,
         "source": "semanticscholar", "notices": [], "retraction_checked": False}
 
 
 def test_an_item_with_missing_parts_does_not_raise():
     assert retrieval.parse_s2_item({"title": None, "authors": None, "externalIds": None}) == {
-        "title": "", "authors": [], "year": None, "doi": None, "arxiv_id": None,
+        "title": "", "authors": [], "year": None, "doi": None, "arxiv_id": None, "dblp_key": None,
         "source": "semanticscholar", "notices": [], "retraction_checked": False}
 
 
