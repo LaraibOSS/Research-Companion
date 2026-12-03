@@ -259,6 +259,31 @@ def openalex_lookup(
     return _best_match(ref, items, parse_openalex_item)
 
 
+DOI_HANDLE_API = "https://doi.org/api/handles/{doi}"
+
+
+def doi_exists(doi: str, *, timeout: float = 20.0) -> bool | None:
+    """Whether a DOI is registered, as doi.org reports it.
+
+    True or False only on doi.org's own answer (its ``responseCode`` 1 for a
+    registered handle, 100 for "handle not found"). None for anything else: an
+    outage, a refusal, or a page that is not its answer. None is never read
+    as "does not exist".
+    """
+    url = DOI_HANDLE_API.format(doi=_bare_doi(doi) or "")
+    try:
+        with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
+            resp = client.get(url, params={"type": "URL"})
+        code = resp.json().get("responseCode")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    if resp.status_code == 200 and code == 1:
+        return True
+    if resp.status_code == 404 and code == 100:
+        return False
+    return None
+
+
 S2_MATCH_API = "https://api.semanticscholar.org/graph/v1/paper/search/match"
 S2_MATCH_FIELDS = "title,authors,year,externalIds"
 #: Requests without a key share one pool and are refused in bursts; a second
@@ -426,7 +451,11 @@ def default_lookup(*, connectors=None) -> Callable[[Reference], dict | None]:
     if names:
         from research_companion.connectors import enabled_connectors
         retrievers.extend(conn.resolve for conn in enabled_connectors(names))
-    return chained_lookup(*retrievers, agrees=record_settles_lookup)
+    lookup = chained_lookup(*retrievers, agrees=record_settles_lookup)
+    # Offered to the validator, which asks only when a matched record cannot
+    # settle a cited DOI (validate._unregistered_doi_reason).
+    lookup.doi_exists = doi_exists
+    return lookup
 
 
 # ---------------------------------------------------------------------------
