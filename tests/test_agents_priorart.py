@@ -57,4 +57,7 @@ async def test_priorart_stashes_full_papers_for_downstream():
     papers = [_paper("GraphRAG")]
     ctx.data["_search"] = lambda q: papers
     await PriorArtAgent().run(ctx)
-    assert ctx.data["_priorart_papers"] is papers
+    # Equal, no longer the same list: the agent now sets aside the paper
+    # itself and later work before handing the rest on.
+    assert ctx.data["_priorart_papers"] == papers
+    assert ctx.data["_priorart_papers"][0] is papers[0]
