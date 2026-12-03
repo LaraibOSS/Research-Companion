@@ -186,3 +186,31 @@ def test_when_it_cannot_be_reached_and_nothing_else_matched_the_verdict_is_could
     assert verdict.status == "unverified"
     assert verdict.reasons[0].startswith(
         "Could not verify — no bibliographic source could be reached.")
+
+
+# -- the setting ----------------------------------------------------------------
+
+def test_the_settings_page_has_a_field_for_the_semantic_scholar_key():
+    from pathlib import Path
+
+    import research_companion
+
+    js = (Path(research_companion.__file__).parent / "lab" / "static" / "js" / "views"
+          / "settings.js").read_text(encoding="utf-8")
+    assert 'type="password" class="settings-input" id="s-s2-key"' in js
+    assert "s2_api_key: s2Key" in js
+    assert "semanticscholar.org/product/api" in js
+    assert "The key is sent only to Semantic Scholar." in js
+
+
+def test_saving_the_semantic_scholar_key_makes_it_live_and_masks_it(tmp_path, monkeypatch):
+    from research_companion import settings
+    from research_companion.discover import _s2_headers
+
+    monkeypatch.delenv("S2_API_KEY", raising=False)
+    result = settings.update_settings({"keys": {"s2_api_key": "s2-secret-key-123"}},
+                                      env_path=tmp_path / ".env")
+    assert _s2_headers()["x-api-key"] == "s2-secret-key-123"
+    assert result["keys"]["s2_api_key"]["set"] is True
+    assert "s2-secret-key-123" not in str(result)
+    monkeypatch.delenv("S2_API_KEY", raising=False)
