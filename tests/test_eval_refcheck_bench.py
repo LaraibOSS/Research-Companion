@@ -302,8 +302,12 @@ def _fake_sources(calls, *, crossref_down=False):
         calls.append(("semanticscholar", query))
         return []
 
+    def doi(value):
+        calls.append(("doi.org", value))
+        return True
+
     return {"crossref_search": crossref, "openalex_search": openalex, "arxiv_fetch": arxiv,
-            "s2_match": s2}
+            "s2_match": s2, "doi_exists": doi}
 
 
 def _cases(tmp_path):
@@ -589,7 +593,7 @@ def test_an_offline_run_records_what_produced_it(capsys):
 
 def test_a_live_run_record_names_the_catalogues_and_delay():
     info = rb.run_info(SMOKE, fmt="auto", limit=3, delay=0.5, catalogue=None)
-    assert info["catalogues"] == ["arxiv", "crossref", "openalex", "semanticscholar"]
+    assert info["catalogues"] == ["arxiv", "crossref", "openalex", "semanticscholar", "doi.org"]
     assert info["delay"] == 0.5 and info["limit"] == 3 and info["format"] == "auto"
 
 
@@ -770,3 +774,20 @@ def test_the_result_names_the_cache_file_without_its_directory(tmp_path, capsys,
     assert code == 0
     assert data["cache"]["path"] == "cache.jsonl"
     assert "private" not in json.dumps(data["cache"])
+
+
+def test_the_live_lookup_caches_a_doi_answer_but_not_could_not_tell(tmp_path):
+    cache = rb.CatalogueCache(tmp_path / "cache.jsonl")
+    answers = iter([None, False])
+    asked = []
+
+    def doi(value):
+        asked.append(value)
+        return next(answers)
+
+    lookup = rb.build_live_lookup(cache=cache, delay=0, **{**_fake_sources([]), "doi_exists": doi})
+    assert lookup.doi_exists("10.1/x") is None       # could not tell: not stored
+    assert lookup.doi_exists("10.1/x") is False      # asked again, answered, stored
+    assert lookup.doi_exists("10.1/x") is False      # replayed
+    assert asked == ["10.1/x", "10.1/x"]
+    assert rb.CatalogueCache(tmp_path / "cache.jsonl").get("doi.org", "10.1/x") == (True, False)

@@ -349,6 +349,7 @@ def build_live_lookup(
     openalex_search: Callable[..., list[dict]] | None = None,
     arxiv_fetch: Callable[[str], dict | None] | None = None,
     s2_match: Callable[..., list[dict]] | None = None,
+    doi_exists: Callable[[str], bool | None] | None = None,
 ) -> Lookup:
     """The production chain -- arXiv, CrossRef, OpenAlex, Semantic Scholar, as
     ``retrieval.default_lookup(connectors=[])`` -- with every network call
@@ -378,7 +379,22 @@ def build_live_lookup(
             return value
         return call
 
-    return r.chained_lookup(
+    def doi_check(doi: str) -> bool | None:
+        # Cached like a catalogue answer, except that "could not tell" (None)
+        # is never stored: it is asked again on the next run.
+        if cache is not None:
+            hit, value = cache.get("doi.org", doi)
+            if hit:
+                return value
+        if delay > 0 and calls["n"] > 0:
+            sleep(delay)
+        calls["n"] += 1
+        value = (doi_exists or r.doi_exists)(doi)
+        if cache is not None and value is not None:
+            cache.put("doi.org", doi, value)
+        return value
+
+    lookup = r.chained_lookup(
         partial(r.arxiv_lookup, fetch=recorded("arxiv", arxiv_fetch or r._arxiv_fetch)),
         partial(r.crossref_lookup, search=recorded("crossref", crossref_search or r._crossref_search)),
         partial(r.openalex_lookup, search=recorded("openalex", openalex_search or r._openalex_search)),
@@ -387,6 +403,8 @@ def build_live_lookup(
         # The same preference the product's lookup applies.
         agrees=r.record_settles_lookup,
     )
+    lookup.doi_exists = doi_check
+    return lookup
 
 
 def _crossref_item(rec: dict) -> dict:
@@ -685,7 +703,7 @@ def run_info(path: str | Path, *, fmt: str, limit: int | None, delay: float | No
         "limit": limit,
         "delay": None if catalogue else delay,
         "catalogues": ([f"fixture: {catalogue}"] if catalogue
-                       else ["arxiv", "crossref", "openalex", "semanticscholar"]),
+                       else ["arxiv", "crossref", "openalex", "semanticscholar", "doi.org"]),
         # Whether, never what: the key itself is a secret.
         "openalex_key": None if catalogue else openalex.has_key(),
         "title_match_threshold": TITLE_MATCH_THRESHOLD,

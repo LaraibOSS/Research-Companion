@@ -209,6 +209,36 @@ def record_agrees(ref: Reference, record: dict) -> bool:
     return not _title_and_author_reasons(ref, record)
 
 
+def _unregistered_doi_reason(ref: Reference, record: dict | None, lookup: Lookup) -> str | None:
+    """A reason when the cited DOI is not registered at doi.org, else None.
+
+    Asked only when the matched record cannot settle the DOI itself: there is
+    no record, or the record carries no DOI. A record with a DOI has already
+    confirmed the cited one or conflicted with it. Only doi.org's definite
+    "no such DOI" is used; when it cannot be reached nothing is claimed, and
+    the reference is judged as it was before this check existed.
+
+    The lookup offers the check as its ``doi_exists`` attribute. A lookup
+    without one (a fixture, a test) skips it, so nothing reaches the network
+    unasked.
+    """
+    check = getattr(lookup, "doi_exists", None)
+    if not ref.doi or check is None:
+        return None
+    if record is not None:
+        if record.get("doi"):
+            return None
+        if matching.arxiv_id_from_doi(ref.doi) and record.get("arxiv_id"):
+            return None
+    try:
+        exists = check(ref.doi)
+    except Exception:  # noqa: BLE001 - an extra check must never break a verdict
+        return None
+    if exists is False:
+        return f"Cited DOI {ref.doi} is not registered at doi.org"
+    return None
+
+
 def _same_identifier(cited: str | None, recorded: object) -> bool:
     a, b = (cited or "").strip().lower(), str(recorded or "").strip().lower()
     return bool(a) and a == b
@@ -242,10 +272,12 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     outcome = lookup_with_outcome(ref, lookup=lookup)
     record = outcome.record
     future_year = _future_year_reason(ref)
+    unregistered_doi = _unregistered_doi_reason(ref, record, lookup)
     if record is None:
-        # The status stays "unverified" even with an impossible year:
-        # "suspect" says a record was found, and none was.
-        also = [future_year] if future_year else []
+        # The status stays "unverified" even with an impossible year or a
+        # DOI that does not exist: "suspect" says a record was found, and
+        # none was.
+        also = [r for r in (future_year, unregistered_doi) if r]
         if not outcome.any_reachable:
             return RefVerdict(status="unverified",
                               reasons=[_could_not_verify(outcome.errors), *also])
@@ -263,6 +295,8 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         reasons.append("Cited PMID conflicts with the authoritative record")
     if future_year:
         reasons.append(future_year)
+    if unregistered_doi:
+        reasons.append(unregistered_doi)
 
     status: Status = "verified" if not reasons else "suspect"
     return RefVerdict(
