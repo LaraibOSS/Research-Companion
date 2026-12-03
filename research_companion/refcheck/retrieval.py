@@ -83,6 +83,9 @@ def parse_crossref_item(item: dict) -> dict:
         "year": year,
         "doi": item.get("DOI"),
         "arxiv_id": None,
+        # Proceedings or journal name, then the event name when it has one.
+        "venues": [str(v) for v in [*(item.get("container-title") or []),
+                                    (item.get("event") or {}).get("name")] if v],
         # This catalogue records retractions, so an empty list here is a real
         # "none recorded" and not merely "nobody looked".
         "notices": _crossref_notices(item),
@@ -111,6 +114,8 @@ def parse_openalex_item(item: dict) -> dict:
         "year": item.get("publication_year"),
         "doi": _bare_doi(item.get("doi")),
         "arxiv_id": None,
+        "venues": [str(name)] if (name := ((item.get("primary_location") or {})
+                                           .get("source") or {}).get("display_name")) else [],
         # OpenAlex exposes one flag, retraction only (no expressions of
         # concern). Absent on a partial record means it could not be told.
         "notices": ["retraction"] if item.get("is_retracted") is True else [],
@@ -303,6 +308,8 @@ def parse_s2_item(item: dict) -> dict:
         "year": item.get("year"),
         "doi": doi.lower() if doi else None,
         "arxiv_id": ids.get("ArXiv") or None,
+        # "conf/icml/..." names the venue; "journals/corr/..." is a preprint.
+        "dblp_key": ids.get("DBLP") or None,
         "source": "semanticscholar",
         # Semantic Scholar says nothing here about retractions.
         "notices": [],

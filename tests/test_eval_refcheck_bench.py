@@ -461,10 +461,13 @@ def _venue_and_year_row(year: str, type_: str) -> dict:
                         lambda r: record)[0]
 
 
-def test_the_validator_really_ignores_the_venue_and_a_year_unlike_the_record():
+def test_the_validator_really_ignores_an_unknown_venue_and_a_year_unlike_the_record():
     # If this fails, the validator now compares one of them: move the type
-    # out of HALLMARK_NOT_COMPARED in the same change.
-    assert _venue_and_year_row("2021", "wrong_venue")["status"] == "verified"
+    # out of HALLMARK_NOT_COMPARED in the same change. A known conference
+    # that differs from the record's in the same year is flagged, which is
+    # why wrong_venue and preprint_as_published are in HALLMARK_COMPARED
+    # (tests/test_refcheck_venue_conflict.py).
+    assert _venue_and_year_row("2021", "nonexistent_venue")["status"] == "verified"
 
 
 def test_the_validator_flags_a_year_that_has_not_happened():
@@ -488,14 +491,12 @@ def test_every_real_hallmark_type_is_classified():
 
 def test_not_compared_reasons_are_the_stated_ones():
     assert rb.HALLMARK_NOT_COMPARED == {
-        "wrong_venue": "the venue is not compared",
-        "nonexistent_venue": "the venue is not compared",
-        "preprint_as_published": "the venue is not compared",
-        "arxiv_version_mismatch": "the venue and year are not compared"}
+        "nonexistent_venue": "a venue name the checker does not know is not judged",
+        "arxiv_version_mismatch": "the year is not compared, and the venue only when the years agree"}
 
 
 def _five_rows():
-    return [_row("fabricated", "verified", type_="wrong_venue"),
+    return [_row("fabricated", "verified", type_="nonexistent_venue"),
             _row("fabricated", "verified", type_="arxiv_version_mismatch"),
             _row("fabricated", "suspect", type_="swapped_authors"),
             _row("fabricated", "verified", type_="near_miss_title"),
@@ -509,15 +510,16 @@ def test_summary_marks_types_not_compared_and_keeps_them_in_the_headline():
         "total": 2, "checked": 2, "detected": 1, "detection_rate": 0.5}
     assert "compared_types" in m["definitions"]
     g = {x["type"]: x for x in m["per_type"]}
-    assert g["wrong_venue"]["compared"] is False
-    assert g["wrong_venue"]["not_compared_reason"] == "the venue is not compared"
+    assert g["nonexistent_venue"]["compared"] is False
+    assert g["nonexistent_venue"]["not_compared_reason"] == (
+        "a venue name the checker does not know is not judged")
     assert g["swapped_authors"]["compared"] is True
     assert g["swapped_authors"]["not_compared_reason"] is None
     assert g["valid"]["compared"] is True
 
 
 def test_compared_types_rate_is_none_when_there_are_none():
-    m = rb.summarize([_row("fabricated", "verified", type_="wrong_venue")])
+    m = rb.summarize([_row("fabricated", "verified", type_="nonexistent_venue")])
     assert m["fabricated"]["compared_types"] == {
         "total": 0, "checked": 0, "detected": 0, "detection_rate": None}
 
@@ -541,8 +543,10 @@ def test_format_summary_states_the_compared_types_rate_and_marks_the_rest():
               "limit": None, "metrics": rb.summarize(rows), "rows": rows}
     text = rb.format_summary(result)
     assert "  Among types the checker compares: 50.0% (1 of 2 checked)" in text
-    assert "(not compared: the venue is not compared)" in text
-    assert "(not compared: the venue and year are not compared)" in text
+    assert ("(not compared: a venue name the checker does not know is not judged)"
+            in text)
+    assert ("(not compared: the year is not compared, and the venue only when the "
+            "years agree)") in text
     assert "swapped_authors" in text and text.count("not compared:") == 2
 
 
@@ -744,7 +748,8 @@ def test_markdown_marks_types_the_checker_does_not_compare():
     result = {"file": "f", "format": "hallmark", "usable_rows": 5, "skipped": [],
               "limit": None, "metrics": rb.summarize(rows), "rows": rows}
     md = rb.render_markdown(result)
-    assert "| wrong_venue | fabricated | 1 | 0 | 0.0% (0 of 1 checked) | no: the venue is not compared |" in md
+    assert ("| nonexistent_venue | fabricated | 1 | 0 | 0.0% (0 of 1 checked) | "
+            "no: a venue name the checker does not know is not judged |") in md
     assert "| swapped_authors | fabricated | 1 | 1 | 100.0% (1 of 1 checked) | yes |" in md
     assert "50.0% (1 of 2 checked)" in md
 
