@@ -1770,6 +1770,43 @@ def _cmd_check_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_results(args: argparse.Namespace) -> int:
+    from research_companion.results_check import check_results
+
+    text = _text_or_report(args.paper_id)
+    if text is None:
+        return 1
+    try:
+        report = check_results(text, args.against)
+    except FileNotFoundError:
+        print(f"research-companion: {args.against} is not a folder.", file=sys.stderr)
+        return 1
+    if args.json:
+        report["paper_id"] = args.paper_id
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    for item in report["items"]:
+        if item["status"] == "found":
+            w = item["where"]
+            print(f"{_glyph('ok')} [found] {item['number']}  "
+                  f"({w['file']} line {w['line']}: {w['value']})")
+        else:
+            # Neutral on purpose: the run may simply not be in the folder.
+            print(f"{_glyph('skipped')} [not found] {item['number']}  ...{item['context']}...")
+    if report["items"]:
+        print()
+    print(report["summary"])
+    for skipped in report["files_skipped"][:20]:
+        print(f"  skipped {skipped['file']}: {skipped['reason']}")
+    if len(report["files_skipped"]) > 20:
+        print(f"  ... and {len(report['files_skipped']) - 20} more skipped")
+    print()
+    for limit in report["limits"]:
+        print(f"Note: {limit}")
+    return 0
+
+
 def _cmd_export_bib(args: argparse.Namespace) -> int:
     from research_companion.interop import papers_to_bibtex, papers_to_ris
     from research_companion.store import list_papers
@@ -2553,6 +2590,15 @@ def _build_parser() -> argparse.ArgumentParser:
     pcs.add_argument("paper_id", help="ID of a paper already added/ingested")
     pcs.add_argument("--json", action="store_true", help="JSON output")
     pcs.set_defaults(func=_cmd_check_stats)
+
+    pcr = sub.add_parser("check-results",
+                         help="Look for a paper's reported numbers in a folder of your logs "
+                              "and result files (local, no model calls)")
+    pcr.add_argument("paper_id", help="ID of a paper already added/ingested")
+    pcr.add_argument("--against", required=True, metavar="FOLDER",
+                     help="Folder of experiment logs and result files to look in")
+    pcr.add_argument("--json", action="store_true", help="JSON output")
+    pcr.set_defaults(func=_cmd_check_results)
 
     pco = sub.add_parser("check-overlap",
                          help="Flag passages that near-duplicate another paper in your library")

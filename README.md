@@ -192,6 +192,7 @@ recomputed, every venue rule checked.
 ```bash
 research-companion refcheck    <paper_id>             # do the references exist? has any been retracted?
 research-companion check-stats <paper_id>             # do the numbers add up?
+research-companion check-results <paper_id> --against runs/   # are the reported numbers in your logs?
 research-companion check-compliance <paper_id> --venue neurips
 ```
 
@@ -478,6 +479,7 @@ research-companion review <paper-id> [--venue SLUG] [--fast] [--report DIR] [--s
 research-companion refcheck <paper-id> [--connectors europepmc,pubmed,dblp] [--json]
 research-companion check-compliance <paper-id> --venue SLUG [--json]   # desk-reject linter
 research-companion check-stats <paper-id> [--json]                     # Statcheck + GRIM
+research-companion check-results <paper-id> --against <folder> [--json]  # reported numbers vs your logs
 research-companion check-overlap <paper-id> [--semantic] [--allow-remote] [--json]
 research-companion rebuttal <paper-id> --reviews FILE [--tone deferential|balanced|firm]
 research-companion mcp serve                                           # MCP trust-layer server
@@ -583,7 +585,7 @@ API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and optional `HF_TOKEN` for sem
 - **Semantic search**, only when `HF_TOKEN` is set, sends section text to Hugging Face's hosted embedding API.
 - **Lookups** (adding by DOI or arXiv id, discovery, reference checking) send titles and identifiers to public catalogues such as Crossref, OpenAlex, arXiv and Semantic Scholar.
 
-The key-free checks on a local PDF (`check-stats`, `check-overlap`, `check-compliance`) send nothing.
+The key-free checks on a local PDF (`check-stats`, `check-results`, `check-overlap`, `check-compliance`) send nothing.
 
 Cost guidance per paper (Claude Sonnet): ~$0.02–$0.10 per extraction depending on length. Run `research-companion cost-estimate` to project costs before building.
 

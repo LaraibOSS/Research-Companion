@@ -38,6 +38,7 @@ Status: ✅ shipped · 🟠 partial · ⬜ not started
 
 ## Shipped beyond the original plan (0.6.1–0.7.1)
 - ✅ **Statistical soundness (Statcheck + GRIM)** — recompute reported p-values from the test statistic + df and flag inconsistencies; check reported means for arithmetic plausibility. Deterministic, dependency-free. → `research_companion/statcheck/` + `agents/statsoundness.py`; CLI `check-stats`.
+- 🟠 **Reported numbers against your logs** — looks for each number a paper reports in a folder of experiment logs and result files, and says which it found. Deterministic and local; a number that is not found is reported as not found, never as wrong. Command line only so far: no agent, no Lab view, and tried on one real write-up. → `research_companion/results_check.py`; CLI `check-results`.
 - ✅ **Interoperability** — BibTeX/RIS export, `.bib` import (Zotero/Mendeley), and LaTeX `\cite`-key resolution. → `research_companion/interop/`; CLI `export-bib` / `import-bib` / `cite-tex`.
 - ✅ **MCP trust-layer server** — exposes four deterministic, key-free verification tools (`verify_citation`, `ground_claim`, `citation_coverage`, `search_library`) to external agents. → `research_companion/mcp_server.py` + `mcp_tools.py`; CLI `mcp serve`.
 - ✅ **Domain connectors (PubMed + Europe PMC)** — biomedical citation
