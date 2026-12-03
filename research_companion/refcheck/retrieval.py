@@ -295,16 +295,19 @@ def arxiv_lookup(
     fetch: Callable[[str], dict | None] | None = None,
 ) -> dict | None:
     """Resolve a Reference by its arXiv id (identifier-based, no title search)."""
-    if not ref.arxiv_id:
+    # A reference cited by its arXiv DOI names an arXiv paper just as surely
+    # as one cited by arXiv id, and no other catalogue here knows that DOI.
+    arxiv_id = ref.arxiv_id or matching.arxiv_id_from_doi(ref.doi)
+    if not arxiv_id:
         return None
-    record = (fetch or _arxiv_fetch)(ref.arxiv_id)
+    record = (fetch or _arxiv_fetch)(arxiv_id)
     if not record:
         return None
     return {"title": record.get("title", ""),
             "authors": record.get("authors", []),
             "year": record.get("year"),
             "doi": record.get("doi"),
-            "arxiv_id": ref.arxiv_id}
+            "arxiv_id": arxiv_id}
 
 
 def chained_lookup(*retrievers: Callable[[Reference], dict | None]) -> Callable[[Reference], dict | None]:

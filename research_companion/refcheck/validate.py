@@ -7,6 +7,7 @@ PubMed, Europe PMC, and DBLP are opt-in domain connectors.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
@@ -88,6 +89,22 @@ def _identifiers_conflict(claimed: str | None, authoritative: str | None) -> boo
     return claimed.strip().lower() != authoritative.strip().lower()
 
 
+def _doi_conflicts(cited_doi: str | None, record: dict) -> bool:
+    """Whether the cited DOI disagrees with the matched record.
+
+    An arXiv DOI names the preprint, and the record for the same paper often
+    carries the published version's DOI: two DOIs, one work. That is not a
+    conflict when the record's own arXiv id confirms the cited one. Without
+    that confirmation the plain comparison stands, so an invented arXiv DOI
+    on a real paper is still flagged.
+    """
+    cited_arxiv = matching.arxiv_id_from_doi(cited_doi)
+    record_arxiv = str(record.get("arxiv_id") or "").strip().lower()
+    if cited_arxiv and record_arxiv:
+        return re.sub(r"v\d+$", "", record_arxiv) != cited_arxiv
+    return _identifiers_conflict(cited_doi, record.get("doi"))
+
+
 def _could_not_verify(errors: list[str]) -> str:
     """The reason given when no source produced an answer.
 
@@ -162,7 +179,7 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         # cited with invented authors used to verify. When the line names
         # people ahead of the title, at least one must be the record's.
         reasons.append("None of the matched record's authors appear in the citation")
-    if _identifiers_conflict(ref.doi, record.get("doi")):
+    if _doi_conflicts(ref.doi, record):
         reasons.append("Cited DOI conflicts with the authoritative record")
     if _identifiers_conflict(ref.arxiv_id, record.get("arxiv_id")):
         reasons.append("Cited arXiv ID conflicts with the authoritative record")

@@ -364,6 +364,34 @@ before-and-after measurement.
   arXiv call under "openalex" (`refcheck/retrieval.py`).
 
 
+### After the first two fixes: a replay, not a new run
+
+Two of the findings above are fixed: a surname now matches its spelling
+without accents, and a reference cited by an arXiv DOI is looked up in arXiv
+(and its published DOI is no longer a conflict). The effect was measured by
+replaying the same cached catalogue answers before and after, on 2026-12-01.
+arXiv was asked live for the entries that newly needed it; OpenAlex was still
+refusing, so both replays are as partial as the run above.
+
+| | before | after |
+|---|---|---|
+| False-accusation rate | 24.7% (84 of 340 checked) | 22.5% (77 of 342 checked) |
+| Detection rate | 67.3% (222 of 330 checked) | 59.4% (231 of 389 checked) |
+| Detection among compared types | 87.6% (177 of 202 checked) | 82.7% (196 of 237 checked) |
+| Not checked | 449 | 388 |
+
+The "before" column differs slightly from the committed run because a few
+OpenAlex calls that were refused then were answered on the replay.
+
+Detection fell, and the reason matters. 20 hallucinated entries that had been
+flagged now verify, and 30 that could not be checked now verify too; all but
+one cite an arXiv DOI. Before, they were flagged because the wrong record had
+been matched or because of the DOI conflict. Matched against the right record,
+the checker has nothing to object to: it does not compare venue or year, it
+accepts an author list while 60% of the cited names match, and it accepts a
+title that differs by a word. The earlier figure counted those accidents as
+detections. The replays themselves are not committed.
+
 ### The smoke set
 
 `eval/cases/refcheck_smoke.jsonl` has 30 entries: 15 real references to

@@ -168,7 +168,32 @@ def _last_name(author: str) -> str:
     else:
         parts = author.split()
         surname = parts[-1] if parts else ""
-    return re.sub(r"[^a-z0-9]", "", surname.lower())
+    # Fold accents before dropping what is left: without this "Erdoğmuş"
+    # became "erdomu" and no longer matched "Erdogmus".
+    return re.sub(r"[^a-z0-9]", "", _fold(surname).lower().translate(_UNDECOMPOSED))
+
+
+#: Letters that Unicode does not decompose into a base letter and an accent,
+#: with the plain spelling people type for them.
+_UNDECOMPOSED = str.maketrans({
+    "ł": "l", "ø": "o", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe",
+    "ı": "i", "þ": "th",
+})
+
+_ARXIV_DOI_RE = re.compile(
+    r"^(?:https?://(?:dx\.)?doi\.org/)?10\.48550/arxiv\.(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7})$",
+    re.IGNORECASE,
+)
+
+
+def arxiv_id_from_doi(doi: str | None) -> str | None:
+    """The arXiv id a DOI of the form ``10.48550/arXiv.<id>`` names, else None.
+
+    arXiv registers these DOIs with DataCite, not CrossRef, so a reference
+    cited by one can only be resolved through arXiv itself.
+    """
+    m = _ARXIV_DOI_RE.match((doi or "").strip())
+    return m.group(1).lower() if m else None
 
 
 def author_overlap(claimed: list[str], authoritative: list[str]) -> float:
