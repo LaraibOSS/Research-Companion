@@ -28,7 +28,13 @@ def _ingest(d: dict) -> str:
 
 def _priorart(d: dict) -> str:
     n = _n(d.get("count"))
-    return f"Found {_plural(n, 'related paper')}." if n else "The search found no related papers."
+    line = f"Found {_plural(n, 'related paper')}." if n else "The search found no related papers."
+    left_out = []
+    if _n(d.get("excluded_self")):
+        left_out.append(f"this paper itself ({_n(d.get('excluded_self'))})")
+    if _n(d.get("excluded_later")):
+        left_out.append(f"{_n(d.get('excluded_later'))} published after {d.get('cutoff_year')}")
+    return f"{line} Left out: {', '.join(left_out)}." if left_out else line
 
 
 def _citation(d: dict) -> str:

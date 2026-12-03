@@ -60,7 +60,9 @@ def rank_findings(
     # --- Novelty: unsupported and/or unoriginal contributions ----------------
     for claim in novelty.get("claims", []):
         text = str(claim.get("text", ""))
-        verdict = str(claim.get("verdict", "novel"))
+        # A claim that carries no verdict was not assessed. It is never
+        # recorded as "novel".
+        verdict = str(claim.get("verdict") or "unassessed")
         verified = bool(claim.get("evidence_verified"))
 
         if not verified:

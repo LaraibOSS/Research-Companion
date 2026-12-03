@@ -91,8 +91,8 @@ one:
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest -q                              # about 3,300 tests
-node --test tests/js/*.test.mjs                  # about 1,100 tests
+python -m pytest -q                              # about 3,800 tests
+node --test tests/js/*.test.mjs                  # about 1,200 tests
 ruff check research_companion tests examples
 python scripts/check_test_count.py               # the count may not shrink
 python scripts/check_degradation_registry.py

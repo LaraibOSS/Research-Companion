@@ -9,8 +9,8 @@ prior-art search and rank.tokenize for a token-overlap "closest prior work"
 ranking (no semantic-similarity primitive exists yet).
 
 Honest: the verdict is grounded ONLY in real retrieved prior works. Zero
-prior works found -> an honest low-confidence "novel" with an explicit
-"no prior work found" note, and NO LLM call (nothing to compare against).
+prior works found -> no verdict, with a rationale saying the search returned
+nothing, and NO LLM call (nothing to compare against).
 Never raises: any search/LLM/parse failure is caught and reported via the
 `llm_error` field, mirroring directions.py's synthesize_directions pattern.
 
@@ -156,8 +156,8 @@ def check_novelty(
     """Check the novelty of ONE research direction (title + rationale)
     against real, freshly-searched prior work. Never raises.
 
-    Pipeline: pure query -> real search -> pure rank -> (zero results: an
-    honest low-confidence "novel", no LLM) OR one format_comparison_prompt
+    Pipeline: pure query -> real search -> pure rank -> (zero results: no
+    verdict, no LLM) OR one format_comparison_prompt
     LLM call -> _strip_code_fences + tolerant json.loads -> pure normalize.
 
     Returns {"verdict": one of "novel"/"incremental"/"overlaps"/
