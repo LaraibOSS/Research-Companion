@@ -280,23 +280,23 @@ python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.
 
 The current result, in `eval/results/hallmark_dev/` with every row's verdict
 and reasons. All 1,119 entries of `dev_public`, four catalogues (arXiv,
-CrossRef, OpenAlex, Semantic Scholar), no API key for any of them.
+CrossRef, OpenAlex, Semantic Scholar) and doi.org, no API key for any of them.
 
 | | |
 |---|---|
-| False-accusation rate | 1.2% (6 of 501 valid entries checked; none unchecked) |
-| Detection rate | 57.1% (333 of 583 hallucinated entries checked; 35 not checked) |
-| Detection among the ten types the checker compares | 79.3% (329 of 415 checked) |
+| False-accusation rate | 1.0% (5 of 501 valid entries checked; none unchecked) |
+| Detection rate | 58.2% (340 of 584 hallucinated entries checked; 34 not checked) |
+| Detection among the ten types the checker compares | 80.8% (336 of 416 checked) |
 
 | type | checked | flagged | not checked | compared |
 |---|---|---|---|---|
-| chimeric_title | 43 | 43 | 4 | yes |
+| chimeric_title | 44 | 44 | 3 | yes |
 | future_date | 30 | 30 | 0 | yes |
 | hybrid_fabrication | 27 | 27 | 4 | yes |
 | merged_citation | 30 | 30 | 0 | yes |
 | placeholder_authors | 41 | 41 | 0 | yes |
 | plausible_fabrication | 62 | 61 | 16 | yes |
-| fabricated_doi | 37 | 31 | 1 | yes |
+| fabricated_doi | 37 | 37 | 1 | yes |
 | swapped_authors | 70 | 53 | 1 | yes |
 | near_miss_title | 43 | 12 | 9 | yes |
 | partial_author_list | 32 | 1 | 0 | yes |
@@ -304,7 +304,7 @@ CrossRef, OpenAlex, Semantic Scholar), no API key for any of them.
 | nonexistent_venue | 39 | 1 | 0 | no: the venue is not compared |
 | preprint_as_published | 31 | 0 | 0 | no: the venue is not compared |
 | arxiv_version_mismatch | 49 | 0 | 0 | no: the venue and year are not compared |
-| valid | 501 | 6 | 0 | yes |
+| valid | 501 | 5 | 0 | yes |
 
 How to read it:
 
@@ -316,10 +316,10 @@ How to read it:
   entries, 4 flagged) are not compared at all. A title changed by a word
   (12 of 43) and an author list with names dropped (1 of 32) pass the
   checker's tolerances: a title similarity of 0.9 and 60% of cited authors.
-- **Six cited DOIs that do not exist were accepted**, because the record that
-  matched carries no DOI to compare with. Whether a cited DOI resolves is not
-  checked.
-- **The six false accusations**: three matched a different record; one
+- **A cited DOI that does not exist is caught** (37 of 37). When the matched
+  record carries no DOI to compare with, doi.org is asked whether the cited
+  one is registered. Before that check, six of these were accepted.
+- **The five false accusations**: two matched a different record; one
   matched a record with the cited title but other authors and another DOI,
   which is unresolved; one cites a DOI that differs from the record's; and
   one has a title the record words differently.
@@ -329,10 +329,10 @@ What this does not show:
 - **It is not one clean run.** The catalogue answers were gathered over three
   days (2026-12-01 to 2026-12-03) and replayed from a cache; only what was
   missing was asked afresh. Semantic Scholar refuses many requests that carry
-  no key, so the final pass was run twice, the second time asking only for
-  what had been refused.
-- **35 hallucinated entries are still unchecked**: Semantic Scholar refused
-  those requests both times. They are excluded from the detection rate, and
+  no key, so the final pass was run three times, each time asking only for
+  what had been refused before. The last of them added the doi.org check.
+- **34 hallucinated entries are still unchecked**: Semantic Scholar refused
+  those requests each time. They are excluded from the detection rate, and
   16 of them are `plausible_fabrication`, a type that is otherwise nearly
   always caught, so the rate is probably a little low.
 - **Run-to-run variation**, and anything beyond the dev split. `test_public`
@@ -555,8 +555,20 @@ does not compare, 8 are `partial_author_list`, and the other four are one
 each of `near_miss_title`, `swapped_authors`, `fabricated_doi` and
 `plausible_fabrication`. Each had been flagged against a different paper,
 or not found, before; matched to the right record, the checker finds nothing
-it compares that differs. The second pass, which only retried refused requests, brought
-false accusations down to 6 of 501, the result at the top of this section.
+it compares that differs. A second pass, which only retried refused requests, brought
+false accusations down to 6 of 501.
+
+### Whether a cited DOI is registered
+
+Replayed the same day with the doi.org check added. It gave a reason for 10
+entries, all hallucinated and none valid: the 6 `fabricated_doi` entries that
+had been accepted, 2 `plausible_fabrication` entries already flagged for other
+reasons, and 2 entries no catalogue answered for. doi.org answered "not
+registered" for 10 DOIs and "registered" for 7. Two other verdicts changed in
+this replay because Semantic Scholar answered requests it had refused before:
+one valid entry went from falsely accused to accepted, and one hallucinated
+entry from not checked to detected. That is the result at the top of this
+section.
 
 ### The smoke set
 

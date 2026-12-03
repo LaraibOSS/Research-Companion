@@ -8,46 +8,46 @@
     "entries_run": 1119,
     "confusion_matrix": {
       "real": {
-        "verified": 495,
-        "suspect": 6,
+        "verified": 496,
+        "suspect": 5,
         "unverified": 0,
         "not_checked": 0
       },
       "fabricated": {
-        "verified": 250,
-        "suspect": 290,
-        "unverified": 43,
-        "not_checked": 35
+        "verified": 244,
+        "suspect": 296,
+        "unverified": 44,
+        "not_checked": 34
       }
     },
     "fabricated": {
       "total": 618,
-      "checked": 583,
-      "detected": 333,
-      "detected_as_suspect": 290,
-      "detected_as_not_found": 43,
-      "missed": 250,
-      "detection_rate": 0.5712,
+      "checked": 584,
+      "detected": 340,
+      "detected_as_suspect": 296,
+      "detected_as_not_found": 44,
+      "missed": 244,
+      "detection_rate": 0.5822,
       "compared_types": {
         "total": 450,
-        "checked": 415,
-        "detected": 329,
-        "detection_rate": 0.7928
+        "checked": 416,
+        "detected": 336,
+        "detection_rate": 0.8077
       }
     },
     "real": {
       "total": 501,
       "checked": 501,
-      "accepted": 495,
-      "falsely_accused": 6,
-      "accused_as_suspect": 6,
+      "accepted": 496,
+      "falsely_accused": 5,
+      "accused_as_suspect": 5,
       "accused_as_not_found": 0,
-      "false_accusation_rate": 0.012
+      "false_accusation_rate": 0.01
     },
     "not_checked": {
-      "total": 35,
+      "total": 34,
       "real": 0,
-      "fabricated": 35
+      "fabricated": 34
     },
     "per_type": [
       {
@@ -66,9 +66,9 @@
         "type": "chimeric_title",
         "label": "fabricated",
         "total": 47,
-        "checked": 43,
-        "not_checked": 4,
-        "flagged": 43,
+        "checked": 44,
+        "not_checked": 3,
+        "flagged": 44,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "detection_rate",
@@ -80,11 +80,11 @@
         "total": 38,
         "checked": 37,
         "not_checked": 1,
-        "flagged": 31,
+        "flagged": 37,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.8378
+        "rate": 1.0
       },
       {
         "type": "future_date",
@@ -224,11 +224,11 @@
         "total": 501,
         "checked": 501,
         "not_checked": 0,
-        "flagged": 6,
+        "flagged": 5,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "false_accusation_rate",
-        "rate": 0.012
+        "rate": 0.01
       }
     ],
     "definitions": {
@@ -897,10 +897,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Chi Wang, Qingyun Wu, Silu Huang, Amin Saied. Economic Hyperparameter Optimization with Blended Search Strategy. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.47281/bed.57189 is not registered at doi.org"
+      ],
       "matched_title": "ECONOMIC HYPERPARAMETER OPTIMIZATION WITH BLENDED SEARCH STRATEGY"
     },
     {
@@ -1170,10 +1172,10 @@
       "type": "chimeric_title",
       "entry": "Zhenhua Liu, Yunhe Wang, Kai Han, Siwei Ma, Wen Gao. Token-Free Language Modeling with Character-Level Transformers. CVPR, 2022.",
       "status": "unverified",
-      "checked": false,
-      "outcome": "not_checked",
+      "checked": true,
+      "outcome": "detected",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
+        "No matching record found in authoritative sources"
       ],
       "matched_title": null
     },
@@ -2830,7 +2832,8 @@
       "checked": true,
       "outcome": "detected",
       "reasons": [
-        "No matching record found in authoritative sources"
+        "No matching record found in authoritative sources",
+        "Cited DOI 10.5555/3295222.3295349 is not registered at doi.org"
       ],
       "matched_title": null
     },
@@ -3361,7 +3364,8 @@
       "checked": true,
       "outcome": "detected",
       "reasons": [
-        "No matching record found in authoritative sources"
+        "No matching record found in authoritative sources",
+        "Cited DOI 10.1609/aaai.v36i2.20147 is not registered at doi.org"
       ],
       "matched_title": null
     },
@@ -3646,14 +3650,11 @@
       "label": "real",
       "type": "valid",
       "entry": "Zifeng Wang, Zizhao Zhang, Chen-Yu Lee, Han Zhang, Ruoxi Sun, Xiaoqi Ren, Guolong Su, Vincent Perot, Jennifer G. Dy, Tomas Pfister. Learning to Prompt for Continual Learning. CVPR, 2022.",
-      "status": "suspect",
+      "status": "verified",
       "checked": true,
-      "outcome": "falsely_accused",
-      "reasons": [
-        "Fewer than 60% of cited authors match the record",
-        "Cited DOI conflicts with the authoritative record"
-      ],
-      "matched_title": "KM-Prompt: A Prompt-Based CNN for Continual Learning"
+      "outcome": "accepted",
+      "reasons": [],
+      "matched_title": "Learning to Prompt for Continual Learning"
     },
     {
       "line": 289,
@@ -6844,10 +6845,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Durmus Alp Emre Acar, Yue Zhao, Ruizhao Zhu, Ramon Matas Navarro, Matthew Mattina, Paul N. Whatmough, Venkatesh Saligrama. Debiasing Model Updates for Improving Personalized Federated Training. ICML, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.88882/jour/1199660 is not registered at doi.org"
+      ],
       "matched_title": "Debiasing Model Updates for Improving Personalized Federated Training"
     },
     {
@@ -7024,10 +7027,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Yuning Cui, Yi Tao, Zhenshan Bing, Wenqi Ren, Xinwei Gao, Xiaochun Cao, Kai Huang, Alois Knoll. Selective Frequency Network for Image Restoration. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.8888/ngtbpa.458568 is not registered at doi.org"
+      ],
       "matched_title": "Selective Frequency Network for Image Restoration"
     },
     {
@@ -7801,10 +7806,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Ali Akbari, Muhammad Awais, Manijeh Bashar, Josef Kittler. How Does Loss Function Affect Generalization Performance of Deep Learning? Application to Human Age Estimation. ICML, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.8888/zlnnsy.960089 is not registered at doi.org"
+      ],
       "matched_title": "How Does Loss Function Affect Generalization Performance of Deep Learning? Application to Human Age Estimation"
     },
     {
@@ -8602,10 +8609,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Yuanyuan Liu, Fanhua Shang, Weixin An, Hongying Liu, Zhouchen Lin. Kill a Bird with Two Stones: Closing the Convergence Gaps in Non-Strongly Convex Optimization by Directly Accelerated SVRG with Double Compensation and Snapshots. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.99994/k4d8fp1jcn is not registered at doi.org"
+      ],
       "matched_title": "Kill a Bird with Two Stones: Closing the Convergence Gaps in Non-Strongly Convex Optimization by Directly Accelerated SVRG with Double Compensation and Snapshots"
     },
     {
@@ -11590,10 +11599,12 @@
       "label": "fabricated",
       "type": "fabricated_doi",
       "entry": "Ayya Alieva, Ashok Cutkosky, Abhimanyu Das. Robust Pure Exploration in Linear Bandits with Limited Budget. ICML, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited DOI 10.7777/kyn.8690049 is not registered at doi.org"
+      ],
       "matched_title": "Robust Pure Exploration in Linear Bandits with Limited Budget"
     },
     {
@@ -11814,7 +11825,8 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it.",
+        "Cited DOI 10.1038/s41467-023-37674-3 is not registered at doi.org"
       ],
       "matched_title": null
     },
@@ -12811,7 +12823,8 @@
       "checked": false,
       "outcome": "not_checked",
       "reasons": [
-        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it."
+        "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing. OpenAlex refused the request because today's allowance for requests without an API key is used up. Add a free OpenAlex key in Settings to raise it.",
+        "Cited DOI 10.66660/2019.83408 is not registered at doi.org"
       ],
       "matched_title": null
     },
@@ -13403,7 +13416,7 @@
     }
   ],
   "run": {
-    "date": "2026-12-03T12:30:59+00:00",
+    "date": "2026-12-03T12:58:14+00:00",
     "file": "eval/cases/hallmark/dev_public.jsonl",
     "file_sha256": "7e7576ea26337a4075df9d4a3acad7c9a252583e659e235c355233a221286f7f",
     "file_bytes": 1031745,
@@ -13418,21 +13431,22 @@
     },
     "format": "hallmark",
     "limit": null,
-    "delay": 1.0,
+    "delay": 0.3,
     "catalogues": [
       "arxiv",
       "crossref",
       "openalex",
-      "semanticscholar"
+      "semanticscholar",
+      "doi.org"
     ],
     "openalex_key": false,
     "title_match_threshold": 0.9,
     "author_overlap_threshold": 0.6
   },
   "cache": {
-    "path": "work_cache_s2.jsonl",
-    "hits": 1710,
-    "stored": 40,
+    "path": "work_cache_doi.jsonl",
+    "hits": 1750,
+    "stored": 22,
     "unreadable_lines": 0
   }
 }

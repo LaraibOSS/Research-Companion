@@ -1,29 +1,29 @@
-# Reference-checker benchmark (2026-12-03T12:30:59+00:00)
+# Reference-checker benchmark (2026-12-03T12:58:14+00:00)
 
 - dataset: rpatrik96/hallmark@848b453eb37c5cabeaa5ed73c2865e0f95af52c6, data/v1.2/dev_public.jsonl
 - file sha256: 7e7576ea26337a4075df9d4a3acad7c9a252583e659e235c355233a221286f7f
-- catalogues: arxiv, crossref, openalex, semanticscholar
+- catalogues: arxiv, crossref, openalex, semanticscholar, doi.org
 - OpenAlex API key: not sent
-- delay between network calls: 1 s
+- delay between network calls: 0.3 s
 - entries: all usable
 - title match threshold 0.9, author overlap threshold 0.6
 
-- **False-accusation rate:** 1.2% (6 of 501 checked) (real entries judged suspect or unverified)
-- **Detection rate:** 57.1% (333 of 583 checked) (fabricated entries judged suspect or unverified)
-- Among types the checker compares: 79.3% (329 of 415 checked)
-- Not checked (no catalogue reachable): 35 (0 real, 35 fabricated), excluded from both rates
+- **False-accusation rate:** 1.0% (5 of 501 checked) (real entries judged suspect or unverified)
+- **Detection rate:** 58.2% (340 of 584 checked) (fabricated entries judged suspect or unverified)
+- Among types the checker compares: 80.8% (336 of 416 checked)
+- Not checked (no catalogue reachable): 34 (0 real, 34 fabricated), excluded from both rates
 - Entries run: 1119 of 1119 usable; rows skipped as malformed: 0
 
 | label | verified | suspect | unverified | not checked |
 |---|---|---|---|---|
-| real | 495 | 6 | 0 | 0 |
-| fabricated | 250 | 290 | 43 | 35 |
+| real | 496 | 5 | 0 | 0 |
+| fabricated | 244 | 296 | 44 | 34 |
 
 | type | label | checked | flagged | rate | compared |
 |---|---|---|---|---|---|
 | arxiv_version_mismatch | fabricated | 49 | 0 | 0.0% (0 of 49 checked) | no: the venue and year are not compared |
-| chimeric_title | fabricated | 43 | 43 | 100.0% (43 of 43 checked) | yes |
-| fabricated_doi | fabricated | 37 | 31 | 83.8% (31 of 37 checked) | yes |
+| chimeric_title | fabricated | 44 | 44 | 100.0% (44 of 44 checked) | yes |
+| fabricated_doi | fabricated | 37 | 37 | 100.0% (37 of 37 checked) | yes |
 | future_date | fabricated | 30 | 30 | 100.0% (30 of 30 checked) | yes |
 | hybrid_fabrication | fabricated | 27 | 27 | 100.0% (27 of 27 checked) | yes |
 | merged_citation | fabricated | 30 | 30 | 100.0% (30 of 30 checked) | yes |
@@ -35,7 +35,7 @@
 | preprint_as_published | fabricated | 31 | 0 | 0.0% (0 of 31 checked) | no: the venue is not compared |
 | swapped_authors | fabricated | 70 | 53 | 75.7% (53 of 70 checked) | yes |
 | wrong_venue | fabricated | 49 | 3 | 6.1% (3 of 49 checked) | no: the venue is not compared |
-| valid | real | 501 | 6 | 1.2% (6 of 501 checked) | yes |
+| valid | real | 501 | 5 | 1.0% (5 of 501 checked) | yes |
 
 What this does not show:
 
