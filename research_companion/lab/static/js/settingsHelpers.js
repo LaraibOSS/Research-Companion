@@ -9,7 +9,7 @@
  */
 
 /** Fields treated as secrets (live in keys block of PUT body). */
-const SECRET_FIELDS = ['anthropic_api_key', 'openai_api_key', 'openai_compatible_api_key', 'hf_token', 'openalex_api_key'];
+const SECRET_FIELDS = ['anthropic_api_key', 'openai_api_key', 'openai_compatible_api_key', 'hf_token', 'openalex_api_key', 's2_api_key'];
 
 /**
  * Non-secret fields that can appear at the top level of a PUT body.

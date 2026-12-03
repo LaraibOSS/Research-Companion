@@ -558,7 +558,7 @@ people would learn to ignore all of them.
 research-companion refcheck <paper_id>
 ```
 
-**What you get.** Every reference looked up in CrossRef, OpenAlex and arXiv — with
+**What you get.** Every reference looked up in CrossRef, OpenAlex, arXiv and Semantic Scholar — with
 **no model calls at all**.
 
 | verdict | meaning |

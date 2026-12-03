@@ -2579,7 +2579,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pd.set_defaults(func=_cmd_discover)
 
     prc = sub.add_parser("refcheck",
-                         help="Validate a paper's references against CrossRef/OpenAlex")
+                         help="Validate a paper's references against arXiv, CrossRef, OpenAlex and Semantic Scholar")
     prc.add_argument("paper_id", help="ID of a paper already built (see `research-companion list`)")
     prc.add_argument("--json", action="store_true", help="JSON output")
     prc.add_argument("--connectors", help="Comma-separated domain connectors: europepmc,pubmed,dblp")

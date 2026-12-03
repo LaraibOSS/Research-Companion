@@ -259,6 +259,68 @@ def openalex_lookup(
     return _best_match(ref, items, parse_openalex_item)
 
 
+S2_MATCH_API = "https://api.semanticscholar.org/graph/v1/paper/search/match"
+S2_MATCH_FIELDS = "title,authors,year,externalIds"
+#: Requests without a key share one pool and are refused in bursts; a second
+#: or third try a few seconds later usually gets through.
+S2_ATTEMPTS = 3
+
+
+def parse_s2_item(item: dict) -> dict:
+    """Map a Semantic Scholar paper to a record dict. Pure; tolerant of
+    missing keys."""
+    ids = item.get("externalIds") or {}
+    doi = _bare_doi(ids.get("DOI"))
+    return {
+        "title": (item.get("title") or "").strip(),
+        "authors": [a.get("name", "").strip() for a in item.get("authors") or []
+                    if (a.get("name") or "").strip()],
+        "year": item.get("year"),
+        "doi": doi.lower() if doi else None,
+        "arxiv_id": ids.get("ArXiv") or None,
+        "source": "semanticscholar",
+        # Semantic Scholar says nothing here about retractions.
+        "notices": [],
+        "retraction_checked": False,
+    }
+
+
+def _s2_match(query: str, *, timeout: float = 30.0) -> list[dict]:
+    """Ask Semantic Scholar for the one paper whose title best matches.
+
+    Returns [] when it has no match (it answers 404 for that) and on failure;
+    a failure is recorded, an empty answer is not.
+    """
+    import time
+
+    from research_companion.discover import _s2_headers
+
+    params = {"query": query, "fields": S2_MATCH_FIELDS}
+    try:
+        with httpx.Client(timeout=timeout, headers=_s2_headers()) as client:
+            for attempt in range(S2_ATTEMPTS):
+                resp = client.get(S2_MATCH_API, params=params)
+                if resp.status_code == 404:
+                    return []
+                if resp.status_code in (429, 503) and attempt < S2_ATTEMPTS - 1:
+                    time.sleep(3.0 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                return resp.json().get("data") or []
+    except (httpx.HTTPError, ValueError) as exc:
+        _record_transport_failure("semanticscholar", exc)
+    return []
+
+
+def semanticscholar_lookup(
+    ref: Reference,
+    *,
+    search: Callable[..., list[dict]] = _s2_match,
+) -> dict | None:
+    """Resolve a Reference to a Semantic Scholar record, or None."""
+    return _best_match(ref, search(cited_title(ref)), parse_s2_item)
+
+
 ARXIV_API = "https://export.arxiv.org/api/query"
 
 
@@ -351,12 +413,15 @@ def _settings_connectors() -> list[str]:
 
 
 def default_lookup(*, connectors=None) -> Callable[[Reference], dict | None]:
-    """The standard lookup: arXiv → CrossRef → OpenAlex, then any enabled
-    domain connectors. `connectors=None` reads the enabled list from settings;
+    """The standard lookup: arXiv → CrossRef → OpenAlex → Semantic Scholar,
+    then any enabled domain connectors. A catalogue is asked only when none
+    before it returned a record that agrees with the citation, so Semantic
+    Scholar, which refuses bursts from requests without a key, is asked for
+    the references the others could not settle. `connectors=None` reads the enabled list from settings;
     pass an explicit list (incl. []) to override (tests / CLI flag)."""
     names = _settings_connectors() if connectors is None else list(connectors)
     retrievers: list[Callable[[Reference], dict | None]] = [
-        arxiv_lookup, crossref_lookup, openalex_lookup,
+        arxiv_lookup, crossref_lookup, openalex_lookup, semanticscholar_lookup,
     ]
     if names:
         from research_companion.connectors import enabled_connectors

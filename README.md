@@ -367,7 +367,7 @@ skills live in [`skills/`](skills/) and answer a researcher's question directly:
 | skill | question | cost |
 |---|---|---|
 | [`/submission-check`](skills/submission-check/SKILL.md) | Would this get desk-rejected? Venue rules, statcheck/GRIM, self-overlap. | free |
-| [`/refcheck`](skills/refcheck/SKILL.md) | Do these references actually exist? Are any retracted? CrossRef / OpenAlex / arXiv. | free (network only) |
+| [`/refcheck`](skills/refcheck/SKILL.md) | Do these references actually exist? Are any retracted? CrossRef / OpenAlex / arXiv / Semantic Scholar. | free (network only) |
 | [`/literature-scout`](skills/literature-scout/SKILL.md) | What should I read on this topic? Candidates from Semantic Scholar. | free (network only) |
 | [`/research-agents`](skills/research-agents/SKILL.md) | Which agent do I want, and what will it cost? | free |
 | [`/paper-review`](skills/paper-review/SKILL.md) | What would a reviewer flag? A readiness verdict with the checks that did not run. | fast review free after a one-time paid extraction; full review paid — asks first |
@@ -578,6 +578,7 @@ API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and optional `HF_TOKEN` for sem
 | `RESEARCH_COMPANION_ZOTERO_URL` | Where Zotero's local API answers, for `import-zotero` | `http://localhost:23119` |
 | `NCBI_EMAIL` / `NCBI_API_KEY` | Optional — raises PubMed/E-utilities rate limits | – |
 | `OPENALEX_API_KEY` | Optional and free — raises OpenAlex's daily allowance from about 100 title searches to about 1,000. Without it, long reference lists can come back "could not verify". Also settable in the Lab's Settings | – |
+| `S2_API_KEY` | Optional and free — a Semantic Scholar key. Without it, paper search and the last step of reference checking share one allowance with everyone else and are often refused. Also settable in the Lab's Settings | – |
 
 **What leaves your machine.** Your papers, notes, graph and reports are stored on disk under `RESEARCH_COMPANION_DIR`, and nothing is uploaded to a Research Companion service: there isn't one. Three things do go out, each to a service you chose:
 

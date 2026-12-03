@@ -298,7 +298,12 @@ def _fake_sources(calls, *, crossref_down=False):
         calls.append(("arxiv", arxiv_id))
         return None
 
-    return {"crossref_search": crossref, "openalex_search": openalex, "arxiv_fetch": arxiv}
+    def s2(query, **_):
+        calls.append(("semanticscholar", query))
+        return []
+
+    return {"crossref_search": crossref, "openalex_search": openalex, "arxiv_fetch": arxiv,
+            "s2_match": s2}
 
 
 def _cases(tmp_path):
@@ -321,17 +326,18 @@ def test_cache_replays_responses_and_a_resumed_run_asks_nothing(tmp_path):
     assert [r["status"] for r in first["rows"]] == ["verified", "unverified"]
     assert calls == [("crossref", "Attention is all you need"),
                      ("crossref", "Spectral frobnication of imaginary widgets"),
-                     ("openalex", "Spectral frobnication of imaginary widgets")]
+                     ("openalex", "Spectral frobnication of imaginary widgets"),
+                     ("semanticscholar", "Spectral frobnication of imaginary widgets")]
     # Sequential and spaced: a pause before every network call but the first.
-    assert sleeps == [0.5, 0.5]
+    assert sleeps == [0.5, 0.5, 0.5]
 
     calls2 = []
     cache = rb.CatalogueCache(cache_file)
-    assert len(cache) == 3
+    assert len(cache) == 4
     second = rb.evaluate(cases, rb.build_live_lookup(
         cache=cache, delay=0.5, sleep=lambda s: None, **_fake_sources(calls2)), limit=2)
     assert calls2 == []
-    assert cache.hits == 3
+    assert cache.hits == 4
     assert [r["status"] for r in second["rows"]] == ["verified", "unverified"]
 
 
@@ -342,9 +348,10 @@ def test_an_outage_is_never_cached(tmp_path):
         cache=rb.CatalogueCache(cache_file), delay=0, **_fake_sources(calls, crossref_down=True)),
         limit=1)
     assert result["rows"][0]["outcome"] == "not_checked"
-    # openalex answered, crossref did not: only the answer is recorded.
+    # openalex and semanticscholar answered, crossref did not: only the
+    # answers are recorded.
     recorded = [json.loads(x)["source"] for x in cache_file.read_text("utf-8").splitlines()]
-    assert recorded == ["openalex"]
+    assert recorded == ["openalex", "semanticscholar"]
 
 
 def test_a_truncated_cache_line_from_an_interrupted_run_is_ignored(tmp_path):
@@ -582,7 +589,7 @@ def test_an_offline_run_records_what_produced_it(capsys):
 
 def test_a_live_run_record_names_the_catalogues_and_delay():
     info = rb.run_info(SMOKE, fmt="auto", limit=3, delay=0.5, catalogue=None)
-    assert info["catalogues"] == ["arxiv", "crossref", "openalex"]
+    assert info["catalogues"] == ["arxiv", "crossref", "openalex", "semanticscholar"]
     assert info["delay"] == 0.5 and info["limit"] == 3 and info["format"] == "auto"
 
 

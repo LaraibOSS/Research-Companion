@@ -84,6 +84,7 @@ function _render(s) {
   const hfInfo        = keyInfo.hf_token          || { set: false, masked: null };
   const compatInfo    = keyInfo.openai_compatible_api_key || { set: false, masked: null };
   const openalexInfo  = keyInfo.openalex_api_key  || { set: false, masked: null };
+  const s2Info        = keyInfo.s2_api_key        || { set: false, masked: null };
   const fields = providerFields(s.provider || 'anthropic');
 
   _el.innerHTML = `
@@ -193,6 +194,16 @@ function _render(s) {
         have matched is reported as <em>could not verify</em> until the next day. A free key
         raises this to about 1,000 a day. Create one at
         <code>openalex.org/settings/api-key</code>. The key is sent only to OpenAlex.</span>
+    </div>
+    <div class="settings-field">
+      <label class="settings-label">Semantic Scholar API key</label>
+      <input type="password" class="settings-input" id="s-s2-key" autocomplete="new-password"
+        placeholder="${s2Info.set ? 'Saved: ' + escapeHtml(s2Info.masked || '****') + ' — type to replace' : 'optional'}">
+      <span class="settings-hint">Optional and free. Semantic Scholar is used to find papers,
+        and to check a reference the other catalogues could not match. Requests without a key
+        share one allowance with everyone else and are often refused; a reference that needed
+        it is then reported as <em>could not verify</em>. Request a key at
+        <code>semanticscholar.org/product/api</code>. The key is sent only to Semantic Scholar.</span>
     </div>
     <div class="settings-section-actions">
       <button class="btn btn-accent btn-sm" id="save-catalogues">Save</button>
@@ -467,12 +478,14 @@ function _wireEvents(s) {
   if (saveCatalogues) {
     saveCatalogues.addEventListener('click', async () => {
       const openalexKey = _el.querySelector('#s-openalex-key').value.trim();
+      const s2Key = _el.querySelector('#s-s2-key').value.trim();
       const formState = {
         provider: s.provider, model: s.model,
         theme: s.theme, accent: s.accent, density: s.density,
         k_sections: s.k_sections, char_budget: s.char_budget,
         anthropic_api_key: '', openai_api_key: '', hf_token: '',
         openalex_api_key: openalexKey,
+        s2_api_key: s2Key,
       };
       await _savePatch(formState, s, saveCatalogues);
     });

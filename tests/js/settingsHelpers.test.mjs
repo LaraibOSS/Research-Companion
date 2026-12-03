@@ -163,3 +163,15 @@ test('buildSettingsPatch leaves a blank OpenAlex key alone', () => {
   const formState = { provider: 'anthropic', anthropic_api_key: '', openai_api_key: '', hf_token: '', openalex_api_key: '' };
   assert.deepEqual(buildSettingsPatch(formState, original), {});
 });
+
+test('buildSettingsPatch sends a typed Semantic Scholar key in the keys block', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', openalex_api_key: '', s2_api_key: 's2-key' };
+  assert.deepEqual(buildSettingsPatch(formState, original).keys, { s2_api_key: 's2-key' });
+});
+
+test('buildSettingsPatch leaves a blank Semantic Scholar key alone', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', openalex_api_key: '', s2_api_key: '' };
+  assert.deepEqual(buildSettingsPatch(formState, original), {});
+});

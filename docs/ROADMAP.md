@@ -17,7 +17,7 @@ Status: ✅ shipped · 🟠 partial · ⬜ not started
 ## Phase 1 — Novelty MVP (the wedge)
 *Goal: a researcher gets a cited, evidence-verified novelty assessment + a clean bibliography check.*
 
-- ✅ 🟢 **#1 Reference validator** — validates the paper's bibliography against arXiv, CrossRef and OpenAlex (Semantic Scholar is not used here; DBLP available via the opt-in DBLP connector); flags suspect/unverified refs. LLM-free. → `research_companion/refcheck/` (`parse.py`, `retrieval.py`, `matching.py`, `validate.py`); CLI `research-companion refcheck`.
+- ✅ 🟢 **#1 Reference validator** — validates the paper's bibliography against arXiv, CrossRef, OpenAlex and Semantic Scholar (DBLP available via the opt-in DBLP connector); flags suspect/unverified refs. LLM-free. → `research_companion/refcheck/` (`parse.py`, `retrieval.py`, `matching.py`, `validate.py`); CLI `research-companion refcheck`.
 - ✅ 🟢 **#2 Contribution extraction** — extracts contribution/problem claims + evidence. → `research_companion/agents/problem.py` (`ProblemStatementAgent`) + `research_companion/extract.py`.
 - ✅ 🟢 **#3 Multi-source prior-art retrieval** — OpenAlex/arXiv/CrossRef (+ DBLP via the opt-in connector for CS prior art) + canonical-ID dedup. Results that are the paper itself, or dated after it, are set aside before the novelty check. → `research_companion/agents/priorart.py` + `research_companion/refcheck/retrieval.py`.
 - ✅ 🟢 **#4 Evidence verifier** — anchor/exact→normalized→fuzzy quote match vs fulltext; unverified quotes demoted. → `research_companion/rebuttal/verify.py` (`verify_quote`, `locate_quote`).

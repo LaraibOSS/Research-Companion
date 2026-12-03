@@ -276,11 +276,80 @@ python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.
   types it does compare. (The committed run below predates the future-year
   check: it lists five types as not compared and nine as compared.)
 
-### HALLMARK dev result: a partial run
+### HALLMARK dev result (2026-12-03)
 
-One live run on 2026-12-01 over all 1,119 entries of `dev_public`. The full
-result, with every row's verdict and reasons, is in
-`eval/results/hallmark_dev/`.
+The current result, in `eval/results/hallmark_dev/` with every row's verdict
+and reasons. All 1,119 entries of `dev_public`, four catalogues (arXiv,
+CrossRef, OpenAlex, Semantic Scholar), no API key for any of them.
+
+| | |
+|---|---|
+| False-accusation rate | 1.2% (6 of 501 valid entries checked; none unchecked) |
+| Detection rate | 57.1% (333 of 583 hallucinated entries checked; 35 not checked) |
+| Detection among the ten types the checker compares | 79.3% (329 of 415 checked) |
+
+| type | checked | flagged | not checked | compared |
+|---|---|---|---|---|
+| chimeric_title | 43 | 43 | 4 | yes |
+| future_date | 30 | 30 | 0 | yes |
+| hybrid_fabrication | 27 | 27 | 4 | yes |
+| merged_citation | 30 | 30 | 0 | yes |
+| placeholder_authors | 41 | 41 | 0 | yes |
+| plausible_fabrication | 62 | 61 | 16 | yes |
+| fabricated_doi | 37 | 31 | 1 | yes |
+| swapped_authors | 70 | 53 | 1 | yes |
+| near_miss_title | 43 | 12 | 9 | yes |
+| partial_author_list | 32 | 1 | 0 | yes |
+| wrong_venue | 49 | 3 | 0 | no: the venue is not compared |
+| nonexistent_venue | 39 | 1 | 0 | no: the venue is not compared |
+| preprint_as_published | 31 | 0 | 0 | no: the venue is not compared |
+| arxiv_version_mismatch | 49 | 0 | 0 | no: the venue and year are not compared |
+| valid | 501 | 6 | 0 | yes |
+
+How to read it:
+
+- **A reference that is invented is caught.** Invented titles, merged
+  citations, placeholder authors, future years and near-total fabrications
+  are flagged at or near 100% of those checked.
+- **A real paper cited with a wrong detail mostly is not.** A wrong or
+  invented venue, a preprint cited as published, a wrong arXiv version (168
+  entries, 4 flagged) are not compared at all. A title changed by a word
+  (12 of 43) and an author list with names dropped (1 of 32) pass the
+  checker's tolerances: a title similarity of 0.9 and 60% of cited authors.
+- **Six cited DOIs that do not exist were accepted**, because the record that
+  matched carries no DOI to compare with. Whether a cited DOI resolves is not
+  checked.
+- **The six false accusations**: three matched a different record; one
+  matched a record with the cited title but other authors and another DOI,
+  which is unresolved; one cites a DOI that differs from the record's; and
+  one has a title the record words differently.
+
+What this does not show:
+
+- **It is not one clean run.** The catalogue answers were gathered over three
+  days (2026-12-01 to 2026-12-03) and replayed from a cache; only what was
+  missing was asked afresh. Semantic Scholar refuses many requests that carry
+  no key, so the final pass was run twice, the second time asking only for
+  what had been refused.
+- **35 hallucinated entries are still unchecked**: Semantic Scholar refused
+  those requests both times. They are excluded from the detection rate, and
+  16 of them are `plausible_fabrication`, a type that is otherwise nearly
+  always caught, so the rate is probably a little low.
+- **Run-to-run variation**, and anything beyond the dev split. `test_public`
+  was not run.
+- **The cache is not committed** (about 40 MB), so the run cannot be replayed
+  from this repository.
+- **HALLMARK's own labels.** One `plausible_fabrication` entry was accepted
+  because Semantic Scholar holds a paper with exactly that title and those
+  authors.
+
+The sections below are the history: the first, partial run and each change
+measured against it.
+
+### The first run, 2026-12-01: partial
+
+One live run on 2026-12-01 over all 1,119 entries of `dev_public`. Its full
+result is kept in `eval/results/hallmark_dev_2026-12-01/`.
 
 **Only 661 of the 1,119 entries could be checked.** For the other 458 (169
 valid, 289 hallucinated) no catalogue gave an answer, so they are excluded
@@ -468,6 +537,26 @@ Two things were learned while trying to measure it another way:
   a record that agrees with the citation for 77, one that disagrees for 2,
   and nothing for 2; 2 requests could not be completed. It is not yet one of
   the reference checker's catalogues.
+
+### Semantic Scholar as the fourth catalogue
+
+Semantic Scholar was added as the last catalogue, asked only when no earlier
+one returned a record that agrees with the citation. Over the 1,025 entries
+checked both before and after (first pass, same day):
+
+| | before | after |
+|---|---|---|
+| False-accusation rate | 17.8% (83 of 465) | 3.2% (15 of 465) |
+| Detection rate | 62.0% (347 of 560) | 56.2% (315 of 560) |
+
+68 valid entries went from falsely accused to accepted. 32 hallucinated
+entries went from detected to missed: 20 are in the four types the checker
+does not compare, 8 are `partial_author_list`, and the other four are one
+each of `near_miss_title`, `swapped_authors`, `fabricated_doi` and
+`plausible_fabrication`. Each had been flagged against a different paper,
+or not found, before; matched to the right record, the checker finds nothing
+it compares that differs. The second pass, which only retried refused requests, brought
+false accusations down to 6 of 501, the result at the top of this section.
 
 ### The smoke set
 
