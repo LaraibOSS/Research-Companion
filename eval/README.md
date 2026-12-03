@@ -413,6 +413,43 @@ it had refused the day before (not checked fell from 388 to 256). Of the 50
 valid entries among them, 28 were falsely accused. That is the wrong-record
 problem described above, not an effect of this check.
 
+### After searching by the title: a third run
+
+Looking into those false accusations showed the cause was mostly not the
+matching. For 405 of the 1,119 entries the catalogues had been searched with
+something other than the title, in 362 of them the author list: the code that
+picks the title out of a bibliography line mistook a title in title case for a
+list of names. Two fixes followed. A reference whose title is supplied as its
+own field is searched by that title, and the guess for plain lines no longer
+prefers the author list (it picks the title in 1,090 of the 1,119 lines the
+benchmark builds, up from 714).
+
+Run on 2026-12-03, reusing the saved answers and asking the catalogues afresh
+for the entries whose search text changed. Over the 857 entries checked in
+both this run and the previous replay:
+
+| | before | after |
+|---|---|---|
+| False-accusation rate | 26.3% (102 of 388) | 18.3% (71 of 388) |
+| Detection rate | 65.9% (309 of 469) | 62.3% (292 of 469) |
+
+Over everything each run checked, the figures are 26.8% (105 of 392) and 18.4%
+(85 of 463) for false accusations, and 65.8% (310 of 471) and 63.0% (358 of
+568) for detection. Not checked fell from 256 to 88.
+
+- 32 valid entries went from falsely accused to accepted, and one the other
+  way.
+- 20 hallucinated entries went from detected to missed. They had been flagged
+  against a wrong record found by searching with the authors; found by their
+  title, they match the right record and differ from it only in a venue, a
+  version, or a part of the title or author list the checker accepts.
+- 81 of the 85 remaining false accusations are still a different record taken
+  as the match. CrossRef does not hold most NeurIPS, ICML and ICLR papers,
+  returns a loosely similar title, and that record is accepted before OpenAlex
+  is asked.
+
+This run is not committed either, and it is one run on one day.
+
 ### The smoke set
 
 `eval/cases/refcheck_smoke.jsonl` has 30 entries: 15 real references to
