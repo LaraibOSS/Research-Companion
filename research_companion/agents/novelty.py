@@ -14,6 +14,13 @@ from research_companion.agents import events
 from research_companion.agents.base import Agent, AgentContext, AgentResult
 from research_companion.rebuttal.verify import verify_quote as _vq
 
+#: Given for every contribution when the prior-art search returned nothing.
+#: An empty search is the absence of evidence: a query that was too narrow or
+#: a catalogue that answered with nothing lands here just as a new idea does.
+NO_PRIOR_ART_RATIONALE = (
+    "The search found no earlier work to compare against, so this "
+    "contribution was not assessed. That is not evidence it is new.")
+
 
 def _verify_quote(quote: str, fulltext: str) -> bool:
     """True iff the quote appears in the fulltext (exact or normalized)."""
@@ -75,16 +82,23 @@ class NoveltyAgent(Agent):
             prior = ctx.data.get("_priorart_papers") or []
             prior_block = "\n".join(
                 f"{i}. {p.title} ({p.year}) - {p.abstract[:300]}" for i, p in enumerate(prior, 1)
-            ) or "(no prior work found)"
+            )
 
             out_claims = []
             counts: dict[str, int] = {}
             buffered_findings: list[events.Finding] = []
             for c in claims:
-                raw_cmp = await asyncio.to_thread(
-                    llm, format_comparison_prompt(c.get("text", ""), prior_block)
-                )
-                cmp = _parse_json(raw_cmp, "comparison")
+                if prior:
+                    raw_cmp = await asyncio.to_thread(
+                        llm, format_comparison_prompt(c.get("text", ""), prior_block)
+                    )
+                    cmp = _parse_json(raw_cmp, "comparison")
+                else:
+                    # Nothing to compare against. The model is not asked: its
+                    # prompt says "if none is similar, verdict is novel", so
+                    # the emptiest search would give the most flattering
+                    # answer.
+                    cmp = {"rationale": NO_PRIOR_ART_RATIONALE}
                 # A missing or off-vocabulary verdict is "unassessed", never
                 # "novel": the default must not be the flattering answer.
                 verdict = cmp.get("verdict")
