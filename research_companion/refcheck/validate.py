@@ -7,6 +7,7 @@ PubMed, Europe PMC, and DBLP are opt-in domain connectors.
 """
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -105,6 +106,35 @@ def _doi_conflicts(cited_doi: str | None, record: dict) -> bool:
     return _identifiers_conflict(cited_doi, record.get("doi"))
 
 
+#: How far ahead of the calendar a cited year may be. Proceedings and journal
+#: issues are routinely dated the following year, so one year is allowed.
+YEARS_AHEAD_ALLOWED = 1
+
+_YEAR_SHAPED = re.compile(r"\b(19\d{2}|20\d{2})\b")
+
+
+def _today() -> datetime.date:
+    return datetime.date.today()
+
+
+def _future_year_reason(ref: Reference) -> str | None:
+    """A reason when the cited year has not happened yet, else None.
+
+    The year is checked against the calendar and not against the record: a
+    preprint and its published version differ by a year or two honestly, so
+    disagreeing with the record establishes nothing. A year parsed from a
+    plain bibliography line is the first year-shaped number in it, which can
+    be a page range; when the line holds another number that could be the
+    year, nothing is said.
+    """
+    latest = _today().year + YEARS_AHEAD_ALLOWED
+    if ref.year is None or ref.year <= latest:
+        return None
+    if any(int(y) <= latest for y in _YEAR_SHAPED.findall(ref.raw or "")):
+        return None
+    return f"Cited year {ref.year} is in the future"
+
+
 def _could_not_verify(errors: list[str]) -> str:
     """The reason given when no source produced an answer.
 
@@ -136,13 +166,17 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
 
     outcome = lookup_with_outcome(ref, lookup=lookup)
     record = outcome.record
+    future_year = _future_year_reason(ref)
     if record is None:
+        # The status stays "unverified" even with an impossible year:
+        # "suspect" says a record was found, and none was.
+        also = [future_year] if future_year else []
         if not outcome.any_reachable:
             return RefVerdict(status="unverified",
-                              reasons=[_could_not_verify(outcome.errors)])
+                              reasons=[_could_not_verify(outcome.errors), *also])
         return RefVerdict(
             status="unverified",
-            reasons=["No matching record found in authoritative sources"],
+            reasons=["No matching record found in authoritative sources", *also],
         )
 
     reasons: list[str] = []
@@ -185,6 +219,8 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         reasons.append("Cited arXiv ID conflicts with the authoritative record")
     if _identifiers_conflict(ref.pmid, record.get("pmid")):
         reasons.append("Cited PMID conflicts with the authoritative record")
+    if future_year:
+        reasons.append(future_year)
 
     status: Status = "verified" if not reasons else "suspect"
     return RefVerdict(

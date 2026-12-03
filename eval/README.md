@@ -269,10 +269,12 @@ python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.
 - **Not checked**: entries for which no catalogue could be reached. Counted
   separately and excluded from both rates.
 - **Per type**: the same rates for each `type`, each with its denominator.
-  For HALLMARK, the five types that change only a venue or a year are marked
-  "not compared", because the checker compares title, authors and identifiers
-  and nothing else. They stay in the detection rate; a second line gives the
-  rate over the nine types it does compare.
+  For HALLMARK, the four types that change only a venue or an arXiv version
+  are marked "not compared", because the checker compares title, authors and
+  identifiers, and flags a year that has not happened yet, and nothing else.
+  They stay in the detection rate; a second line gives the rate over the ten
+  types it does compare. (The committed run below predates the future-year
+  check: it lists five types as not compared and nine as compared.)
 
 ### HALLMARK dev result: a partial run
 
@@ -391,6 +393,25 @@ the checker has nothing to object to: it does not compare venue or year, it
 accepts an author list while 60% of the cited names match, and it accepts a
 title that differs by a word. The earlier figure counted those accidents as
 detections. The replays themselves are not committed.
+
+### After the future-year check: a second replay
+
+A cited year more than one year ahead of the calendar is now flagged. Replayed
+on 2026-12-02 from the same saved answers:
+
+- The check fired on 30 entries. All 30 are `future_date` entries, which is
+  every one in the split. None of the 501 valid entries has such a year.
+- Among entries checked in both replays, the only verdicts that changed are
+  12 `future_date` entries, from missed to detected.
+- 7 of the 30 still count as not checked, because no catalogue answered for
+  them. They carry the year reason, but the benchmark does not score an entry
+  no catalogue answered for.
+
+The rates of this replay are not comparable with the table above and are not
+quoted: OpenAlex's daily allowance had reset, so it answered for 132 entries
+it had refused the day before (not checked fell from 388 to 256). Of the 50
+valid entries among them, 28 were falsely accused. That is the wrong-record
+problem described above, not an effect of this check.
 
 ### The smoke set
 
