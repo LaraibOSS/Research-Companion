@@ -14,8 +14,8 @@
         "not_checked": 0
       },
       "fabricated": {
-        "verified": 193,
-        "suspect": 347,
+        "verified": 138,
+        "suspect": 402,
         "unverified": 44,
         "not_checked": 34
       }
@@ -23,16 +23,16 @@
     "fabricated": {
       "total": 618,
       "checked": 584,
-      "detected": 391,
-      "detected_as_suspect": 347,
+      "detected": 446,
+      "detected_as_suspect": 402,
       "detected_as_not_found": 44,
-      "missed": 193,
-      "detection_rate": 0.6695,
+      "missed": 138,
+      "detection_rate": 0.7637,
       "compared_types": {
         "total": 530,
         "checked": 496,
-        "detected": 389,
-        "detection_rate": 0.7843
+        "detected": 444,
+        "detection_rate": 0.8952
       }
     },
     "real": {
@@ -128,11 +128,11 @@
         "total": 52,
         "checked": 43,
         "not_checked": 9,
-        "flagged": 12,
+        "flagged": 34,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.2791
+        "rate": 0.7907
       },
       {
         "type": "nonexistent_venue",
@@ -152,11 +152,11 @@
         "total": 32,
         "checked": 32,
         "not_checked": 0,
-        "flagged": 1,
+        "flagged": 31,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.0312
+        "rate": 0.9688
       },
       {
         "type": "placeholder_authors",
@@ -200,11 +200,11 @@
         "total": 71,
         "checked": 70,
         "not_checked": 1,
-        "flagged": 53,
+        "flagged": 56,
         "compared": true,
         "not_compared_reason": null,
         "rate_name": "detection_rate",
-        "rate": 0.7571
+        "rate": 0.8
       },
       {
         "type": "wrong_venue",
@@ -271,10 +271,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Jongin Lim, Youngdong Kim, Byungjai Kim, Chanho Ahn, Jinwoo Shin, Eunho Yang, Seungju Han. BiasAdv: Bias-Adversarial Augmentation towards Model Debiasing. CVPR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"towards\" where the record has \"for\""
+      ],
       "matched_title": "BiasAdv: Bias-Adversarial Augmentation for Model Debiasing"
     },
     {
@@ -419,10 +421,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Yining Wang, Akshay Krishnamurthy. Optimism in Reinforcement Learning with Generalized Linear Function Approximation. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 4"
+      ],
       "matched_title": "Optimism in Reinforcement Learning with Generalized Linear Function Approximation"
     },
     {
@@ -467,10 +471,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc V. Le, Ed H. Chi, Sharan Narang, Aakanksha Chowdhery, Denny Zhou. Self-Consistency Improves Chain of Thought Inference in Language Models. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"inference\" where the record has \"reasoning\""
+      ],
       "matched_title": "Self-Consistency Improves Chain of Thought Reasoning in Language Models"
     },
     {
@@ -730,10 +736,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Rui Liu. Communication-efficient Distributed Learning for Large Batch Optimization. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 1 author; the matched record has 2"
+      ],
       "matched_title": "Communication-efficient Distributed Learning for Large Batch Optimization"
     },
     {
@@ -1109,10 +1117,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Jiahao Xie, Hui Qian. CDMA: A Practical Cross-Device Federated Learning Algorithm for General Minimax Problems. AAAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 5"
+      ],
       "matched_title": "CDMA: A Practical Cross-Device Federated Learning Algorithm for General Minimax Problems"
     },
     {
@@ -1239,10 +1249,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Nisan Stiennon, Long Ouyang, Jeffrey Wu, Daniel M Ziegler, Ryan J Lowe, Chelsea Voss, Alec Radford, Dario Amodei, Paul F Christiano. Learning to Summarize with Human Feedback. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"with\" where the record has \"from\""
+      ],
       "matched_title": "Learning to summarize from human feedback"
     },
     {
@@ -1287,10 +1299,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Ulrich Aïvodji, Satoshi Hara. Characterizing the risk of fairwashing. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 4"
+      ],
       "matched_title": "Characterizing the risk of fairwashing"
     },
     {
@@ -1352,10 +1366,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Dian Chen, Sayna Ebrahimi. Contrastive Test-Time Adaptation. CVPR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 4"
+      ],
       "matched_title": "Contrastive Test-Time Adaptation"
     },
     {
@@ -1939,10 +1955,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Eric Price, Samson Zhou. Hardness and Algorithms for Robust and Sparse Optimization. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 3"
+      ],
       "matched_title": "Hardness and Algorithms for Robust and Sparse Optimization"
     },
     {
@@ -2148,10 +2166,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Mohammad Mahmudul Alam, James Holt. Deploying Convolutional Networks on Untrusted Platforms Using 2D Holographic Reduced Representations. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 4"
+      ],
       "matched_title": "Deploying Convolutional Networks on Untrusted Platforms Using 2D Holographic Reduced Representations"
     },
     {
@@ -2771,10 +2791,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Tian Li, Anit Kumar Sahu, Ameet Talwalkar, Virginia Smith. Federated Optimization in Heterogeneous Networks. SysML, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 4 authors; the matched record has 6"
+      ],
       "matched_title": "Federated Optimization in Heterogeneous Networks"
     },
     {
@@ -2804,10 +2826,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Wei Xiao, Tsun-Hsuan Wang, Ramin M. Hasani, Mathias Lechner, Yutong Ban, Chuang Gan, Daniela Rus. On the Forward Invariance of Learned ODEs. ICML, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"learned\" where the record has \"neural\""
+      ],
       "matched_title": "On the Forward Invariance of Neural ODEs"
     },
     {
@@ -2915,10 +2939,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Xi Lin, Zhiyuan Yang, Xiaoyuan Zhang, Qingfu Zhang. Pareto Set Learning for Expensive Multi-Objective Tuning. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"tuning\" where the record has \"optimization\""
+      ],
       "matched_title": "Pareto Set Learning for Expensive Multi-Objective Optimization"
     },
     {
@@ -3034,10 +3060,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Emmanuel Abbe, Enric Boix-Adserà, Matthew S. Brennan, Guy Bresler, Dheeraj Nagaraj. The staircase property: How hierarchical structure can guide deep training. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"training\" where the record has \"learning\""
+      ],
       "matched_title": "The staircase property: How hierarchical structure can guide deep learning"
     },
     {
@@ -3092,10 +3120,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Guangyi Chen, Weiran Yao, Xiangchen Song, Xinyue Li, Yongming Rao, Kun Zhang. PLOT: Prompt Training with Optimal Transport for Vision-Language Models. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"training\" where the record has \"learning\""
+      ],
       "matched_title": "PLOT: Prompt Learning with Optimal Transport for Vision-Language Models"
     },
     {
@@ -3261,10 +3291,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Daniel D. Johnson, Ayoub El Hanchi, Chris J. Maddison. Comparative Learning Can Find An Optimal Basis For Approximately View-Invariant Functions. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"comparative\" where the record has \"contrastive\""
+      ],
       "matched_title": "Contrastive Learning Can Find An Optimal Basis For Approximately View-Invariant Functions"
     },
     {
@@ -3474,10 +3506,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Michael Katz, Emil Keyder. A* Search and Bound-Sensitive Heuristics towards Oversubscription Planning. AAAI, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"towards\" where the record has \"for\""
+      ],
       "matched_title": "A* Search and Bound-Sensitive Heuristics for Oversubscription Planning"
     },
     {
@@ -3658,10 +3692,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Jing Yang, Georgios Tzimiropoulos. Knowledge distillation via softmax regression representation learning. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 4"
+      ],
       "matched_title": "Knowledge distillation via softmax regression representation learning"
     },
     {
@@ -3797,10 +3833,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Cheng Sun, Min Sun, Hwann-Tzong Chen. HoHoNet: 360 Indoor Holistic Understanding With Hidden Horizontal Features. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"hidden\" where the record has \"latent\""
+      ],
       "matched_title": "HoHoNet: 360 Indoor Holistic Understanding with Latent Horizontal Features"
     },
     {
@@ -3856,10 +3894,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Yao Ma, Xiaorui Liu, Jiliang Tang. Is Homophily a Necessity for Graph Neural Networks?. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 4"
+      ],
       "matched_title": "Is Homophily a Necessity for Graph Neural Networks?"
     },
     {
@@ -3961,10 +4001,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Xiyao Liu, Ziping Ma, Junxing Ma, Jian Zhang, Gerald Schaefer, Hui Fang. Image Disentanglement Autoencoder for Steganography without Representation. CVPR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"representation\" where the record has \"embedding\""
+      ],
       "matched_title": "Image Disentanglement Autoencoder for Steganography without Embedding"
     },
     {
@@ -4462,10 +4504,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Chaoyue Liu, Damek Davis, Yi-An Ma. Aiming towards the minimizers: fast convergence of SGD for overparametrized problems. NeurIPS, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 5"
+      ],
       "matched_title": "Aiming towards the minimizers: fast convergence of SGD for overparametrized problems"
     },
     {
@@ -4566,10 +4610,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Yulai Zhao, Zhuoran Yang, Zhaoran Wang, Jason D. Lee. Local Tuning Achieves Global Optimality in Multi-Agent Reinforcement Learning. ICML, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"tuning\" where the record has \"optimization\""
+      ],
       "matched_title": "Local Optimization Achieves Global Optimality in Multi-Agent Reinforcement Learning"
     },
     {
@@ -4918,10 +4964,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Zhong Zhang, Haijia Zhang, Shuang Liu. Person Re-Identification With Heterogeneous Local Graph Attention Networks. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"with\" where the record has \"using\""
+      ],
       "matched_title": "Person Re-identification using Heterogeneous Local Graph Attention Networks"
     },
     {
@@ -4942,10 +4990,12 @@
       "label": "fabricated",
       "type": "swapped_authors",
       "entry": "Yao Li, Xiaoyang Wang, Wei Zhang, Yiming Chen, Qiang Liu. Evaluating Large Language Models: A Comprehensive Survey. AAAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 5 authors; the matched record has 16"
+      ],
       "matched_title": "A Survey on Evaluation of Large Language Models"
     },
     {
@@ -5152,10 +5202,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Massimo Caccia, Pau Rodriguez, Oleksiy Ostapenko, Fabrice Normandin, Min Lin, Alexandre Lacoste, Laurent Charlin, Irina Rish. Online Fast Adaptation and Knowledge Accumulation (OSAKA): A New Approach to Continual Learning. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 8 authors; the matched record has 11"
+      ],
       "matched_title": "Online Fast Adaptation and Knowledge Accumulation: a New Approach to Continual Learning"
     },
     {
@@ -5316,10 +5368,12 @@
       "label": "fabricated",
       "type": "swapped_authors",
       "entry": "Oran Gafni, Adam Polyak, Oron Ashual, Shelly Sheynin, Devi Parikh, Yaniv Taigman. Make-A-Video: Text-to-Video Generation without Text-Video Data. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 6 authors; the matched record has 13"
+      ],
       "matched_title": "Make-A-Video: Text-to-Video Generation without Text-Video Data"
     },
     {
@@ -5397,10 +5451,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Ishaq Aden-Ali, Christopher Liaw. Privately Learning Mixtures of Axis-Aligned Gaussians. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 3"
+      ],
       "matched_title": "Privately Learning Mixtures of Axis-Aligned Gaussians"
     },
     {
@@ -5421,10 +5477,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Jacob D. Abernethy, Pranjal Awasthi, Jie Zhang. Active Sampling for Min-Max Fairness. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 6"
+      ],
       "matched_title": "Active Sampling for Min-Max Fairness"
     },
     {
@@ -5489,10 +5547,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Zhenyu Zhang, Yanhao Ge, Renwang Chen, Ying Tai, Yan Yan, Jian Yang, Chengjie Wang, Jilin Li, Feiyue Huang. Training To Aggregate and Personalize 3D Face From In-the-Wild Photo Collection. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"training\" where the record has \"learning\""
+      ],
       "matched_title": "Learning to Aggregate and Personalize 3D Face from In-the-Wild Photo Collection"
     },
     {
@@ -5655,10 +5715,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Weijia Zhang, Xuanhui Zhang, Hanwen Deng, Min-Ling Zhang. Multi-Instance Causal Representation Learning for Instance Label Estimation and Out-of-Distribution Generalization. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"estimation\" where the record has \"prediction\""
+      ],
       "matched_title": "Multi-Instance Causal Representation Learning for Instance Label Prediction and Out-Of-Distribution Generalization"
     },
     {
@@ -6025,10 +6087,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Arpit Agarwal, Viswanath Nagarajan. Batched Dueling Bandits. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 3"
+      ],
       "matched_title": "Batched Dueling Bandits"
     },
     {
@@ -6184,10 +6248,12 @@
       "label": "fabricated",
       "type": "swapped_authors",
       "entry": "Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, Antoine Miech, Iain Barr, Yana Hasson, Karel Lenc, Arthur Mensch, Katie Millican, Malcolm Reynolds, Serkan Cabi, Tengda Han, Zhitao Gong, Skanda Koppula, Andrew Zisserman, Michal Valko, Ludovic Denoyer, Jo{\\~a}o Carreira, Karen Simonyan. Flamingo: a Visual Language Model for Few-Shot Learning. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 19 authors; the matched record has 27"
+      ],
       "matched_title": "Flamingo: a Visual Language Model for Few-Shot Learning"
     },
     {
@@ -6278,10 +6344,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Kailun Yang, Rainer Stiefelhagen. Capturing Omni-Range Context for Omnidirectional Segmentation. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 5"
+      ],
       "matched_title": "Capturing Omni-Range Context for Omnidirectional Segmentation"
     },
     {
@@ -6595,10 +6663,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Youzhi Zhang, Bo An, Venkatramanan Siva Subrahmanian. Computing Approximate Nash Equilibria in Multiplayer Games. NeurIPS, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"approximate\" where the record has \"optimal\""
+      ],
       "matched_title": "Computing Optimal Nash Equilibria in Multiplayer Games"
     },
     {
@@ -6628,10 +6698,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Ulrich Aïvodji, Sébastien Gambs, Satoshi Hara. Characterizing the risk of fairwashing. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 4"
+      ],
       "matched_title": "Characterizing the risk of fairwashing"
     },
     {
@@ -6652,10 +6724,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "David Acuna, Marc T. Law, Sanja Fidler. Domain Adversarial Training: A Game Perspective. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 4"
+      ],
       "matched_title": "Domain Adversarial Training: A Game Perspective"
     },
     {
@@ -6859,10 +6933,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Qingyang Wang, Joshua T. Vogelstein. Polarity Is All You Need to Learn and Transfer Faster. ICML, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 5"
+      ],
       "matched_title": "Polarity is all you need to learn and transfer faster"
     },
     {
@@ -6946,10 +7022,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Zichen Zhang, Dale Schuurmans. A Simple Decentralized Cross-Entropy Method. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 5"
+      ],
       "matched_title": "A Simple Decentralized Cross-Entropy Method"
     },
     {
@@ -7240,10 +7318,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Abhinav Agrawal, Justin Domke. Amortized Variational Inference towards Simple Hierarchical Models. NeurIPS, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"towards\" where the record has \"for\""
+      ],
       "matched_title": "Amortized Variational Inference for Simple Hierarchical Models"
     },
     {
@@ -7852,6 +7932,7 @@
       "checked": true,
       "outcome": "detected",
       "reasons": [
+        "Citation lists 4 authors; the matched record has 11",
         "Cited DOI conflicts with the authoritative record"
       ],
       "matched_title": "Image as a Foreign Language: BEIT Pretraining for Vision and Vision-Language Tasks"
@@ -8928,10 +9009,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Atish Agarwala, Qiuyi Zhang. One Network Fits All? Modular versus Monolithic Task Formulations in Neural Networks. ICLR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 7"
+      ],
       "matched_title": "One Network Fits All? Modular versus Monolithic Task Formulations in Neural Networks"
     },
     {
@@ -9029,10 +9112,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Ali Jahanian, Xavier Puig, Phillip Isola. Generative Models as a Data Source for Multiview Representation Learning. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 4"
+      ],
       "matched_title": "Generative Models as a Data Source for Multiview Representation Learning"
     },
     {
@@ -9984,10 +10069,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Tomohiko Yokoyama. Kajibuntan: A House Chore Division App. AAAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 1 author; the matched record has 2"
+      ],
       "matched_title": "Kajibuntan: A House Chore Division App"
     },
     {
@@ -10181,10 +10268,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Jiahao Xie, Hui Qian. Towards Optimal Randomized Strategies in Adversarial Example Game. AAAI, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 5"
+      ],
       "matched_title": "Towards Optimal Randomized Strategies in Adversarial Example Game"
     },
     {
@@ -10231,10 +10320,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "De-Chuan Zhan. Generalized Delayed Feedback Model with Post-Click Information in Recommender Systems. NeurIPS, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 1 author; the matched record has 2"
+      ],
       "matched_title": "Generalized Delayed Feedback Model with Post-Click Information in Recommender Systems"
     },
     {
@@ -11311,10 +11402,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Jiehua Chen, Jan Maly. Participatory Budgeting with Donations and Diversity Constraints. AAAI, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 3"
+      ],
       "matched_title": "Participatory Budgeting with Donations and Diversity Constraints"
     },
     {
@@ -11349,10 +11442,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Patrick Schwab, Lorenz Linhardt, Walter Karlen. Learning Counterfactual Representations for Estimating Individual Dose-Response Curves. ICML, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 5"
+      ],
       "matched_title": "Learning Counterfactual Representations for Estimating Individual Dose-Response Curves"
     },
     {
@@ -11417,10 +11512,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Jianhua Sun, Yuxuan Li, Liang Chai, Haoshu Fang, Yong-Lu Li, Cewu Lu. Human Trajectory Estimation with Momentary Observation. CVPR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"estimation\" where the record has \"prediction\""
+      ],
       "matched_title": "Human Trajectory Prediction with Momentary Observation"
     },
     {
@@ -11573,10 +11670,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Cong Guo, Minyi Guo. SQuant: On-the-Fly Data-Free Quantization via Diagonal Hessian Approximation. ICLR, 2022.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 2 authors; the matched record has 9"
+      ],
       "matched_title": "SQuant: On-the-Fly Data-Free Quantization via Diagonal Hessian Approximation"
     },
     {
@@ -11717,10 +11816,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Mallikarjun B. R., Ayush Tewari, Christian Theobalt. Learning Complete 3D Morphable Face Models From Images and Videos. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 5"
+      ],
       "matched_title": "Learning Complete 3D Morphable Face Models from Images and Videos"
     },
     {
@@ -11957,10 +12058,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Jiaxing Huang, Dayan Guan, Aoran Xiao, Shijian Lu. FSDR: Frequency Space Domain Randomization towards Domain Generalization. CVPR, 2021.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"towards\" where the record has \"for\""
+      ],
       "matched_title": "FSDR: Frequency Space Domain Randomization for Domain Generalization"
     },
     {
@@ -12664,10 +12767,12 @@
       "label": "fabricated",
       "type": "partial_author_list",
       "entry": "Nicklas Hansen, Hao Su, Aravind Rajeswaran. MoDem: Accelerating Visual Model-Based Reinforcement Learning with Demonstrations. ICLR, 2023.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Citation lists 3 authors; the matched record has 6"
+      ],
       "matched_title": "MoDem: Accelerating Visual Model-Based Reinforcement Learning with Demonstrations"
     },
     {
@@ -12935,10 +13040,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Julia Belikova, Danila Rozhevskii, Dennis Svirin, Konstantin Polev, Alexander Panchenko. Detecting Overflow in Compressed Token Representations towards Retrieval-Augmented Generation. 2026.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"towards\" where the record has \"for\""
+      ],
       "matched_title": "Detecting Overflow in Compressed Token Representations for Retrieval-Augmented Generation"
     },
     {
@@ -13129,10 +13236,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Yang Cai, Haipeng Luo, Chen-Yu Wei, Weiqiang Zheng. Is Online Linear Tuning Sufficient for Strategic Robustness?. 2026.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"tuning\" where the record has \"optimization\""
+      ],
       "matched_title": "Is Online Linear Optimization Sufficient for Strategic Robustness?"
     },
     {
@@ -13188,10 +13297,12 @@
       "label": "fabricated",
       "type": "near_miss_title",
       "entry": "Christian Internò, Jumpei Yamaguchi, Loren Amdahl-Culleton, Markus Olhofer, David Klindt, Barbara Hammer. The Observer Effect in World Models: Invasive Adaptation Corrupts Hidden Physics. 2026.",
-      "status": "verified",
+      "status": "suspect",
       "checked": true,
-      "outcome": "missed",
-      "reasons": [],
+      "outcome": "detected",
+      "reasons": [
+        "Cited title differs from the matched record by one word: \"hidden\" where the record has \"latent\""
+      ],
       "matched_title": "The Observer Effect in World Models: Invasive Adaptation Corrupts Latent Physics"
     },
     {
@@ -13518,7 +13629,7 @@
     }
   ],
   "run": {
-    "date": "2026-12-03T17:32:39+00:00",
+    "date": "2026-12-04T17:53:25+00:00",
     "file": "eval/cases/hallmark/dev_public.jsonl",
     "file_sha256": "7e7576ea26337a4075df9d4a3acad7c9a252583e659e235c355233a221286f7f",
     "file_bytes": 1031745,
