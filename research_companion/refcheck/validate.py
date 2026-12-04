@@ -269,6 +269,71 @@ def _venue_reason(ref: Reference, record: dict) -> str | None:
             f"published at {' / '.join(sorted(recorded))} in the same year")
 
 
+#: A title shorter than this is left to the similarity threshold: with so
+#: few words, one replaced word is simply a different title.
+ONE_WORD_MIN_TITLE_WORDS = 4
+#: Two words at least this alike are one word spelled two ways ("modelling",
+#: "modeling"; a plural), which is not worth a reader's attention.
+SAME_WORD_SIMILARITY = 0.8
+
+
+def _title_words(title: str) -> list[str]:
+    return matching.normalize_title(matching._fold(title or "")).split()
+
+
+def _one_word_title_reason(ref: Reference, record: dict) -> str | None:
+    """A reason when the cited title is the record's with one word replaced,
+    else None.
+
+    Such a title is far above the similarity threshold, so it passed. The
+    two titles must have the same number of words with exactly one
+    differing, and the two words must be different words: a plural, a
+    spelling variant or a short symbol is not judged.
+    """
+    from difflib import SequenceMatcher
+
+    from research_companion.refcheck.parse import cited_title as _cited_title
+
+    cited, recorded = _title_words(_cited_title(ref)), _title_words(record.get("title", ""))
+    if len(cited) != len(recorded) or len(cited) < ONE_WORD_MIN_TITLE_WORDS:
+        return None
+    differing = [(c, r) for c, r in zip(cited, recorded, strict=True) if c != r]
+    if len(differing) != 1:
+        return None
+    c, r = differing[0]
+    if not (c.isalpha() and r.isalpha() and len(c) >= 3 and len(r) >= 3):
+        return None
+    if SequenceMatcher(None, c, r).ratio() >= SAME_WORD_SIMILARITY:
+        return None
+    return (f'Cited title differs from the matched record by one word: '
+            f'"{c}" where the record has "{r}"')
+
+
+#: A citation listing less than this share of the record's authors is
+#: reported. Catalogue author lists are off by one often enough (a duplicated
+#: name, an extra author on another version) that a smaller shortfall is not.
+AUTHOR_LIST_MIN_SHARE = 0.8
+
+_CUT_SHORT_RE = re.compile(r"(?i)\bet\.?\s+al\b|\bothers\b|\.\.\.|…")
+
+
+def _short_author_list_reason(ref: Reference, record: dict) -> str | None:
+    """A reason when the citation lists far fewer authors than the record
+    and does not say its list is cut short, else None.
+
+    The overlap check asks what share of the cited authors are the record's,
+    so two of a paper's seven authors pass it in full. Only a reference with
+    parsed authors is judged; a plain bibliography line has none.
+    """
+    cited, recorded = len(ref.authors), len(record.get("authors") or [])
+    if not cited or cited >= recorded * AUTHOR_LIST_MIN_SHARE:
+        return None
+    if _CUT_SHORT_RE.search(ref.raw or "") or any(_CUT_SHORT_RE.search(a) for a in ref.authors):
+        return None
+    return (f"Citation lists {cited} author{'' if cited == 1 else 's'}; "
+            f"the matched record has {recorded}")
+
+
 def _same_identifier(cited: str | None, recorded: object) -> bool:
     a, b = (cited or "").strip().lower(), str(recorded or "").strip().lower()
     return bool(a) and a == b
@@ -319,9 +384,10 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
     reasons = _title_and_author_reasons(ref, record)
     # Asked only of a record that is the cited paper: another paper's venue
     # says nothing about this citation.
-    venue = _venue_reason(ref, record) if not reasons else None
-    if venue:
-        reasons.append(venue)
+    if not reasons:
+        reasons.extend(r for r in (_one_word_title_reason(ref, record),
+                                   _short_author_list_reason(ref, record),
+                                   _venue_reason(ref, record)) if r)
     if _doi_conflicts(ref.doi, record):
         reasons.append("Cited DOI conflicts with the authoritative record")
     if _identifiers_conflict(ref.arxiv_id, record.get("arxiv_id")):
