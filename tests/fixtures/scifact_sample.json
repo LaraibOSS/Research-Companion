@@ -1,0 +1,91 @@
+{
+ "source": "allenai/scifact dev split (Wadden et al., 2020). Claims CC BY 4.0; abstracts from S2ORC, ODC-By 1.0.",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "0-dimensional biomaterials show inductive properties.",
+   "evidence": {},
+   "cited_doc_ids": [
+    31715818
+   ]
+  },
+  {
+   "id": 49,
+   "claim": "ADAR1 binds to Dicer to cleave pre-miRNA.",
+   "evidence": {
+    "5953485": [
+     {
+      "sentences": [
+       1
+      ],
+      "label": "SUPPORT"
+     },
+     {
+      "sentences": [
+       2
+      ],
+      "label": "SUPPORT"
+     }
+    ]
+   },
+   "cited_doc_ids": [
+    5953485
+   ]
+  },
+  {
+   "id": 51,
+   "claim": "ALDH1 expression is associated with better breast cancer outcomes.",
+   "evidence": {
+    "45638119": [
+     {
+      "sentences": [
+       4
+      ],
+      "label": "CONTRADICT"
+     }
+    ]
+   },
+   "cited_doc_ids": [
+    45638119
+   ]
+  }
+ ],
+ "corpus": [
+  {
+   "doc_id": 31715818,
+   "title": "New opportunities: the use of nanotechnologies to manipulate and track stem cells.",
+   "abstract": [
+    "Nanotechnologies are emerging platforms that could be useful in measuring, understanding, and manipulating stem cells.",
+    "Examples include magnetic nanoparticles and quantum dots for stem cell labeling and in vivo tracking; nanoparticles, carbon nanotubes, and polyplexes for the intracellular delivery of genes/oligonucleotides and protein/peptides; and engineered nanometer-scale scaffolds for stem cell differentiation and transplantation.",
+    "This review examines the use of nanotechnologies for stem cell tracking, differentiation, and transplantation.",
+    "We further discuss their utility and the potential concerns regarding their cytotoxicity."
+   ],
+   "structured": false
+  },
+  {
+   "doc_id": 5953485,
+   "title": "ADAR1 Forms a Complex with Dicer to Promote MicroRNA Processing and RNA-Induced Gene Silencing",
+   "abstract": [
+    "Adenosine deaminases acting on RNA (ADARs) are involved in RNA editing that converts adenosine residues to inosine specifically in double-stranded RNAs.",
+    "In this study, we investigated the interaction of the RNA editing mechanism with the RNA interference (RNAi) machinery and found that ADAR1 forms a complex with Dicer through direct protein-protein interaction.",
+    "Most importantly, ADAR1 increases the maximum rate (Vmax) of pre-microRNA (miRNA) cleavage by Dicer and facilitates loading of miRNA onto RNA-induced silencing complexes, identifying a new role of ADAR1 in miRNA processing and RNAi mechanisms.",
+    "ADAR1 differentiates its functions in RNA editing and RNAi by the formation of either ADAR1/ADAR1 homodimer or Dicer/ADAR1 heterodimer complexes, respectively.",
+    "As expected, the expression of miRNAs is globally inhibited in ADAR1(-/-) mouse embryos, which, in turn, alters the expression of their target genes and might contribute to their embryonic lethal phenotype."
+   ],
+   "structured": false
+  },
+  {
+   "doc_id": 45638119,
+   "title": "ALDH1 is a marker of normal and malignant human mammary stem cells and a predictor of poor clinical outcome.",
+   "abstract": [
+    "Application of stem cell biology to breast cancer research has been limited by the lack of simple methods for identification and isolation of normal and malignant stem cells.",
+    "Utilizing in vitro and in vivo experimental systems, we show that normal and cancer human mammary epithelial cells with increased aldehyde dehydrogenase activity (ALDH) have stem/progenitor properties.",
+    "These cells contain the subpopulation of normal breast epithelium with the broadest lineage differentiation potential and greatest growth capacity in a xenotransplant model.",
+    "In breast carcinomas, high ALDH activity identifies the tumorigenic cell fraction, capable of self-renewal and of generating tumors that recapitulate the heterogeneity of the parental tumor.",
+    "In a series of 577 breast carcinomas, expression of ALDH1 detected by immunostaining correlated with poor prognosis.",
+    "These findings offer an important new tool for the study of normal and malignant breast stem cells and facilitate the clinical application of stem cell concepts."
+   ],
+   "structured": false
+  }
+ ]
+}
