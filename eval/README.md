@@ -281,14 +281,15 @@ python -m research_companion.eval.refcheck_bench eval/cases/hallmark/dev_public.
 The current result, in `eval/results/hallmark_dev/` with every row's verdict
 and reasons. All 1,119 entries of `dev_public`, four catalogues (arXiv,
 CrossRef, OpenAlex, Semantic Scholar) and doi.org, no API key for any of them.
-The catalogue answers are those of 2026-12-03, replayed with the venue check
-added; no catalogue was asked again.
+The catalogue answers are those of 2026-12-03, replayed with the checks added
+since (venue, one-word title, short author list); no catalogue was asked
+again.
 
 | | |
 |---|---|
 | False-accusation rate | 1.0% (5 of 501 valid entries checked; none unchecked) |
-| Detection rate | 67.0% (391 of 584 hallucinated entries checked; 34 not checked) |
-| Detection among the twelve types the checker compares | 78.4% (389 of 496 checked) |
+| Detection rate | 76.4% (446 of 584 hallucinated entries checked; 34 not checked) |
+| Detection among the twelve types the checker compares | 89.5% (444 of 496 checked) |
 
 | type | checked | flagged | not checked | compared |
 |---|---|---|---|---|
@@ -299,9 +300,9 @@ added; no catalogue was asked again.
 | placeholder_authors | 41 | 41 | 0 | yes |
 | plausible_fabrication | 62 | 61 | 16 | yes |
 | fabricated_doi | 37 | 37 | 1 | yes |
-| swapped_authors | 70 | 53 | 1 | yes |
-| near_miss_title | 43 | 12 | 9 | yes |
-| partial_author_list | 32 | 1 | 0 | yes |
+| partial_author_list | 32 | 31 | 0 | yes |
+| swapped_authors | 70 | 56 | 1 | yes |
+| near_miss_title | 43 | 34 | 9 | yes |
 | preprint_as_published | 31 | 27 | 0 | yes |
 | wrong_venue | 49 | 26 | 0 | yes |
 | nonexistent_venue | 39 | 1 | 0 | no: a venue name the checker does not know is not judged |
@@ -323,10 +324,12 @@ How to read it:
 - **Other wrong details mostly are not caught.** An invented venue name
   (1 of 39) is not judged, because an unfamiliar name is as likely to be a
   real venue the checker has not heard of. A wrong arXiv version (1 of 49)
-  changes the year as well, and a venue is not compared across years. A
-  title changed by a word (12 of 43) and an author list with names dropped
-  (1 of 32) pass the checker's tolerances: a title similarity of 0.9 and
-  60% of cited authors.
+  changes the year as well, and a venue is not compared across years.
+- **A title with one word replaced is caught** (34 of 43), and so is **an
+  author list with names dropped** (31 of 32). The nine titles still missed
+  differ by a plural, by an added or dropped word, or by two words, none of
+  which the one-word check judges. The one author list still missed leaves
+  out one author of six.
 - **A cited DOI that does not exist is caught** (37 of 37). When the matched
   record carries no DOI to compare with, doi.org is asked whether the cited
   one is registered. Before that check, six of these were accepted.
@@ -356,6 +359,35 @@ What this does not show:
 
 The sections below are the history: the first, partial run and each change
 measured against it.
+
+### The one-word title and short author list checks (2026-12-04)
+
+A title was accepted at 90% similarity to the record's, so one replaced word
+passed. The author check asked what share of the cited authors are in the
+record, so two of a paper's seven authors passed in full. Two reasons were
+added, on the same catalogue answers:
+
+| | before | after |
+|---|---|---|
+| False-accusation rate | 1.0% (5 of 501) | 1.0% (5 of 501) |
+| Detection rate | 67.0% (391 of 584) | 76.4% (446 of 584) |
+
+- **55 entries changed, all hallucinated, all from accepted to flagged**: 30
+  `partial_author_list`, 22 `near_miss_title`, 3 `swapped_authors`.
+- **No valid entry gained either reason,** of the 496 that were accepted.
+- **The title reason** needs the same number of words with exactly one
+  differing, and the two words must be different words: a plural or a
+  spelling variant is not judged. That leaves out 3 `near_miss_title`
+  entries whose change is a plural.
+- **The author reason** needs the citation to list fewer than four fifths of
+  the record's authors, with no "et al." or "and others". Flagging any
+  shortfall would have added 2 hallucinated entries and 2 valid ones, whose
+  catalogue records carry a duplicated or extra author.
+- **Both thresholds were chosen on this split,** so "no valid entry flagged"
+  is not an independent test of them.
+- **The author reason needs parsed authors.** The benchmark supplies them. A
+  reference read from a PDF's bibliography is a plain line with none, so
+  this check does not apply to it.
 
 ### The venue check (2026-12-03)
 
