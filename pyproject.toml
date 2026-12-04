@@ -44,10 +44,20 @@ Issues = "https://github.com/LaraibOSS/Research-Companion/issues"
 server = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # opentelemetry-api 1.46.0 changed get_logger() and FastAPI's built-in
+    # telemetry calls it the old way, so every request raises TypeError and
+    # the Lab answers 500. It arrives through anthropic, not through us.
+    # Remove this cap once a FastAPI release works with 1.46.
+    "opentelemetry-api<1.46",
 ]
 demo = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # opentelemetry-api 1.46.0 changed get_logger() and FastAPI's built-in
+    # telemetry calls it the old way, so every request raises TypeError and
+    # the Lab answers 500. It arrives through anthropic, not through us.
+    # Remove this cap once a FastAPI release works with 1.46.
+    "opentelemetry-api<1.46",
 ]
 docling = [
     "docling>=2",
@@ -73,6 +83,11 @@ dev = [
     "ruff>=0.17,<0.18",
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # opentelemetry-api 1.46.0 changed get_logger() and FastAPI's built-in
+    # telemetry calls it the old way, so every request raises TypeError and
+    # the Lab answers 500. It arrives through anthropic, not through us.
+    # Remove this cap once a FastAPI release works with 1.46.
+    "opentelemetry-api<1.46",
 ]
 
 [project.scripts]
