@@ -701,13 +701,35 @@ each over cases with a conclusive verdict. **Inconclusive** audits -- a model
 error, an "unclear" answer, a passage under 40 characters, no model configured
 -- are counted separately and excluded from both rates.
 
-**SciFact** (Wadden et al., 2020) converts to this format: one case per claim
-and cited abstract, the passage being the rationale sentences (or the
-abstract), `SUPPORT` -> `supported`, `CONTRADICT` -> `not_supported` (type
-`contradict`), `NOINFO` -> `not_supported` (type `noinfo`), since a passage
-that says nothing about a claim does not support it. No converter ships, and
-this harness has not been run on SciFact or any other real set: the tests use
-a fake model.
+### SciFact cases
+
+**SciFact** (Wadden et al., 2020) pairs expert-written scientific claims with
+the abstracts they cite. Its labelled development split converts to this
+format:
+
+```bash
+python -m research_companion.eval.scifact_fetch            # writes eval/cases/scifact/claims_dev.jsonl
+python -m research_companion.eval.claim_audit_bench eval/cases/scifact/claims_dev.jsonl --limit 50
+```
+
+- **340 cases from 300 claims**, one per claim and cited abstract: 138
+  `support`, 71 `contradict`, 131 `noinfo`.
+- `SUPPORT` -> `supported`; `CONTRADICT` -> `not_supported`; a cited abstract
+  with no evidence -> `not_supported` (type `noinfo`), since a passage that
+  says nothing about a claim does not support it.
+- **The passage is the whole abstract for every type.** Only SUPPORT and
+  CONTRADICT cases have rationale sentences, so using them would let the
+  length of the passage give the label away.
+- The archive is checked against a pinned sha256 and refused if it differs.
+  The file is not committed (`eval/cases/scifact/` is git-ignored); the
+  source record written beside it states the licence (claims CC BY 4.0,
+  abstracts ODC-By 1.0).
+- The test split has no public labels and is not converted.
+
+**The harness has not been run on SciFact or any other real set.** The run
+is one model call per case and needs a configured model provider; the tests
+use a fake model. What the claim audit gets right is therefore still
+unmeasured.
 
 ---
 

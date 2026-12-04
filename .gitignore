@@ -61,3 +61,6 @@ scripts/.mermaid.min.js
 
 # HALLMARK split downloaded by research_companion.eval.hallmark_fetch
 eval/cases/hallmark/
+
+# SciFact dev cases written by research_companion.eval.scifact_fetch
+eval/cases/scifact/

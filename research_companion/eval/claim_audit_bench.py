@@ -13,11 +13,12 @@ Input (JSONL, one object per line)::
      "type": "<optional category>"}
 
 SciFact (Wadden et al., 2020) converts to this format: each claim with a
-cited abstract becomes one case, the passage being the rationale sentences
-(or the abstract), SUPPORT -> ``supported``, CONTRADICT -> ``not_supported``
+cited abstract becomes one case, the passage being the whole abstract,
+SUPPORT -> ``supported``, CONTRADICT -> ``not_supported``
 (type ``contradict``), and NOINFO -> ``not_supported`` (type ``noinfo``),
-since a passage that says nothing about a claim does not support it. No
-converter ships and SciFact has not been run here.
+since a passage that says nothing about a claim does not support it.
+``research_companion.eval.scifact_fetch`` writes that file from the dev split.
+SciFact has not been run here.
 
 Scoring, with the same honesty rules as the reference benchmark:
 
