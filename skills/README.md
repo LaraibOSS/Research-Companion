@@ -10,7 +10,7 @@ and each one says so, with a cost estimate, before it runs anything paid.
 | skill | question it answers | cost |
 |---|---|---|
 | [`submission-check`](submission-check/SKILL.md) | Would this get desk-rejected? | free — nothing but the PDF |
-| [`refcheck`](refcheck/SKILL.md) | Do these references actually exist? Are any retracted? | free — network (CrossRef / OpenAlex / arXiv) |
+| [`refcheck`](refcheck/SKILL.md) | Do these references actually exist? Are any retracted? | free — network (arXiv / CrossRef / OpenAlex / Semantic Scholar) |
 | [`literature-scout`](literature-scout/SKILL.md) | What should I read on this topic? | free — network (Semantic Scholar) |
 | [`research-agents`](research-agents/SKILL.md) | Which agent do I want, and what will it cost? | free — reads a built-in list |
 | [`paper-review`](paper-review/SKILL.md) | What would a reviewer flag in this draft? | fast review free after a one-time **paid** extraction; full review **paid** — asks first |

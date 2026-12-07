@@ -5,7 +5,7 @@
   "description": "Deterministic, key-free verification tools exposed by the Research Companion MCP trust-layer server (shipped in v0.7.0), plus the costed LLM tools (ask_library, review_draft) shipped behind an explicit opt-in. The costed tools are only exposed when the mcp_costed_tools setting is enabled AND a matching LLM key is configured; every call is capped by the mcp_cost_cap_usd setting and refuses (returning an error/refusal shape instead of raising) once its estimated cost would exceed the cap.",
   "tools": {
     "verify_citation": {
-      "description": "Validate a citation against authoritative records (CrossRef/OpenAlex/arXiv).",
+      "description": "Validate a citation against authoritative records (arXiv/CrossRef/OpenAlex/Semantic Scholar).",
       "input": {
         "type": "object",
         "properties": {
