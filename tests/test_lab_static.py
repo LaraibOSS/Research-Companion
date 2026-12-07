@@ -3963,3 +3963,10 @@ def test_agents_view_offers_the_full_result_of_a_finished_check():
     assert 'class="btn btn-sm agent-view" data-agent="${escapeHtml(a.name)}"' in src
     assert "api.getAgentResult(paperId, agent)" in src
     assert "drawer.open(resultPanelHtml(detail))" in src
+
+
+def test_the_drawer_moves_keyboard_focus_in_and_back():
+    """The drawer opened without taking focus, leaving a keyboard user on the
+    page behind it."""
+    src = (STATIC_DIR / "js" / "components" / "drawer.js").read_text(encoding="utf-8")
+    assert "closeBtn.focus()" in src and "_returnFocus.focus()" in src
