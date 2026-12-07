@@ -3290,9 +3290,9 @@ def test_brainstorm_view_has_search_controls_and_states():
 def test_brainstorm_nav_button_has_exact_description_copy():
     """The Brainstorm nav button's data-desc must match the fixed brief copy."""
     html = _index_text()
-    assert 'data-desc="start from an idea &mdash; find papers, and (soon) directions &amp; novelty"' in html, (
+    assert 'data-desc="start from an idea &mdash; find papers, directions, and check novelty"' in html, (
         "Brainstorm nav button data-desc must read "
-        "'start from an idea — find papers, and (soon) directions & novelty' (HTML-entity encoded)"
+        "'start from an idea — find papers, directions, and check novelty' (HTML-entity encoded)"
     )
 
 
@@ -3939,3 +3939,16 @@ def test_research_path_component_escapes_and_is_accessible():
     assert "stage.statusText" in src
     assert '<button type="button" class="btn btn-accent home-next-go"' in src
     assert "<h2 " in src and "<h3 " in src
+
+
+def test_citations_nav_button_describes_the_panel_it_opens():
+    """The button opens the citation placement panel. Its description used to
+    be the coverage panel's ("which cited references are in your library")."""
+    html = _index_text()
+    assert 'id="topbar-placement" title="Citations" data-desc="whether each paper is cited in the section it fits best"' in html
+
+
+def test_no_nav_button_is_marked_active_before_the_router_runs():
+    """Library was hard-coded active though the first page is Home; the router
+    sets the active button from the route."""
+    assert 'class="nav-btn active"' not in _index_text()
