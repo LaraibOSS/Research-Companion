@@ -445,6 +445,10 @@ export const getJobs = () => get('/api/jobs');
 export const getAgents = (paperId) =>
   get(paperId ? `/api/agents?paper_id=${encodeURIComponent(paperId)}` : '/api/agents');
 
+/** GET /api/agents/result — everything one agent's last run on a paper found. */
+export const getAgentResult = (paperId, agent) =>
+  get(`/api/agents/result?paper_id=${encodeURIComponent(paperId)}&agent=${encodeURIComponent(agent)}`);
+
 /** POST /api/agents/run — { job_id, agents, added, uses_model, uses_network } */
 export const runAgents = (paperId, agents, inputs = {}) =>
   post('/api/agents/run', {

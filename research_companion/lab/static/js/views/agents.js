@@ -14,6 +14,8 @@
 import * as api from '../api.js';
 import * as store from '../store.js';
 import { showToast } from '../components/toast.js';
+import * as drawer from '../components/drawer.js';
+import { resultPanelHtml } from '../agentResultHelpers.js';
 import { escapeHtml } from '../format.js';
 import {
   costLabel,
@@ -147,6 +149,9 @@ function _agentHtml(a) {
     : '';
   const lastDetail = last.detail
     ? `<div class="agent-last-detail">${escapeHtml(last.detail)}</div>` : '';
+  const view = a.last && a.last.state === 'done' && a.last.has_detail
+    ? `<button type="button" class="btn btn-sm agent-view" data-agent="${escapeHtml(a.name)}">View results</button>`
+    : '';
   return `
     <li class="agent-card${disabled ? ' agent-card-disabled' : ''}">
       <label class="agent-pick">
@@ -157,6 +162,7 @@ function _agentHtml(a) {
       <p class="agent-does">${escapeHtml(a.does)}</p>
       ${needs}${onlyCli}
       ${a.last ? `<div class="agent-last agent-tone-${last.tone}">Last run: ${escapeHtml(last.text)}</div>${lastDetail}` : ''}
+      ${view}
     </li>`;
 }
 
@@ -224,6 +230,24 @@ function _bind() {
   if (problem) problem.addEventListener('change', () => { _inputs.problem_statement = problem.value; _refusal = []; _render(); });
   const run = _el.querySelector('#agents-run');
   if (run) run.addEventListener('click', _run);
+  _el.querySelectorAll('.agent-view').forEach((btn) => {
+    btn.addEventListener('click', () => _viewResult(btn.getAttribute('data-agent')));
+  });
+}
+
+/** Open the full result of one finished check. Reads what was saved; runs nothing. */
+async function _viewResult(agent) {
+  const paperId = _paperId;
+  drawer.open('<p class="ar-state">Loading the result…</p>');
+  let detail = null;
+  try {
+    detail = await api.getAgentResult(paperId, agent);
+  } catch (err) {
+    console.error('[agents view] result load error', err);
+  }
+  // The person may have closed the panel or changed paper while it loaded.
+  if (!_el || !drawer.isOpen() || paperId !== _paperId) return;
+  drawer.open(resultPanelHtml(detail));
 }
 
 async function _run() {
