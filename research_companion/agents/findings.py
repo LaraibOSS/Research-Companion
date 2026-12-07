@@ -1,0 +1,327 @@
+"""The full result of one check, arranged for the Lab's results panel.
+
+`headlines.headline` reduces a result to one sentence. That is enough for a
+card, and not enough to act on: "2 not found, of 12 references" does not say
+which two. This module turns the same saved result into groups of items, each
+with the reasons the check recorded.
+
+The rules are the headline's rules. Nothing here judges anything: every item,
+reason and count is copied from what the check saved. What could not be
+checked is its own group and its own count, never folded into a pass or a
+miss. A malformed result yields no groups rather than a guess, and an agent
+with no arrangement here has no detail at all (`has_detail` is False), so the
+page offers nothing instead of an empty panel.
+
+Shape returned by :func:`lane_detail`::
+
+    {"agent", "state": "done" | "failed" | "not_run", "error", "headline",
+     "counts": [{"label", "n"}], "total": {"label", "n"} | None,
+     "groups": [{"key", "title", "tone", "items": [{"title", "lines": [str]}]}],
+     "notes": [str]}
+
+``tone`` is one of ``bad``, ``warn``, ``muted``, ``ok``.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from research_companion.agents.headlines import headline
+
+#: The opening of the reason given when no catalogue could be reached. A result
+#: saved before references carried a ``checked`` flag is recognised by it.
+_COULD_NOT_VERIFY = "Could not verify"
+
+
+def _n(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _dicts(value) -> list[dict]:
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _strings(value) -> list[str]:
+    return [str(v) for v in value if v not in (None, "")] if isinstance(value, list) else []
+
+
+def _group(key: str, title: str, tone: str, items: list[dict]) -> dict:
+    return {"key": key, "title": title, "tone": tone, "items": items}
+
+
+def _item(title, lines=()) -> dict:
+    return {"title": str(title or "").strip() or "(no title)",
+            "lines": [str(line) for line in lines if line]}
+
+
+def _nonempty(groups: list[dict]) -> list[dict]:
+    return [g for g in groups if g["items"]]
+
+
+# -- references -----------------------------------------------------------------
+
+def reference_was_checked(row: dict) -> bool:
+    """False when no catalogue could be reached for this reference."""
+    if "checked" in row:
+        return bool(row["checked"])
+    reasons = _strings(row.get("reasons"))
+    return not (reasons and reasons[0].startswith(_COULD_NOT_VERIFY))
+
+
+def reference_counts(rows: list[dict]) -> dict[str, int]:
+    """Found, mismatched, not found and not checked, each counted once."""
+    tally = {"verified": 0, "suspect": 0, "not_found": 0, "not_checked": 0}
+    for row in rows:
+        status = row.get("status")
+        if status in ("verified", "suspect"):
+            tally[status] += 1
+        elif reference_was_checked(row):
+            tally["not_found"] += 1
+        else:
+            tally["not_checked"] += 1
+    return tally
+
+
+def _citation(d: dict, _titles: dict) -> dict:
+    rows = _dicts(d.get("references"))
+    buckets: dict[str, list[dict]] = {"suspect": [], "not_found": [], "not_checked": [],
+                                      "verified": []}
+    for row in rows:
+        lines = _strings(row.get("reasons"))
+        lines += [f"Notice on the matched record: {n.replace('_', ' ')}"
+                  for n in _strings(row.get("notices"))]
+        status = row.get("status")
+        if status in ("verified", "suspect"):
+            key = status
+        else:
+            key = "not_found" if reference_was_checked(row) else "not_checked"
+        buckets[key].append(_item(row.get("title") or "(untitled reference)", lines))
+    tally = reference_counts(rows)
+    notes = []
+    if not rows:
+        notes.append("No references were found in the paper, so nothing was checked.")
+    if buckets["not_found"]:
+        notes.append("Not found does not mean invented: a real work can be missing from "
+                     "every catalogue, or cited in a form the lookup did not match.")
+    if buckets["not_checked"]:
+        notes.append("References that could not be checked were not looked up at all. "
+                     "Run the check again later to cover them.")
+    return {
+        "counts": [{"label": "found", "n": tally["verified"]},
+                   {"label": "with mismatched details", "n": tally["suspect"]},
+                   {"label": "not found", "n": tally["not_found"]},
+                   {"label": "could not be checked", "n": tally["not_checked"]}],
+        "total": {"label": "references", "n": len(rows)},
+        "groups": _nonempty([
+            _group("suspect", "Found, with details that do not match", "warn", buckets["suspect"]),
+            _group("not_found", "Not found in any catalogue", "bad", buckets["not_found"]),
+            _group("not_checked", "Could not be checked", "muted", buckets["not_checked"]),
+            _group("verified", "Found", "ok", buckets["verified"]),
+        ]),
+        "notes": notes,
+    }
+
+
+# -- statistics -------------------------------------------------------------------
+
+def _stat_lines(f: dict) -> list[str]:
+    lines = []
+    if f.get("test_type") == "mean":
+        if f.get("status") == "impossible_mean":
+            lines.append(f"A mean of {f.get('mean')} cannot come from {f.get('n')} whole-number "
+                         "responses.")
+    elif "recomputed_p" in f:
+        lines.append(f"Reported p {f.get('p_operator')} {f.get('p_reported')}; "
+                     f"recomputed p = {f.get('recomputed_p')}.")
+    lines += _strings(f.get("assumptions"))
+    return lines
+
+
+def _statsoundness(d: dict, _titles: dict) -> dict:
+    findings = _dicts(d.get("findings"))
+    s = d.get("summary") if isinstance(d.get("summary"), dict) else {}
+    by: dict[str, list[dict]] = {"decision_inconsistent": [], "impossible_mean": [],
+                                 "inconsistent": [], "consistent": []}
+    for f in findings:
+        if f.get("status") in by:
+            by[f["status"]].append(_item(f.get("raw"), _stat_lines(f)))
+    total = _n(s.get("n_tests")) + _n(s.get("n_means"))
+    notes = []
+    if not total:
+        notes.append("No statistics were found in a form the checker reads. This is not a "
+                     "pass: nothing was recomputed.")
+    return {
+        "counts": [{"label": "flip the significance decision",
+                    "n": len(by["decision_inconsistent"])},
+                   {"label": "impossible means", "n": len(by["impossible_mean"])},
+                   {"label": "inconsistent p-values", "n": len(by["inconsistent"])},
+                   {"label": "consistent", "n": len(by["consistent"])}],
+        "total": {"label": "reported tests and means", "n": total},
+        "groups": _nonempty([
+            _group("decision_inconsistent",
+                   "The recomputed p-value changes whether the result is significant", "bad",
+                   by["decision_inconsistent"]),
+            _group("impossible_mean", "Means that are arithmetically impossible", "bad",
+                   by["impossible_mean"]),
+            _group("inconsistent", "The recomputed p-value differs from the reported one",
+                   "warn", by["inconsistent"]),
+            _group("consistent", "Consistent", "ok", by["consistent"]),
+        ]),
+        "notes": notes,
+    }
+
+
+# -- overlap ------------------------------------------------------------------------
+
+def _overlap(d: dict, titles: dict) -> dict:
+    findings = _dicts(d.get("findings"))
+    s = d.get("summary") if isinstance(d.get("summary"), dict) else {}
+    by_paper: dict[str, list[dict]] = {}
+    for f in findings:
+        pid = str(f.get("matched_paper_id") or "")
+        score = f.get("score")
+        line = (f"{round(float(score) * 100)}% of this passage's wording is in that paper."
+                if isinstance(score, (int, float)) else "")
+        by_paper.setdefault(pid, []).append(_item(f.get("snippet"), [line]))
+    compared = _n(s.get("n_compared"))
+    notes = []
+    if not compared:
+        notes.append("There were no other papers in your library to compare with, so "
+                     "nothing was checked.")
+    else:
+        notes.append("Compared with the papers in your library only, not with the web.")
+    return {
+        "counts": [{"label": "passages flagged", "n": len(findings)}],
+        "total": {"label": "papers compared", "n": compared},
+        "groups": [_group(pid, str(titles.get(pid) or pid or "Unknown paper"), "warn", items)
+                   for pid, items in by_paper.items()],
+        "notes": notes,
+    }
+
+
+# -- venue rules ----------------------------------------------------------------------
+
+def _compliance(d: dict, _titles: dict) -> dict:
+    checks = _dicts(d.get("checks"))
+    desk, warn, skipped, ok = [], [], [], []
+    for c in checks:
+        item = _item(c.get("message") or c.get("check"), [c.get("detail")])
+        if c.get("status") == "finding":
+            (desk if c.get("severity") == "desk_reject" else warn).append(item)
+        elif c.get("status") == "skipped":
+            skipped.append(item)
+        else:
+            ok.append(item)
+    notes = _strings([d.get("disclaimer")])
+    if not checks:
+        notes.append("No venue rule could be applied, so nothing was checked. Name a target "
+                     "venue the tool knows and run the check again.")
+    return {
+        "counts": [{"label": "likely desk rejections", "n": len(desk)},
+                   {"label": "warnings", "n": len(warn)},
+                   {"label": "passed", "n": len(ok)},
+                   {"label": "could not be applied", "n": len(skipped)}],
+        "total": {"label": "rules applied", "n": len(checks) - len(skipped)},
+        "groups": _nonempty([
+            _group("desk_reject", "Likely to cause a desk rejection", "bad", desk),
+            _group("warning", "Warnings", "warn", warn),
+            _group("skipped", "Rules that could not be applied", "muted", skipped),
+            _group("ok", "Passed", "ok", ok),
+        ]),
+        "notes": notes,
+    }
+
+
+# -- declarations and reproducibility ---------------------------------------------------
+
+def _label(name: str) -> str:
+    return str(name).replace("_", " ").capitalize()
+
+
+def _ethics(d: dict, _titles: dict) -> dict:
+    present = _strings(d.get("present"))
+    absent = _strings(d.get("absent"))
+    expected = set(_strings(d.get("missing_expected")))
+    missing = [n for n in absent if n in expected]
+    other = [n for n in absent if n not in expected]
+    return {
+        "counts": [{"label": "found", "n": len(present)},
+                   {"label": "expected but missing", "n": len(missing)},
+                   {"label": "not found", "n": len(other)}],
+        "total": {"label": "declarations looked for", "n": len(present) + len(absent)},
+        "groups": _nonempty([
+            _group("missing_expected", "Expected by most venues, and not found", "warn",
+                   [_item(_label(n)) for n in missing]),
+            _group("absent", "Not found (not every paper needs these)", "muted",
+                   [_item(_label(n)) for n in other]),
+            _group("found", "Found", "ok", [_item(_label(n)) for n in present]),
+        ]),
+        "notes": ["Declarations are found by matching common wording. One phrased unusually "
+                  "can be missed, so check anything listed as not found."],
+    }
+
+
+def _reproducibility(d: dict, _titles: dict) -> dict:
+    code, data = _strings(d.get("code_links")), _strings(d.get("data_links"))
+    missing = _strings(d.get("missing"))
+    signals = d.get("signals") if isinstance(d.get("signals"), dict) else {}
+    described = [_label(k) for k, v in signals.items() if v]
+    return {
+        "counts": [{"label": "code links", "n": len(code)},
+                   {"label": "data links", "n": len(data)},
+                   {"label": "things missing", "n": len(missing)}],
+        "total": None,
+        "groups": _nonempty([
+            _group("missing", "Missing", "warn", [_item(m) for m in missing]),
+            _group("code_links", "Code links found", "ok", [_item(u) for u in code]),
+            _group("data_links", "Data links found", "ok", [_item(u) for u in data]),
+            _group("described", "Described in the methods", "ok", [_item(s) for s in described]),
+        ]),
+        "notes": [f"Level: {d.get('level') or 'unknown'}. "
+                  + ("An availability statement was found."
+                     if d.get("has_availability_statement")
+                     else "No availability statement was found."),
+                  "Links are found by their address. Whether they work was not checked."],
+    }
+
+
+_DETAILS: dict[str, Callable[[dict, dict], dict]] = {
+    "citation": _citation,
+    "statsoundness": _statsoundness,
+    "overlap": _overlap,
+    "compliance": _compliance,
+    "ethics": _ethics,
+    "reproducibility": _reproducibility,
+}
+
+
+def has_detail(agent: str) -> bool:
+    """Whether a finished run of this agent has more to show than its headline."""
+    return agent in _DETAILS
+
+
+def lane_detail(agent: str, lane: dict | None, *, titles: dict | None = None) -> dict | None:
+    """Everything one agent's last run found, or None for an agent with no
+    arrangement here. ``titles`` maps paper ids to titles, for results that
+    name other papers."""
+    fn = _DETAILS.get(agent)
+    if fn is None:
+        return None
+    base = {"agent": agent, "state": "not_run", "error": "", "headline": None,
+            "counts": [], "total": None, "groups": [], "notes": []}
+    if not lane:
+        return base
+    if not lane.get("ok"):
+        return {**base, "state": "failed", "error": str(lane.get("error") or "")}
+    data = lane.get("data")
+    base["state"] = "done"
+    if not isinstance(data, dict):
+        return base
+    base["headline"] = headline(agent, data)
+    try:
+        base.update(fn(data, titles or {}))
+    except Exception:  # noqa: BLE001 - a malformed result shows nothing, never a wrong list
+        base.update({"counts": [], "total": None, "groups": [], "notes": []})
+    return base

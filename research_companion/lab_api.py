@@ -3662,6 +3662,35 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
         return {"agents": rows, "handoffs": handoffs(),
                 "model_configured": _llm_provider_configured()}
 
+    @app.get("/api/agents/result", dependencies=[Depends(require_active_workspace)])
+    async def agent_result_endpoint(paper_id: str, agent: str) -> dict:
+        """Everything one agent's last run on a paper found.
+
+        The listing carries one sentence per agent. This is the rest: each
+        reference, test or rule with the reasons the check recorded, and what
+        could not be checked counted apart. It reads the saved result; nothing
+        is run.
+        """
+        from research_companion import store
+        from research_companion.agents.catalog import catalog
+        from research_companion.agents.findings import has_detail, lane_detail
+
+        if not has_detail(agent):
+            raise HTTPException(status_code=404,
+                                detail="There is no detailed result for that agent.")
+        if store.PaperMetadata.load(paper_id) is None:
+            raise HTTPException(status_code=404, detail="That paper is not in this research.")
+        report = await asyncio.to_thread(store.load_review_report, paper_id) or {}
+        lane = (report.get("lanes") or {}).get(agent)
+        titles: dict = {}
+        if agent == "overlap" and lane:
+            with suppress(Exception):
+                titles = {p.paper_id: p.title for p in store.list_papers() if p.title}
+        detail = lane_detail(agent, lane, titles=titles)
+        detail["title"] = next((r["title"] for r in catalog() if r["name"] == agent), agent)
+        detail["paper_id"] = paper_id
+        return detail
+
     @app.post("/api/agents/run", status_code=202,
               dependencies=[Depends(require_active_workspace)])
     async def run_agents_endpoint(body: _RunAgentsBody) -> dict:

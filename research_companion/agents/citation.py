@@ -37,7 +37,8 @@ class CitationAgent(Agent):
                 ))
         counts = report.counts()
         ref_list = [
-            {"title": ref.title, "status": v.status, "reasons": v.reasons}
+            {"title": ref.title, "status": v.status, "reasons": v.reasons,
+             "checked": v.checked, "notices": v.notices}
             for ref, v in report.entries
         ]
         await ctx.bus.publish(events.Finding(

@@ -51,6 +51,10 @@ class RefVerdict:
     #: retractions. False means nothing was established either way (arXiv,
     #: a domain connector, or no match), never "not retracted".
     retraction_checked: bool = False
+    #: False when no catalogue could be reached, so the reference was not
+    #: looked up at all. The status is still "unverified", which on its own
+    #: cannot be told apart from "looked up and not found".
+    checked: bool = True
 
 
 @dataclass
@@ -374,7 +378,7 @@ def validate_reference(ref: Reference, lookup: Lookup) -> RefVerdict:
         # none was.
         also = [r for r in (future_year, unregistered_doi) if r]
         if not outcome.any_reachable:
-            return RefVerdict(status="unverified",
+            return RefVerdict(status="unverified", checked=False,
                               reasons=[_could_not_verify(outcome.errors), *also])
         return RefVerdict(
             status="unverified",

@@ -1,0 +1,110 @@
+{
+  "done": {
+    "agent": "citation",
+    "state": "done",
+    "error": "",
+    "headline": "1 found, 1 with mismatched details, 1 not found, 1 could not be checked, of 4 references.",
+    "counts": [
+      {
+        "label": "found",
+        "n": 1
+      },
+      {
+        "label": "with mismatched details",
+        "n": 1
+      },
+      {
+        "label": "not found",
+        "n": 1
+      },
+      {
+        "label": "could not be checked",
+        "n": 1
+      }
+    ],
+    "total": {
+      "label": "references",
+      "n": 4
+    },
+    "groups": [
+      {
+        "key": "suspect",
+        "title": "Found, with details that do not match",
+        "tone": "warn",
+        "items": [
+          {
+            "title": "Wrong Title For A Real Paper",
+            "lines": [
+              "Title does not match the authoritative record"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "not_found",
+        "title": "Not found in any catalogue",
+        "tone": "bad",
+        "items": [
+          {
+            "title": "A <b>Totally</b> Fabricated Paper",
+            "lines": [
+              "No matching record found in authoritative sources"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "not_checked",
+        "title": "Could not be checked",
+        "tone": "muted",
+        "items": [
+          {
+            "title": "Lost In The Outage",
+            "lines": [
+              "Could not verify — no bibliographic source could be reached. This is not evidence the reference is missing; try again shortly."
+            ]
+          }
+        ]
+      },
+      {
+        "key": "verified",
+        "title": "Found",
+        "tone": "ok",
+        "items": [
+          {
+            "title": "Attention Is All You Need",
+            "lines": []
+          }
+        ]
+      }
+    ],
+    "notes": [
+      "Not found does not mean invented: a real work can be missing from every catalogue, or cited in a form the lookup did not match.",
+      "References that could not be checked were not looked up at all. Run the check again later to cover them."
+    ],
+    "title": "Reference checker",
+    "paper_id": "local:x"
+  },
+  "failed": {
+    "agent": "citation",
+    "state": "failed",
+    "error": "boom <x>",
+    "headline": null,
+    "counts": [],
+    "total": null,
+    "groups": [],
+    "notes": [],
+    "title": "Reference checker"
+  },
+  "not_run": {
+    "agent": "citation",
+    "state": "not_run",
+    "error": "",
+    "headline": null,
+    "counts": [],
+    "total": null,
+    "groups": [],
+    "notes": [],
+    "title": "Reference checker"
+  }
+}

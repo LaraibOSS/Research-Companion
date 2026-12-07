@@ -42,8 +42,17 @@ def _citation(d: dict) -> str:
     total = _n(c.get("verified")) + _n(c.get("suspect")) + _n(c.get("unverified"))
     if not total:
         return "No references were found to check."
+    # A reference no catalogue could be reached for is saved as "unverified"
+    # too. It was not looked up, so it is not counted as not found.
+    from research_companion.agents.findings import reference_was_checked
+
+    refs = d.get("references")
+    not_checked = sum(1 for r in refs if isinstance(r, dict) and r.get("status") == "unverified"
+                      and not reference_was_checked(r)) if isinstance(refs, list) else 0
+    not_checked = min(not_checked, _n(c.get("unverified")))
+    unchecked = f"{not_checked} could not be checked, " if not_checked else ""
     return (f"{_n(c.get('verified'))} found, {_n(c.get('suspect'))} with mismatched details, "
-            f"{_n(c.get('unverified'))} not found, of {total} references.")
+            f"{_n(c.get('unverified')) - not_checked} not found, {unchecked}of {total} references.")
 
 
 def _summary_text(d: dict) -> str | None:

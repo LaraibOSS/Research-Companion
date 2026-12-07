@@ -138,7 +138,8 @@ const _HELP = {
     title: 'Agents',
     what: 'Each agent does one job on a paper and reports back: checking references or '
       + 'statistics, finding related work, judging novelty. Tick the ones you want; agents they '
-      + 'depend on are added for you, and the page says before you run whether it is paid.',
+      + 'depend on are added for you, and the page says before you run whether it is paid. When '
+      + 'a check has finished, View results lists everything it found and what it could not check.',
     basedOn: 'The chosen paper, your library, and, for some agents, public catalogues or your '
       + 'model provider. Each agent states which.',
     aiUsed: true,

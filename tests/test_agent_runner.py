@@ -261,3 +261,39 @@ def test_an_unknown_or_malformed_result_gets_no_headline():
 def test_lane_summary_carries_the_headline():
     lane = {"ok": True, "data": {"count": 3}}
     assert lane_summary("priorart", lane)["headline"] == "Found 3 related papers."
+
+
+# --- the full result of one check, through the Lab API ----------------------------
+
+def test_the_result_endpoint_returns_every_finding_of_a_finished_check(isolated_papergraph_dir):
+    pid = _seed()
+    _app, c = _client()
+    with c:
+        r = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["statsoundness"]})
+        assert _wait_job(c, r.json()["job_id"])["status"] == "done"
+        body = c.get("/api/agents/result", params={"paper_id": pid, "agent": "statsoundness"})
+        assert body.status_code == 200, body.text
+        detail = body.json()
+        assert detail["state"] == "done" and detail["agent"] == "statsoundness"
+        assert detail["title"] == "Statistics checker"
+        assert detail["total"] == {"label": "reported tests and means", "n": 1}
+        assert [i["title"] for g in detail["groups"] for i in g["items"]] == [
+            "t(20) = 2.10, p = .049"]
+
+
+def test_the_result_endpoint_says_when_a_check_has_not_run(isolated_papergraph_dir):
+    pid = _seed()
+    _app, c = _client()
+    with c:
+        detail = c.get("/api/agents/result", params={"paper_id": pid, "agent": "citation"}).json()
+        assert detail["state"] == "not_run" and detail["groups"] == []
+
+
+def test_the_result_endpoint_refuses_an_agent_with_no_results_view(isolated_papergraph_dir):
+    pid = _seed()
+    _app, c = _client()
+    with c:
+        assert c.get("/api/agents/result",
+                     params={"paper_id": pid, "agent": "novelty"}).status_code == 404
+        assert c.get("/api/agents/result",
+                     params={"paper_id": "local:nope", "agent": "citation"}).status_code == 404

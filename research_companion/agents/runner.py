@@ -161,6 +161,7 @@ def lane_summary(name: str, lane: dict | None) -> dict:
     if not lane.get("ok"):
         return {"agent": name, "state": "failed", "error": str(lane.get("error") or ""),
                 "headline": None}
+    from research_companion.agents.findings import has_detail
     from research_companion.agents.headlines import headline
     return {"agent": name, "state": "done", "error": "",
-            "headline": headline(name, lane.get("data"))}
+            "headline": headline(name, lane.get("data")), "has_detail": has_detail(name)}

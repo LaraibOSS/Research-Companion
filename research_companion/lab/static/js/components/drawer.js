@@ -6,6 +6,7 @@
 let _drawer = null;
 let _overlay = null;
 let _escapeListenerAttached = false;
+let _returnFocus = null;
 
 function _handleEscape(e) {
   if (e.key === 'Escape') close();
@@ -56,6 +57,14 @@ export function open(html) {
   _drawer.classList.add('open');
   _overlay.classList.add('open');
   document.body.style.overflow = 'hidden';
+  // Move keyboard focus into the panel, or a keyboard user is left on the
+  // page behind it. Only when focus is outside: reopening with new content
+  // must not pull focus away from where the reader already is.
+  if (!_drawer.contains(document.activeElement)) {
+    _returnFocus = document.activeElement;
+    const closeBtn = _drawer.querySelector('.drawer-close');
+    if (closeBtn) closeBtn.focus();
+  }
 }
 
 /**
@@ -66,6 +75,10 @@ export function close() {
   _drawer.classList.remove('open');
   _overlay.classList.remove('open');
   document.body.style.overflow = '';
+  if (_returnFocus && typeof _returnFocus.focus === 'function' && document.contains(_returnFocus)) {
+    _returnFocus.focus();
+  }
+  _returnFocus = null;
 }
 
 /**
