@@ -29,7 +29,7 @@ _MISSING_SDK_MSG = (
 # --- MCP-facing tool wrappers (clean signatures for schema inference) -------
 
 def verify_citation(title: str = "", doi: str = "", arxiv_id: str = "", raw: str = "") -> dict:
-    """Validate a citation against authoritative records (CrossRef/OpenAlex/arXiv).
+    """Validate a citation against authoritative records (arXiv/CrossRef/OpenAlex/Semantic Scholar).
 
     Provide a title (and optionally authors via `raw`), a DOI, an arXiv id, or a
     raw reference string. Returns verified / suspect / unverified with reasons.
@@ -66,7 +66,7 @@ TOOL_HANDLERS: dict[str, object] = {
 }
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
-    "verify_citation": "Validate a citation against CrossRef/OpenAlex/arXiv.",
+    "verify_citation": "Validate a citation against arXiv/CrossRef/OpenAlex/Semantic Scholar.",
     "ground_claim": "Check a quote is verbatim-present in a paper; return its char span.",
     "citation_coverage": "How much of a draft's bibliography is in the local library.",
     "search_library": "BM25 keyword search over the library with grounded snippets.",

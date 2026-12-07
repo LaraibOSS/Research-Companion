@@ -393,3 +393,14 @@ def test_packaging_and_citation_authorship_differ_deliberately():
         f"CITATION.cff authorship changed: {surnames}. This is academic credit "
         "-- change it only on purpose."
     )
+
+
+def test_the_help_panel_shows_the_packaged_version():
+    """The Help panel printed v0.7.1 for a whole release after the package
+    moved to 0.8.0: nothing tied the two together."""
+    from pathlib import Path
+
+    panel = (Path(__file__).resolve().parents[1] / "research_companion" / "lab" / "static"
+             / "js" / "components" / "helpPanel.js").read_text(encoding="utf-8")
+    version = _load_pyproject()["project"]["version"]
+    assert f"const VERSION = 'v{version}';" in panel

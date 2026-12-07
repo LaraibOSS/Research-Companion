@@ -202,7 +202,7 @@ export function reportEmptyState({ paperCount = 0 } = {}) {
       headline: 'Your library is empty, so there is nothing to review yet.',
       detail: 'A report is written from the papers you have added — never from the '
         + 'open web. Add a few papers first, then name a topic here.',
-      tip: 'Use Discover to find papers on a topic, or Add paper if you already have one.',
+      tip: 'Use Brainstorm to find papers on a topic, or Add paper if you already have one.',
       blocked: true,
     };
   }

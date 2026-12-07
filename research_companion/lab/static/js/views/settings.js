@@ -313,7 +313,7 @@ function _render(s) {
     <span class="settings-hint">Fetches the passage each citation points at and judges
       whether it supports the claim citing it &mdash; the failure a verbatim quote check
       cannot catch. Costs one model call per citation, so it runs only when you press
-      <strong>Check citations</strong> in the Report. Advisory: it never blocks or edits
+      <strong>Check citations</strong> in the Report or the Draft. Advisory: it never blocks or edits
       anything, and &ldquo;could not check&rdquo; is reported separately from
       &ldquo;not supported&rdquo;.</span>
   </div>

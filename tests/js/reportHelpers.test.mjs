@@ -295,7 +295,7 @@ test('reportEmptyState: an empty library is a blocking prerequisite, not a cavea
   assert.equal(s.blocked, true);
   assert.match(s.headline, /empty/i);
   // it must say where to go, or the user is stuck on a dead button
-  assert.match(s.tip, /Discover|Add paper/);
+  assert.match(s.tip, /Brainstorm/);
 });
 
 test('reportEmptyState: a small library reads thin, which is not an error', () => {

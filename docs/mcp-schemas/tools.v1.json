@@ -5,7 +5,7 @@
   "description": "Deterministic, key-free verification tools exposed by the Research Companion MCP trust-layer server (shipped in v0.7.0). Costed/keyed tools (ask_library, review_draft) are shipped behind an explicit opt-in in tools.v2.json.",
   "tools": {
     "verify_citation": {
-      "description": "Validate a citation against authoritative records (CrossRef/OpenAlex/arXiv).",
+      "description": "Validate a citation against authoritative records (arXiv/CrossRef/OpenAlex/Semantic Scholar).",
       "input": {
         "type": "object",
         "properties": {

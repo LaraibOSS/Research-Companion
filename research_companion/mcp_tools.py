@@ -42,7 +42,7 @@ def verify_citation(
     """Validate a single citation against authoritative records.
 
     Returns ``{status: verified|suspect|unverified, reasons, matched, reference}``.
-    ``lookup`` is injectable (defaults to CrossRef→OpenAlex→arXiv); pass a stub to
+    ``lookup`` is injectable (defaults to arXiv→CrossRef→OpenAlex→Semantic Scholar); pass a stub to
     stay offline.
     """
     from research_companion.refcheck.parse import parse_reference_string

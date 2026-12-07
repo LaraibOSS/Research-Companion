@@ -36,7 +36,7 @@ STAGES = ("prepare", "check", "position", "prioritise", "respond")
 #: Shared-context keys supplied by whoever starts a run, not by an agent.
 EXTERNAL_INPUTS = frozenset({
     "_llm",                # the model call, when a key is configured
-    "_lookup",             # reference resolver (Crossref, OpenAlex, arXiv)
+    "_lookup",             # reference resolver (arXiv, Crossref, OpenAlex, Semantic Scholar)
     "_search",             # literature search
     "_search_recent",      # literature search restricted to recent work
     "_venue",              # target venue slug

@@ -12,7 +12,7 @@
 
 import { GLOSSARY } from '../glossary.js';
 
-const VERSION = 'v0.7.1';
+const VERSION = 'v0.8.0';
 const GITHUB_URL = 'https://github.com/LaraibOSS/Research-Companion';
 const DOCS_PATH = 'docs/DOCUMENTATION.pdf';
 

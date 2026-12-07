@@ -7,7 +7,7 @@ description: "Use when someone asks whether a paper's citations or references ar
 
 Answer one question: **do this paper's references actually exist?**
 
-Every reference in the bibliography is looked up in authoritative catalogues (CrossRef, OpenAlex, arXiv). No model calls — the bibliography is parsed deterministically and each entry is a catalogue lookup. Network access is required; nothing is sent to an LLM.
+Every reference in the bibliography is looked up in authoritative catalogues (arXiv, CrossRef, OpenAlex, Semantic Scholar). No model calls — the bibliography is parsed deterministically and each entry is a catalogue lookup. Network access is required; nothing is sent to an LLM.
 
 This is the check that catches **hallucinated citations** — plausible-looking references to papers that were never written. It is the most common failure in AI-assisted writing and the hardest to spot by eye.
 
@@ -159,7 +159,7 @@ NOT CHECKED
     catalogue that does not record it, or not matched at all)
 
 VERIFIED (34)
-  ✓ all found in CrossRef / OpenAlex / arXiv
+  ✓ all found in arXiv / CrossRef / OpenAlex / Semantic Scholar
 ```
 
 Rules:

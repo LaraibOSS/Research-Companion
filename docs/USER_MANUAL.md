@@ -564,7 +564,7 @@ pre-submission review with a live dashboard:
 
 | Lane | What it does | What you get |
 |---|---|---|
-| citation | Resolves every bibliography entry against CrossRef → OpenAlex (arXiv IDs first) | verified / suspect / unverified per reference, with reasons |
+| citation | Resolves every bibliography entry against arXiv → CrossRef → OpenAlex → Semantic Scholar | verified / suspect / unverified per reference, with reasons |
 | priorart | Retrieves related work via Semantic Scholar (OpenAlex fallback) | ranked closest prior papers |
 | novelty | Extracts your claimed contributions with verbatim quotes; compares against prior art; verifies every quote | per-claim verdicts: novel / incremental / overlaps / anticipated |
 | confidence | Deterministic score per claim from three signals (evidence verification 1.0, novelty confidence 0.8, citation health 0.6) | e.g. `0.72 ± 0.15` — the band widens when signals disagree |
