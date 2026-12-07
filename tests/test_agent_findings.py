@@ -1,0 +1,235 @@
+"""The full result of a check, as the Lab's results panel shows it.
+
+The Agents page used to show one line per finished check ("9 found, 1 with
+mismatched details, 2 not found, of 12 references") and nothing else: which
+references, and why, was saved to disk but shown nowhere. `lane_detail` turns
+a saved result into the groups the panel lists.
+
+Every result below is produced by running the real check, not written by hand.
+"""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from research_companion.agents.base import AgentContext
+from research_companion.agents.bus import Bus
+from research_companion.agents.citation import CitationAgent
+from research_companion.agents.findings import has_detail, lane_detail
+from research_companion.agents.headlines import headline
+from research_companion.agents.runner import lane_summary
+
+
+def _lane(data: dict) -> dict:
+    return {"ok": True, "error": "", "data": data}
+
+
+def _group(detail: dict, key: str) -> dict:
+    return next(g for g in detail["groups"] if g["key"] == key)
+
+
+def _keys(detail: dict) -> list[str]:
+    return [g["key"] for g in detail["groups"]]
+
+
+# -- references -------------------------------------------------------------------
+
+def _lookup(ref):
+    title = ref.title.lower()
+    if "attention" in title:
+        return {"title": ref.title, "authors": [], "year": 2017, "doi": None, "arxiv_id": None}
+    if "wrong title" in title:
+        return {"title": "A Completely Different Paper About Protein Folding", "authors": [],
+                "year": 2017, "doi": None, "arxiv_id": None}
+    if "outage" in title:
+        raise ConnectionError("catalogue unreachable")
+    return None
+
+
+def _citation_data(titles: list[str]) -> dict:
+    ctx = AgentContext(paper_id="local:x", bus=Bus(), data={})
+    ctx.data["_extraction"] = {"related_work": titles}
+    ctx.data["_lookup"] = _lookup
+    result = asyncio.run(CitationAgent().run(ctx))
+    assert result.ok
+    return result.data
+
+
+_TITLES = ["Attention Is All You Need", "Wrong Title For A Real Paper",
+           "A Totally Fabricated Paper", "Lost In The Outage"]
+
+
+def test_each_reference_is_listed_under_what_happened_to_it():
+    detail = lane_detail("citation", _lane(_citation_data(_TITLES)))
+    assert _keys(detail) == ["suspect", "not_found", "not_checked", "verified"]
+    assert [i["title"] for i in _group(detail, "suspect")["items"]] == [_TITLES[1]]
+    assert [i["title"] for i in _group(detail, "not_found")["items"]] == [_TITLES[2]]
+    assert [i["title"] for i in _group(detail, "not_checked")["items"]] == [_TITLES[3]]
+    assert [i["title"] for i in _group(detail, "verified")["items"]] == [_TITLES[0]]
+
+
+def test_a_flagged_reference_carries_its_reasons():
+    detail = lane_detail("citation", _lane(_citation_data(_TITLES)))
+    lines = _group(detail, "suspect")["items"][0]["lines"]
+    assert lines and all(isinstance(line, str) and line for line in lines)
+
+
+def test_a_reference_that_could_not_be_looked_up_is_not_counted_as_not_found():
+    data = _citation_data(_TITLES)
+    detail = lane_detail("citation", _lane(data))
+    assert detail["counts"] == [
+        {"label": "found", "n": 1},
+        {"label": "with mismatched details", "n": 1},
+        {"label": "not found", "n": 1},
+        {"label": "could not be checked", "n": 1},
+    ]
+    assert detail["total"] == {"label": "references", "n": 4}
+    assert headline("citation", data) == (
+        "1 found, 1 with mismatched details, 1 not found, 1 could not be checked, "
+        "of 4 references.")
+
+
+def test_the_reference_headline_is_unchanged_when_every_lookup_answered():
+    data = _citation_data(_TITLES[:3])
+    assert headline("citation", data) == (
+        "1 found, 1 with mismatched details, 1 not found, of 3 references.")
+
+
+def test_not_found_is_never_called_fabricated():
+    detail = lane_detail("citation", _lane(_citation_data(_TITLES)))
+    assert "fabricated" not in _group(detail, "not_found")["title"].lower()
+    assert any("does not mean" in n for n in detail["notes"])
+
+
+def test_a_result_saved_before_the_checked_flag_still_lists_its_references():
+    old = {"counts": {"verified": 0, "suspect": 0, "unverified": 1},
+           "references": [{"title": "Old Row", "status": "unverified",
+                           "reasons": ["No matching record found in authoritative sources"]}]}
+    detail = lane_detail("citation", _lane(old))
+    assert _keys(detail) == ["not_found"]
+
+
+def test_a_paper_with_no_references_says_nothing_was_checked():
+    detail = lane_detail("citation", _lane(_citation_data([])))
+    assert detail["groups"] == []
+    assert detail["total"] == {"label": "references", "n": 0}
+    assert any("nothing was checked" in n.lower() for n in detail["notes"])
+
+
+# -- statistics ---------------------------------------------------------------------
+
+def test_statistics_findings_are_grouped_by_how_serious_they_are():
+    from research_companion.statcheck.check import check_stats
+
+    text = ("The effect was significant, t(28) = 1.20, p < .001. "
+            "A second test agreed, t(28) = 2.20, p = .036.")
+    data = check_stats(text)
+    detail = lane_detail("statsoundness", _lane(data))
+    assert "consistent" in _keys(detail)
+    flagged = [g for g in detail["groups"] if g["key"] != "consistent"]
+    assert len(flagged) == 1 and len(flagged[0]["items"]) == 1
+    item = flagged[0]["items"][0]
+    assert "t(28) = 1.20" in item["title"]
+    assert any("recomputed" in line.lower() for line in item["lines"])
+    assert detail["total"] == {"label": "reported tests and means", "n": 2}
+
+
+def test_no_readable_statistics_is_not_shown_as_a_pass():
+    from research_companion.statcheck.check import check_stats
+
+    detail = lane_detail("statsoundness", _lane(check_stats("No numbers here.")))
+    assert detail["groups"] == []
+    assert detail["total"]["n"] == 0
+    assert any("not a pass" in n.lower() for n in detail["notes"])
+
+
+# -- overlap --------------------------------------------------------------------------
+
+def test_overlap_passages_are_grouped_by_the_paper_they_repeat():
+    from research_companion.overlap import near_duplicate_passages
+
+    passage = ("We train a looped transformer with shared parameters across depth and "
+               "measure accuracy as the number of recurrent steps grows at test time. ") * 6
+    data = near_duplicate_passages(passage, [("arxiv:1", passage), ("arxiv:2", "unrelated text")])
+    assert data["findings"], "the real detector must flag the copied passage"
+    detail = lane_detail("overlap", _lane(data), titles={"arxiv:1": "The Earlier Paper"})
+    assert [g["title"] for g in detail["groups"]] == ["The Earlier Paper"]
+    assert detail["groups"][0]["items"][0]["title"].startswith("We train a looped transformer")
+    assert detail["total"] == {"label": "papers compared", "n": 2}
+
+
+def test_overlap_with_nothing_to_compare_says_nothing_was_checked():
+    from research_companion.overlap import near_duplicate_passages
+
+    detail = lane_detail("overlap", _lane(near_duplicate_passages("some text here", [])))
+    assert detail["groups"] == []
+    assert any("nothing was checked" in n.lower() for n in detail["notes"])
+
+
+# -- venue rules ------------------------------------------------------------------------
+
+def test_venue_rules_separate_problems_from_rules_that_could_not_be_applied():
+    from research_companion.compliance import check_compliance
+    from research_companion.venues import get_venue
+
+    venue = get_venue("neurips")
+    data = check_compliance(venue, fulltext="Jane Doe, University of Somewhere. Short text.",
+                            sections=None, abstract=None, references=None, page_count=None)
+    detail = lane_detail("compliance", _lane(data))
+    by_status = {c["status"] for c in data["checks"]}
+    assert ("skipped" in _keys(detail)) == ("skipped" in by_status)
+    n_listed = sum(len(g["items"]) for g in detail["groups"])
+    assert n_listed == len(data["checks"])
+    skipped = sum(1 for c in data["checks"] if c["status"] == "skipped")
+    assert detail["total"] == {"label": "rules applied", "n": len(data["checks"]) - skipped}
+    assert data["disclaimer"] in detail["notes"]
+
+
+# -- declarations and reproducibility ---------------------------------------------------
+
+def test_declarations_list_what_was_found_and_what_is_expected_but_missing():
+    from research_companion.ethics import detect_declarations
+
+    data = detect_declarations("This work was supported by grant no. 12345.")
+    detail = lane_detail("ethics", _lane(data))
+    assert [i["title"] for i in _group(detail, "found")["items"]] == ["Funding"]
+    missing = [i["title"] for i in _group(detail, "missing_expected")["items"]]
+    assert "Conflict of interest" in missing and "Author contributions" in missing
+    assert detail["total"] == {"label": "declarations looked for", "n": 5}
+
+
+def test_reproducibility_lists_what_is_missing_and_the_links_found():
+    from research_companion.reproducibility import assess_reproducibility
+
+    data = assess_reproducibility("Code is available at https://github.com/example/repo .")
+    detail = lane_detail("reproducibility", _lane(data))
+    assert [i["title"] for i in _group(detail, "code_links")["items"]] == list(data["code_links"])
+    assert len(_group(detail, "missing")["items"]) == len(data["missing"])
+
+
+# -- the envelope -------------------------------------------------------------------------
+
+def test_a_failed_run_reports_its_error_and_no_findings():
+    detail = lane_detail("citation", {"ok": False, "error": "boom"})
+    assert detail["state"] == "failed" and detail["error"] == "boom" and detail["groups"] == []
+
+
+def test_an_agent_that_never_ran_says_so():
+    assert lane_detail("citation", None)["state"] == "not_run"
+
+
+def test_an_agent_without_a_results_view_has_no_detail():
+    assert has_detail("citation") and not has_detail("novelty")
+    assert lane_detail("novelty", _lane({"counts": {}})) is None
+
+
+def test_a_malformed_result_gives_no_groups_rather_than_a_guess():
+    detail = lane_detail("citation", _lane({"references": "not a list"}))
+    assert detail["groups"] == [] and detail["state"] == "done"
+
+
+@pytest.mark.parametrize("name,expected", [("citation", True), ("novelty", False)])
+def test_the_card_knows_whether_there_is_more_to_show(name, expected):
+    assert lane_summary(name, _lane({}))["has_detail"] is expected
+    assert "has_detail" not in lane_summary(name, None)
