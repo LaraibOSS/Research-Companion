@@ -38,3 +38,31 @@ def test_resolve_by_title_search_when_no_pmid():
 def test_resolve_none_when_search_empty():
     conn = PubMedConnector(esearch=lambda q, **kw: [], esummary=lambda ids: {})
     assert conn.resolve(Reference(title="nothing here")) is None
+
+
+def test_saving_the_ncbi_key_in_settings_makes_it_live_and_masks_it(tmp_path, monkeypatch):
+    """The key could only be set as an environment variable. Saved from the
+    Settings page it must reach the PubMed request and never be echoed back."""
+    from research_companion import settings
+    from research_companion.connectors import pubmed
+
+    monkeypatch.delenv("NCBI_API_KEY", raising=False)
+    assert "api_key" not in pubmed._api_params()
+    result = settings.update_settings({"keys": {"ncbi_api_key": "ncbi-secret-key-123"}},
+                                      env_path=tmp_path / ".env")
+    assert pubmed._api_params()["api_key"] == "ncbi-secret-key-123"
+    assert result["keys"]["ncbi_api_key"]["set"] is True
+    assert "ncbi-secret-key-123" not in str(result)
+    monkeypatch.delenv("NCBI_API_KEY", raising=False)
+
+
+def test_the_settings_page_has_a_field_for_the_ncbi_key():
+    from pathlib import Path
+
+    import research_companion
+
+    js = (Path(research_companion.__file__).parent / "lab" / "static" / "js" / "views"
+          / "settings.js").read_text(encoding="utf-8")
+    assert 'type="password" class="settings-input" id="s-ncbi-key"' in js
+    assert "ncbi_api_key: ncbiKey" in js
+    assert "The key is sent only to NCBI." in js

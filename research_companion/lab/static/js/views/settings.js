@@ -85,6 +85,7 @@ function _render(s) {
   const compatInfo    = keyInfo.openai_compatible_api_key || { set: false, masked: null };
   const openalexInfo  = keyInfo.openalex_api_key  || { set: false, masked: null };
   const s2Info        = keyInfo.s2_api_key        || { set: false, masked: null };
+  const ncbiInfo      = keyInfo.ncbi_api_key      || { set: false, masked: null };
   const fields = providerFields(s.provider || 'anthropic');
 
   _el.innerHTML = `
@@ -204,6 +205,16 @@ function _render(s) {
         share one allowance with everyone else and are often refused; a reference that needed
         it is then reported as <em>could not verify</em>. Request a key at
         <code>semanticscholar.org/product/api</code>. The key is sent only to Semantic Scholar.</span>
+    </div>
+    <div class="settings-field">
+      <label class="settings-label">NCBI (PubMed) API key</label>
+      <input type="password" class="settings-input" id="s-ncbi-key" autocomplete="new-password"
+        placeholder="${ncbiInfo.set ? 'Saved: ' + escapeHtml(ncbiInfo.masked || '****') + ' — type to replace' : 'optional'}">
+      <span class="settings-hint">Optional and free. Only used when the biomedical sources
+        (PubMed) are switched on below. Without a key, lookups are paced at about 3 a second;
+        with one, about 10 a second, so a long reference list is checked faster. Create one
+        in your NCBI account settings at <code>ncbi.nlm.nih.gov/account</code>.
+        The key is sent only to NCBI.</span>
     </div>
     <div class="settings-section-actions">
       <button class="btn btn-accent btn-sm" id="save-catalogues">Save</button>
@@ -479,6 +490,7 @@ function _wireEvents(s) {
     saveCatalogues.addEventListener('click', async () => {
       const openalexKey = _el.querySelector('#s-openalex-key').value.trim();
       const s2Key = _el.querySelector('#s-s2-key').value.trim();
+      const ncbiKey = _el.querySelector('#s-ncbi-key').value.trim();
       const formState = {
         provider: s.provider, model: s.model,
         theme: s.theme, accent: s.accent, density: s.density,
@@ -486,6 +498,7 @@ function _wireEvents(s) {
         anthropic_api_key: '', openai_api_key: '', hf_token: '',
         openalex_api_key: openalexKey,
         s2_api_key: s2Key,
+        ncbi_api_key: ncbiKey,
       };
       await _savePatch(formState, s, saveCatalogues);
     });

@@ -175,3 +175,15 @@ test('buildSettingsPatch leaves a blank Semantic Scholar key alone', () => {
   const formState = { provider: 'anthropic', openalex_api_key: '', s2_api_key: '' };
   assert.deepEqual(buildSettingsPatch(formState, original), {});
 });
+
+test('buildSettingsPatch sends a typed NCBI key in the keys block', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', ncbi_api_key: 'ncbi-key' };
+  assert.deepEqual(buildSettingsPatch(formState, original).keys, { ncbi_api_key: 'ncbi-key' });
+});
+
+test('buildSettingsPatch leaves a blank NCBI key alone', () => {
+  const original = { provider: 'anthropic' };
+  const formState = { provider: 'anthropic', ncbi_api_key: '' };
+  assert.deepEqual(buildSettingsPatch(formState, original), {});
+});
