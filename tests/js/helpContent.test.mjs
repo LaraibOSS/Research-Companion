@@ -80,3 +80,30 @@ test('timeline help explains how to read the page (the confusing tab)', () => {
   // and explain why some papers are missing
   assert.match(h.basedOn, /year/i);
 });
+
+test('every page the router can open has its own help entry', async () => {
+  // Read from main.js, so a new page cannot be added without help copy.
+  // Settings, Suggestions and Agents were missing from the list above, and
+  // the first two fell back to the generic entry.
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(
+    new URL('../../research_companion/lab/static/js/main.js', import.meta.url), 'utf8');
+  const routes = [...main.matchAll(/registerRoute\('\/([a-z]+)'/g)].map((m) => m[1]);
+  assert.ok(routes.length >= 15, `only found ${routes.length} routes`);
+  const ids = helpViewIds();
+  for (const r of routes) assert.ok(ids.includes(r), `missing help entry for "${r}"`);
+});
+
+test('Settings help says what is stored and that keys stay on this machine', () => {
+  const h = helpFor('settings');
+  assert.equal(h.title, 'Settings');
+  assert.match(h.what, /model provider/);
+  assert.match(h.basedOn, /this machine/);
+  assert.equal(h.aiUsed, false);
+});
+
+test('Suggestions help carries the verification disclaimer', () => {
+  const h = helpFor('suggestions');
+  assert.equal(h.title, 'Suggestions');
+  assert.equal(h.aiUsed, true);
+});
