@@ -24,6 +24,7 @@ import {
 } from '../gapHelpers.js';
 import { buildNoteRecord } from '../noteRecord.js';
 import { themeFromHash } from '../noteOriginHelpers.js';
+import { loadErrorHtml } from '../loadStateHelpers.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -32,6 +33,7 @@ import { themeFromHash } from '../noteOriginHelpers.js';
 let _el = null;
 let _unsubs = [];
 let _gaps = null;          // last fetched GET /api/gaps payload
+let _loadError = null;     // the error from the last failed fetch, else null
 let _sortCol = 'score';
 let _sortDir = 'desc';
 let _typeFilter = 'all';
@@ -61,18 +63,13 @@ export function mount(el) {
   _rows = [];
   _noteFor = null;
   _highlightTheme = themeFromHash(window.location.hash);
+  _gaps = null;
+  _loadError = null;
 
   el.innerHTML = `<div class="gaps-view"><div class="gaps-loading muted">Loading gaps…</div></div>`;
 
   // Subscribe to gaps_updated SSE events (same 'gaps' topic the timeline uses)
-  _unsubs.push(store.subscribe(['gaps'], async () => {
-    try {
-      _gaps = await api.getGaps();
-    } catch (err) {
-      console.warn('[gaps] refetch failed:', err);
-    }
-    _render();
-  }));
+  _unsubs.push(store.subscribe(['gaps'], _fetch));
 
   _fetch();
 }
@@ -87,10 +84,14 @@ export function unmount() {
 // Data fetching
 // ---------------------------------------------------------------------------
 
+// A failed fetch keeps whatever was loaded before and records the error, so
+// the page can say "could not be loaded" instead of drawing "no gaps".
 async function _fetch() {
   try {
     _gaps = await api.getGaps();
+    _loadError = null;
   } catch (err) {
+    _loadError = err;
     console.warn('[gaps] fetch failed:', err);
   }
   _render();
@@ -111,8 +112,21 @@ function _render() {
   const filtered = filterGapThemes(rows, { type: _typeFilter, status: _statusFilter });
   const sorted = sortGapThemes(filtered, _sortCol, _sortDir);
 
+  // Never loaded and the request failed: there is nothing to count or filter,
+  // and the empty state ("Add papers, then Refresh") would be untrue.
+  if (_loadError && !_gaps) {
+    _el.innerHTML = `
+      <div class="gaps-view">
+        <div class="gaps-header"><div class="gaps-header-main"><h2>Gaps</h2></div></div>
+        ${loadErrorHtml({ what: 'Your gaps', error: _loadError })}
+      </div>`;
+    _bindRetry();
+    return;
+  }
+
   _el.innerHTML = `
     <div class="gaps-view">
+      ${loadErrorHtml({ what: 'Your gaps', error: _loadError, stale: true, failed: !!_loadError })}
       <div class="gaps-header">
         <div class="gaps-header-main">
           <h2>Gaps <span class="gaps-count">${escapeHtml(String(sorted.length))}</span></h2>
@@ -227,8 +241,14 @@ function _rowHtml(r) {
 // Event binding
 // ---------------------------------------------------------------------------
 
+function _bindRetry() {
+  const btn = _el && _el.querySelector('.load-retry-btn');
+  if (btn) btn.addEventListener('click', _fetch);
+}
+
 function _bindEvents() {
   if (!_el) return;
+  _bindRetry();
 
   _el.querySelectorAll('[data-type-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
