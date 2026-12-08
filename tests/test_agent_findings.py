@@ -167,6 +167,51 @@ def test_overlap_with_nothing_to_compare_says_nothing_was_checked():
     assert any("nothing was checked" in n.lower() for n in detail["notes"])
 
 
+def _overlap_data_with_setting(monkeypatch, *, resolver, **settings_over):
+    """The overlap result as the real agent hook produces it."""
+    from research_companion.agents.overlap import OverlapAgent
+    from research_companion.overlap import near_duplicate_passages
+    from research_companion.settings import DEFAULTS
+
+    monkeypatch.setattr("research_companion.settings.get_settings",
+                        lambda: {**DEFAULTS, **settings_over})
+    monkeypatch.setattr("research_companion.embed.resolve_embedder", resolver)
+    lexical = near_duplicate_passages("some text here " * 40,
+                                      [("arxiv:1", "other words entirely " * 40)])
+    return OverlapAgent._maybe_semantic("p", ["arxiv:1"], lexical)
+
+
+def test_overlap_says_reworded_passages_are_not_looked_for_by_default(monkeypatch):
+    data = _overlap_data_with_setting(monkeypatch, resolver=lambda **kw: None)
+    detail = lane_detail("overlap", _lane(data))
+    assert ("Looks for matching wording only. Reworded passages are not looked for."
+            in detail["notes"])
+
+
+def test_overlap_says_when_the_reworded_passage_check_was_on_but_did_not_run(monkeypatch):
+    data = _overlap_data_with_setting(monkeypatch, resolver=lambda **kw: None,
+                                      semantic_overlap=True)
+    detail = lane_detail("overlap", _lane(data))
+    assert (
+        "The check for reworded passages is switched on but did not run: no embedding "
+        "model is available on this machine, and using a remote one is not allowed. "
+        "Only matching wording was checked." in detail["notes"])
+    assert not any("not looked for" in n for n in detail["notes"])
+    assert detail["headline"].endswith("the check for reworded passages did not run.")
+
+
+def test_overlap_says_when_the_reworded_passage_check_ran(monkeypatch):
+    monkeypatch.setattr(
+        "research_companion.semoverlap.collect_semantic_findings",
+        lambda *a, **kw: {"findings": [], "summary": {"n_passages": 0, "papers": [],
+                                                      "max_score": 0.0, "text": "none"}})
+    data = _overlap_data_with_setting(
+        monkeypatch, resolver=lambda **kw: (lambda texts: [], "local"),
+        semantic_overlap=True)
+    detail = lane_detail("overlap", _lane(data))
+    assert "Reworded passages were also looked for: 0 found." in detail["notes"]
+
+
 # -- venue rules ------------------------------------------------------------------------
 
 def test_venue_rules_separate_problems_from_rules_that_could_not_be_applied():

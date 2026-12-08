@@ -27,12 +27,48 @@ def test_off_returns_lexical_unchanged_and_never_resolves(monkeypatch):
     assert calls == []  # resolve_embedder truly never invoked
 
 
-def test_no_backend_silently_skips(monkeypatch):
+def test_no_backend_is_reported_as_not_run(monkeypatch):
+    """Was `test_no_backend_silently_skips`, which pinned the result being the
+    lexical one untouched. Switched on and unable to run, the pass left a
+    result identical to "ran and found nothing". It now says it did not run."""
     monkeypatch.setattr("research_companion.settings.get_settings",
                         lambda: _settings(semantic_overlap=True))
     monkeypatch.setattr("research_companion.embed.resolve_embedder",
                         lambda **kw: None)
-    assert OverlapAgent._maybe_semantic("p", ["q"], LEXICAL) is LEXICAL
+    out = OverlapAgent._maybe_semantic("p", ["q"], LEXICAL)
+    assert out["findings"] == LEXICAL["findings"]
+    assert out["summary"]["paraphrase"] == {
+        "state": "not_run",
+        "reason": "no embedding model is available on this machine, "
+                  "and using a remote one is not allowed",
+    }
+    assert out["summary"]["text"] == "none; the check for reworded passages did not run"
+    assert "paraphrase" not in LEXICAL["summary"], "the input must not be changed"
+
+
+def test_no_backend_with_remote_allowed_gives_the_other_reason(monkeypatch):
+    monkeypatch.setattr("research_companion.settings.get_settings",
+                        lambda: _settings(semantic_overlap=True,
+                                          semantic_overlap_allow_remote=True))
+    monkeypatch.setattr("research_companion.embed.resolve_embedder",
+                        lambda **kw: None)
+    out = OverlapAgent._maybe_semantic("p", ["q"], LEXICAL)
+    assert out["summary"]["paraphrase"]["reason"] == (
+        "no embedding model is available on this machine, "
+        "and no token is set for the remote one")
+
+
+def test_a_pass_that_ran_says_so(monkeypatch):
+    monkeypatch.setattr("research_companion.settings.get_settings",
+                        lambda: _settings(semantic_overlap=True))
+    monkeypatch.setattr("research_companion.embed.resolve_embedder",
+                        lambda **kw: (lambda texts: [], "local"))
+    monkeypatch.setattr(
+        "research_companion.semoverlap.collect_semantic_findings",
+        lambda *a, **kw: {"findings": [], "summary": {"n_passages": 0, "papers": [],
+                                                      "max_score": 0.0, "text": "none"}})
+    out = OverlapAgent._maybe_semantic("p", ["q"], LEXICAL)
+    assert out["summary"]["paraphrase"] == {"state": "ran", "backend": "local"}
 
 
 def test_on_merges_semantic_findings(monkeypatch):
@@ -63,7 +99,12 @@ def test_any_failure_falls_back_to_lexical(monkeypatch):
         raise RuntimeError("model exploded")
     monkeypatch.setattr("research_companion.semoverlap.collect_semantic_findings",
                         _boom)
-    assert OverlapAgent._maybe_semantic("p", ["q"], LEXICAL) is LEXICAL
+    # Still falls back to the lexical findings and never raises, but no longer
+    # returns the lexical result untouched: it records that the pass failed.
+    out = OverlapAgent._maybe_semantic("p", ["q"], LEXICAL)
+    assert out["findings"] == LEXICAL["findings"]
+    assert out["summary"]["paraphrase"] == {
+        "state": "not_run", "reason": "the embedding step failed (RuntimeError)"}
 
 
 def test_explicit_zero_threshold_not_replaced_by_default(monkeypatch):

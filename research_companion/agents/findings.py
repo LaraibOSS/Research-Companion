@@ -175,6 +175,19 @@ def _statsoundness(d: dict, _titles: dict) -> dict:
 
 # -- overlap ------------------------------------------------------------------------
 
+def _paraphrase_note(summary: dict) -> str:
+    """What was and was not looked for. No reworded passages found is only a
+    result when that pass actually ran."""
+    p = summary.get("paraphrase") if isinstance(summary.get("paraphrase"), dict) else {}
+    if p.get("state") == "ran":
+        return f"Reworded passages were also looked for: {_n(summary.get('n_semantic'))} found."
+    if p.get("state") == "not_run":
+        reason = str(p.get("reason") or "the reason was not recorded")
+        return ("The check for reworded passages is switched on but did not run: "
+                f"{reason}. Only matching wording was checked.")
+    return "Looks for matching wording only. Reworded passages are not looked for."
+
+
 def _overlap(d: dict, titles: dict) -> dict:
     findings = _dicts(d.get("findings"))
     s = d.get("summary") if isinstance(d.get("summary"), dict) else {}
@@ -192,6 +205,7 @@ def _overlap(d: dict, titles: dict) -> dict:
                      "nothing was checked.")
     else:
         notes.append("Compared with the papers in your library only, not with the web.")
+        notes.append(_paraphrase_note(s))
     return {
         "counts": [{"label": "passages flagged", "n": len(findings)}],
         "total": {"label": "papers compared", "n": compared},

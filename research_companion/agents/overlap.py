@@ -49,28 +49,57 @@ class OverlapAgent(Agent):
 
     @staticmethod
     def _maybe_semantic(paper_id: str, corpus_ids: list[str], lexical: dict) -> dict:
-        """Opt-in paraphrase pass. Off / no backend / any failure -> lexical
-        result returned untouched: the always-on lane never crashes and its
-        default output is byte-identical to the lexical-only detector."""
+        """Opt-in paraphrase pass.
+
+        Off -> the lexical result returned untouched, so the default output
+        is byte-identical to the lexical-only detector.
+
+        On -> the result says what happened in ``summary["paraphrase"]``:
+        ``{"state": "ran", "backend": ...}`` or ``{"state": "not_run",
+        "reason": ...}``. A pass that was asked for and could not run used to
+        leave a result identical to one that ran and found nothing. The lane
+        still never crashes: the lexical findings are kept either way.
+        """
         try:
             from research_companion import embed, semoverlap, settings
 
             s = settings.get_settings()
             if not s.get("semantic_overlap"):
                 return lexical
+        except Exception:
+            # Cannot tell whether the pass was asked for; nothing to report.
+            return lexical
+        try:
+            allow_remote = bool(s.get("semantic_overlap_allow_remote"))
             model = s.get("embed_model") or embed.DEFAULT_EMBED_MODEL
-            resolved = embed.resolve_embedder(
-                model=model,
-                allow_remote=bool(s.get("semantic_overlap_allow_remote")))
+            resolved = embed.resolve_embedder(model=model, allow_remote=allow_remote)
             if resolved is None:
-                return lexical
-            embed_fn, _label = resolved
+                return _paraphrase_not_run(
+                    lexical,
+                    "no embedding model is available on this machine, and "
+                    + ("no token is set for the remote one" if allow_remote
+                       else "using a remote one is not allowed"))
+            embed_fn, label = resolved
             raw_threshold = s.get("semantic_overlap_threshold")
             threshold = float(raw_threshold if raw_threshold is not None
                               else semoverlap.DEFAULT_SEMANTIC_THRESHOLD)
             semantic = semoverlap.collect_semantic_findings(
                 paper_id, corpus_ids, embed_fn=embed_fn, embed_model=model,
                 threshold=threshold)
-            return semoverlap.merge_overlap_results(lexical, semantic)
-        except Exception:
-            return lexical
+            merged = semoverlap.merge_overlap_results(lexical, semantic)
+            merged["summary"]["paraphrase"] = {"state": "ran", "backend": label}
+            return merged
+        except Exception as exc:
+            return _paraphrase_not_run(
+                lexical, f"the embedding step failed ({type(exc).__name__})")
+
+
+def _paraphrase_not_run(lexical: dict, reason: str) -> dict:
+    """A copy of the lexical result that records the paraphrase pass was asked
+    for and did not run. The summary line says so too, because that line is the
+    card's headline."""
+    summary = dict(lexical.get("summary") or {})
+    summary["paraphrase"] = {"state": "not_run", "reason": reason}
+    text = summary.get("text") or "no near-duplicate passages found"
+    summary["text"] = f"{text}; the check for reworded passages did not run"
+    return {**lexical, "summary": summary}

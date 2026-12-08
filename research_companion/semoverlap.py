@@ -147,7 +147,8 @@ def merge_overlap_results(lexical: dict, semantic: dict) -> dict:
     Lexical findings are tagged ``method: "lexical"``. A semantic finding whose
     char range overlaps a LEXICAL finding for the same matched paper is dropped
     (that region is already surfaced); semantic-vs-semantic overlaps are kept.
-    ``summary`` is recomputed and gains ``n_semantic``.
+    ``summary`` is recomputed and gains ``n_semantic``; the lexical
+    ``n_compared`` (how many papers were compared) is carried over.
     """
     lex = [dict(f, method=f.get("method", "lexical"))
            for f in lexical.get("findings", []) or []]
@@ -171,16 +172,18 @@ def merge_overlap_results(lexical: dict, semantic: dict) -> dict:
         if sem:
             text += f" ({len(sem)} paraphrased)"
 
-    return {
-        "findings": findings,
-        "summary": {
-            "n_passages": len(findings),
-            "papers": sorted(by_paper),
-            "max_score": round(max(by_paper.values()), 4) if by_paper else 0.0,
-            "text": text,
-            "n_semantic": len(sem),
-        },
+    summary = {
+        "n_passages": len(findings),
+        "papers": sorted(by_paper),
+        "max_score": round(max(by_paper.values()), 4) if by_paper else 0.0,
+        "text": text,
+        "n_semantic": len(sem),
     }
+    # The denominator. It was dropped here, so a merged result read as
+    # "compared with no papers" to anything that reports how many were checked.
+    if "n_compared" in (lexical.get("summary") or {}):
+        summary["n_compared"] = lexical["summary"]["n_compared"]
+    return {"findings": findings, "summary": summary}
 
 
 def collect_semantic_findings(
