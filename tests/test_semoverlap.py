@@ -152,3 +152,16 @@ def test_collect_semantic_findings_orchestrates(monkeypatch):
     assert len(res["findings"]) == 1
     assert res["findings"][0]["matched_paper_id"] == "lib:1"
     assert res["findings"][0]["method"] == "semantic"
+
+
+def test_merge_keeps_how_many_papers_were_compared():
+    """The merged summary dropped `n_compared`, so the results panel said
+    "no other papers to compare with" for a run that compared several."""
+    from research_companion.overlap import near_duplicate_passages
+    from research_companion.semoverlap import merge_overlap_results
+
+    lexical = near_duplicate_passages("some text here " * 40,
+                                      [("a:1", "other words " * 40), ("a:2", "more words " * 40)])
+    assert lexical["summary"]["n_compared"] == 2
+    merged = merge_overlap_results(lexical, {"findings": [], "summary": {}})
+    assert merged["summary"]["n_compared"] == 2
