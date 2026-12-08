@@ -20,6 +20,7 @@ import { onGraphDeltas } from '../sse.js';
 import { viewRowModel } from '../viewsHelpers.js';
 import { showToast } from '../components/toast.js';
 import { explainerBanner } from '../components/explainer.js';
+import { loadErrorHtml } from '../loadStateHelpers.js';
 
 // Inject mapping into the engine (avoids circular deps)
 graphEngine.setMapping({ nodeToVis, edgeToVis });
@@ -32,6 +33,8 @@ let _mounted = false;
 let _leftPanel = null;
 let _detailPanel = null;
 let _liveBadge = null;
+let _loadError = null;     // error from the last failed GET /api/graph
+let _loadErrorEl = null;   // its floating notice on the canvas
 let _statsEl = null;
 let _sectionListEl = null;
 let _activeSectionId = null;
@@ -166,7 +169,7 @@ export function mount(_el) {
   // Draft mode is entered only AFTER the snapshot lands, otherwise loadSnapshot()
   // would clobber the synthetic section nodes and pinned positions.
   _loadInitialGraph().then(() => {
-    if (_mounted && _mode === 'draft') _enterDraftMode();
+    if (_mounted && !_loadError && _mode === 'draft') _enterDraftMode();
   });
   _loadSections();
   _loadViews();
@@ -196,7 +199,10 @@ export function unmount() {
     if (_liveBadge && _liveBadge.parentNode === canvas) canvas.removeChild(_liveBadge);
     if (_viewChipEl && _viewChipEl.parentNode === canvas) canvas.removeChild(_viewChipEl);
     if (_modeToggleEl && _modeToggleEl.parentNode === canvas) canvas.removeChild(_modeToggleEl);
+    if (_loadErrorEl && _loadErrorEl.parentNode === canvas) canvas.removeChild(_loadErrorEl);
   }
+  _loadErrorEl = null;
+  _loadError = null;
   _leftPanel = null;
   _detailPanel = null;
   _liveBadge = null;
@@ -258,9 +264,43 @@ async function _loadInitialGraph() {
     const { draftId } = store.getState();
     graphEngine.setDraftPaperId(draftId);
     graphEngine.loadSnapshot(graphJson, draftId);
+    _loadError = null;
+    _renderLoadError();
     _updateStats();
   } catch (err) {
+    _loadError = err;
     console.warn('[graph] failed to load initial graph:', err);
+    _renderLoadError();
+    _updateStats();
+  }
+}
+
+/** How many nodes the shared engine holds (it outlives the view). */
+function _nodeCount() {
+  const nodesDS = graphEngine.getNodesDataSet();
+  return nodesDS ? nodesDS.get().length : 0;
+}
+
+// An empty canvas with "nodes 0" reads as an empty library. When the request
+// failed, a notice on the canvas says so and offers a retry.
+function _renderLoadError() {
+  const canvas = document.getElementById('graph-canvas');
+  if (_loadErrorEl && _loadErrorEl.parentNode) _loadErrorEl.parentNode.removeChild(_loadErrorEl);
+  _loadErrorEl = null;
+  if (!_loadError || !canvas || !_mounted) return;
+  _loadErrorEl = document.createElement('div');
+  _loadErrorEl.className = 'graph-load-error';
+  _loadErrorEl.innerHTML = loadErrorHtml({
+    what: 'The graph', error: _loadError, stale: _nodeCount() > 0,
+  });
+  canvas.appendChild(_loadErrorEl);
+  const btn = _loadErrorEl.querySelector('.load-retry-btn');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      _loadInitialGraph().then(() => {
+        if (_mounted && !_loadError && _mode === 'draft' && !_draftModeActive) _enterDraftMode();
+      });
+    });
   }
 }
 
@@ -1004,6 +1044,11 @@ function _updateStats() {
   if (!_statsEl) return;
   const nodesDS = graphEngine.getNodesDataSet();
   const edgesDS = graphEngine.getEdgesDataSet();
+  // Zero counts after a failed load would be a claim about the library.
+  if (_loadError && (!nodesDS || nodesDS.get().length === 0)) {
+    _statsEl.textContent = 'graph not loaded';
+    return;
+  }
   if (!nodesDS || !edgesDS) return;
   const nodes = nodesDS.get();
   const edges = edgesDS.get();

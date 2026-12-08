@@ -28,6 +28,7 @@ import {
 } from '../reportHelpers.js';
 import { claimAuditBadge, claimAuditSummaryLine, CLAIM_AUDIT_DISCLAIMER } from '../claimAuditHelpers.js';
 import { tip } from '../glossary.js';
+import { loadErrorHtml } from '../loadStateHelpers.js';
 
 // RCS stance vocab (supports/contradicts/neutral, Report Evidence Scoring
 // / RCS, 2e-2) -> a badge color, keyed directly by the rcs stanceSlug
@@ -49,6 +50,7 @@ let _report = null;      // last fetched GET /api/report payload
 let _generating = false;
 let _jobDetail = '';
 let _error = null;
+let _loadError = null;     // error from the last failed GET /api/report
 let _scoring = false;         // Report Evidence Scoring (RCS, 2e-2)
 let _scoreDetail = '';
 let _scoreError = null;
@@ -77,6 +79,7 @@ export function mount(el) {
   _generating = false;
   _jobDetail = '';
   _error = null;
+  _loadError = null;
   _scoring = false;
   _scoreDetail = '';
   _scoreError = null;
@@ -116,11 +119,7 @@ export function mount(el) {
   }));
 
   _unsubs.push(store.subscribe(['report'], async () => {
-    try {
-      _report = await api.getReport();
-    } catch (err) {
-      console.warn('[report] refetch failed:', err);
-    }
+    await _loadReport();
     _syncPlanFromReport();
     _render();
   }));
@@ -143,12 +142,21 @@ export function unmount() {
 // Data fetching
 // ---------------------------------------------------------------------------
 
-async function _fetch() {
+// The server answers 200 with an empty report when none exists, so a throw
+// here is a real fault. It is kept, so the page does not draw "no report yet"
+// over a report that exists but could not be fetched.
+async function _loadReport() {
   try {
     _report = await api.getReport();
+    _loadError = null;
   } catch (err) {
+    _loadError = err;
     console.warn('[report] fetch failed:', err);
   }
+}
+
+async function _fetch() {
+  await _loadReport();
   // Non-fatal: an absent or failed audit just means no badges.
   try {
     const data = await api.getClaimAudit('report');
@@ -524,6 +532,7 @@ function _render() {
         </button>
       </div>
       <p class="report-cost-line muted">${escapeHtml(costLine)}</p>
+      ${loadErrorHtml({ what: 'The report', error: _loadError, stale: !!_report, failed: !!_loadError })}
       ${_auditError ? `<div class="report-error">${escapeHtml(_auditError)}</div>` : ''}
       ${_auditSummaryHtml()}
       ${_planError ? `<div class="report-error report-plan-error">${escapeHtml(_planError)}</div>` : ''}
@@ -545,7 +554,9 @@ function _render() {
         <p class="report-coverage-caption muted">${coverageCaption}</p>
       ` : ''}
       <div class="report-body">
-        ${!_generating && models.length === 0 ? _emptyHtml() : models.map((m, i) => _sectionHtml(m, i)).join('')}
+        ${!_generating && models.length === 0
+          ? (_loadError && !_report ? '' : _emptyHtml())
+          : models.map((m, i) => _sectionHtml(m, i)).join('')}
       </div>
     </div>`;
 
@@ -669,6 +680,9 @@ function _sectionHtml(m, sectionIndex) {
 
 function _bindEvents() {
   if (!_el) return;
+
+  const retryBtn = _el.querySelector('.load-retry-btn');
+  if (retryBtn) retryBtn.addEventListener('click', () => { _fetch(); });
 
   const btn = _el.querySelector('.report-generate-btn');
   if (btn) btn.addEventListener('click', () => { _generate(); });

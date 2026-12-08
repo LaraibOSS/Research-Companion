@@ -21,6 +21,7 @@ import { showToast }      from '../components/toast.js';
 import { explainerBanner } from '../components/explainer.js';
 import { tip } from '../glossary.js';
 import { TIMELINE_HOWTO, TIMELINE_KINDS, hiddenPapersNote } from '../timelineGuide.js';
+import { loadErrorHtml } from '../loadStateHelpers.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -30,6 +31,8 @@ let _el          = null;     // mount root
 let _unsubs      = [];       // store unsubscribers
 let _temporal    = null;     // last fetched temporal data
 let _gaps        = null;     // last fetched gaps overview
+let _loadError   = null;     // error from the last failed timeline fetch
+let _gapsError   = null;     // error from the last failed gaps fetch
 let _hiddenKinds = new Set();
 let _showGaps    = true;
 let _selectedGap = null;     // { gap, paperEntry, inDraft }
@@ -52,6 +55,8 @@ export function mount(el) {
   _hiddenKinds.clear();
   _showGaps    = true;
   _selectedGap = null;
+  _loadError   = null;
+  _gapsError   = null;
 
   // Explainer banner (shown once until dismissed, via component)
   const banner = explainerBanner(
@@ -72,7 +77,9 @@ export function mount(el) {
   _unsubs.push(store.subscribe(['gaps'], async () => {
     try {
       _gaps = await api.getGaps();
+      _gapsError = null;
     } catch (err) {
+      _gapsError = err;
       console.warn('[timeline] gaps refetch failed:', err);
     }
     _render();
@@ -94,16 +101,47 @@ export function unmount() {
 // Data fetching
 // ---------------------------------------------------------------------------
 
+// The two requests are settled separately. With Promise.all a gaps fault
+// blanked the whole timeline, and either fault drew the "papers need years"
+// empty state, which is a statement about the library, not about the request.
 async function _fetchAll() {
-  try {
-    [_temporal, _gaps] = await Promise.all([
-      api.getTemporal(),
-      api.getGaps(),
-    ]);
-  } catch (err) {
+  const [temporal, gaps] = await Promise.allSettled([
+    api.getTemporal(),
+    api.getGaps(),
+  ]);
+  if (temporal.status === 'fulfilled') {
+    _temporal = temporal.value;
+    _loadError = null;
+  } else {
+    const err = temporal.reason;
+    _loadError = err;
     console.warn('[timeline] fetch failed:', err);
   }
+  if (gaps.status === 'fulfilled') {
+    _gaps = gaps.value;
+    _gapsError = null;
+  } else {
+    _gapsError = gaps.reason;
+    console.warn('[timeline] gaps fetch failed:', gaps.reason);
+  }
   _render();
+}
+
+function _bindRetry() {
+  if (!_el) return;
+  _el.querySelectorAll('.load-retry-btn').forEach(btn => {
+    btn.addEventListener('click', _fetchAll);
+  });
+}
+
+// Notices for a failed request while a timeline is still on screen. No
+// diamonds must not read as "no open gaps" when the gaps request failed.
+function _noticesHtml() {
+  return loadErrorHtml({ what: 'The timeline', error: _loadError, stale: true, failed: !!_loadError })
+    + loadErrorHtml({
+      what: 'Gaps', error: _gapsError, stale: !!_gaps, failed: !!_gapsError,
+      note: _gaps ? '' : 'No gap markers are drawn.',
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -112,6 +150,20 @@ async function _fetchAll() {
 
 function _render() {
   if (!_el) return;
+
+  // The timeline itself never loaded: say so instead of the empty state.
+  const notices = _el.querySelector('.tl-notices');
+  if (_loadError && !_temporal) {
+    if (notices) notices.innerHTML = '';
+    _el.querySelector('.tl-body').innerHTML =
+      loadErrorHtml({ what: 'The timeline', error: _loadError });
+    _bindRetry();
+    return;
+  }
+  // Own strip above the canvas, so the canvas layout is not disturbed. Set
+  // before the empty-state return: a gaps fault matters there too.
+  if (notices) notices.innerHTML = _noticesHtml();
+  _bindRetry();
 
   const layout = layoutTimeline(_temporal, _gaps, OPTS);
 
@@ -298,6 +350,7 @@ function _skeletonHtml() {
         <button class="tl-refresh-gaps-btn btn-sm btn-secondary">Refresh gaps</button>
       </div>
       ${_guideHtml()}
+      <div class="tl-notices"></div>
       <div class="tl-body tl-skeleton">
         <div class="tl-skel-lane"></div>
         <div class="tl-skel-lane"></div>

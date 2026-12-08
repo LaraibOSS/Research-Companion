@@ -7666,3 +7666,34 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .home-next-cost-badge.is-model   { color: var(--color-warn); }
 .home-next-model { color: var(--color-fg-dim); font-style: italic; }
 .home-next-go { margin-top: var(--space-1); }
+
+/* ---------------------------------------------------------------------------
+ * A page whose data could not be fetched (loadStateHelpers.js). Shown instead
+ * of the page's empty state: a failed request is not an empty library.
+ * --------------------------------------------------------------------------- */
+.load-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-fail);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  color: var(--color-fg);
+}
+.load-error-text { flex: 1 1 260px; }
+.load-error--stale { border-color: var(--color-warn); }
+.tl-notices { padding: 0 var(--space-4); }
+.tl-notices:empty { display: none; }
+.tl-body > .load-error { margin: var(--space-4); }
+.graph-load-error {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  z-index: 5;
+}
+.graph-load-error .load-error { margin: 0; }
