@@ -7697,3 +7697,10 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
   z-index: 5;
 }
 .graph-load-error .load-error { margin: 0; }
+
+/* What a paid button costs, said before the click (costNotes.js). */
+.cost-note {
+  font-size: var(--text-xs);
+  margin: var(--space-1) 0 var(--space-2);
+}
+.converse-panel .cost-note { padding: 0 var(--space-3); margin-bottom: var(--space-1); }

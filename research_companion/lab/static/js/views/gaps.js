@@ -15,6 +15,7 @@
 import * as store from '../store.js';
 import * as api from '../api.js';
 import { escapeHtml } from '../format.js';
+import { costNoteHtml } from '../costNotes.js';
 import { showToast } from '../components/toast.js';
 import {
   gapThemeRowModel,
@@ -132,6 +133,7 @@ function _render() {
           <h2>Gaps <span class="gaps-count">${escapeHtml(String(sorted.length))}</span></h2>
           <p class="muted">Research gaps synthesized across your library — what's missing, and whether it's still open.</p>
           ${_coverageHtml()}
+          ${costNoteHtml('gaps')}
         </div>
         <button class="btn btn-secondary btn-sm gaps-refresh-btn">Refresh gaps</button>
       </div>

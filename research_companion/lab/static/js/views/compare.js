@@ -14,6 +14,7 @@
 import * as api from '../api.js';
 import * as store from '../store.js';
 import { escapeHtml } from '../format.js';
+import { costNoteHtml } from '../costNotes.js';
 import { showToast } from '../components/toast.js';
 import { KIND_COLORS } from '../graph/mapping.js';
 import { explainerBanner } from '../components/explainer.js';
@@ -150,6 +151,7 @@ function _render() {
         <button id="cmp-btn" class="btn btn-accent">Compare</button>
         <datalist id="cmp-papers-list">${optionsHtml}</datalist>
       </div>
+      ${costNoteHtml('compare')}
       <div id="cmp-error" class="compare-error" style="display:none"></div>
       <div id="cmp-result" class="compare-result"></div>
     </div>
