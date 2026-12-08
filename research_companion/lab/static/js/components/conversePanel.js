@@ -11,6 +11,7 @@
  */
 
 import { escapeHtml } from '../format.js';
+import { costNoteHtml } from '../costNotes.js';
 import { renderAnswerHtml, renderUnverifiedHtml } from '../answerHtml.js';
 import { attachCiteHandlers } from './citeMiniCard.js';
 import { showToast } from './toast.js';
@@ -335,6 +336,7 @@ function _renderPanel() {
     <div class="converse-body" id="converse-body">
       ${messagesHtml || '<div class="converse-empty muted">Ask anything about your research.</div>'}
     </div>
+    ${costNoteHtml('converse')}
     <div class="converse-footer">
       <textarea
         id="converse-input"

@@ -17,6 +17,7 @@ import * as store from '../store.js';
 import * as api from '../api.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from '../format.js';
+import { costNote } from '../costNotes.js';
 import { buildNoteRecord } from '../noteRecord.js';
 import {
   buildReaderModel,
@@ -811,7 +812,7 @@ function _renderSimplifiedPane(pane, detail) {
     const provenanceParts = ['AI-simplified'];
     if (rewrite.model) provenanceParts.push(escapeHtml(rewrite.model));
     if (resp.provider_configured) {
-      provenanceParts.push('<button type="button" class="btn btn-sm btn-simplify-further">Regenerate</button>');
+      provenanceParts.push('<button type="button" class="btn btn-sm btn-simplify-further" title="' + escapeHtml(costNote('simplify')) + '">Regenerate</button>');
     }
     // The toggle only makes sense when there's an auto extraction to show —
     // a rewrite can outlive its extraction cache (e.g. a prompt-sha bump
@@ -830,7 +831,7 @@ function _renderSimplifiedPane(pane, detail) {
   // isn't the thing on screen (its own provenance line above already carries
   // the button, relabeled "Regenerate").
   const standaloneButtonHtml = (displayState.view !== 'rewrite' && displayState.showButton)
-    ? `<div class="simplified-actions"><button type="button" class="btn btn-sm btn-simplify-further">Simplify further</button></div>`
+    ? `<div class="simplified-actions"><button type="button" class="btn btn-sm btn-simplify-further" title="${escapeHtml(costNote('simplify'))}">Simplify further</button></div>`
     : '';
 
   pane.innerHTML = bodyHtml + standaloneButtonHtml;

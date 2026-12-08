@@ -15,6 +15,7 @@
 import * as store  from '../store.js';
 import * as api    from '../api.js';
 import { escapeHtml } from '../format.js';
+import { costNote } from '../costNotes.js';
 import { KIND_COLORS } from '../graph/mapping.js';
 import { layoutTimeline } from '../timeline/layout.js';
 import { showToast }      from '../components/toast.js';
@@ -347,7 +348,7 @@ function _skeletonHtml() {
             <span class="tl-diamond tl-diamond-draft"></span> Your draft ★
           </span>
         </div>
-        <button class="tl-refresh-gaps-btn btn-sm btn-secondary">Refresh gaps</button>
+        <button class="tl-refresh-gaps-btn btn-sm btn-secondary" title="${escapeHtml(costNote('gaps'))}">Refresh gaps</button>
       </div>
       ${_guideHtml()}
       <div class="tl-notices"></div>

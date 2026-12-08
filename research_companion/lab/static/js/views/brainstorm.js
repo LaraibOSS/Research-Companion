@@ -20,6 +20,7 @@
 
 import * as api from '../api.js';
 import { escapeHtml } from '../format.js';
+import { costNote, costNoteHtml } from '../costNotes.js';
 import { showToast } from '../components/toast.js';
 import { ensureActiveResearch } from '../researchGuard.js';
 import {
@@ -552,6 +553,8 @@ function _directionsSectionHtml() {
         <button id="brainstorm-directions-btn" class="btn btn-accent"${enabled ? '' : ' disabled'}>Generate directions</button>
       </div>
       <p class="brainstorm-directions-intro muted">${escapeHtml(DIRECTIONS_INTRO)}</p>
+      ${costNoteHtml('directions')}
+      ${_rawDirections.length > 0 ? costNoteHtml('directionActions') : ''}
       ${noticeHtml}
       ${provHtml}
       <div class="brainstorm-directions-body">
@@ -601,7 +604,7 @@ function _directionCardHtml(m) {
 
 function _noveltyPanelHtml(directionId, state) {
   if (!state) {
-    return `<button class="btn btn-sm brainstorm-novelty-btn" data-direction-id="${escapeHtml(directionId)}">Check novelty</button>`;
+    return `<button class="btn btn-sm brainstorm-novelty-btn" data-direction-id="${escapeHtml(directionId)}" title="${escapeHtml(costNote('novelty'))}">Check novelty</button>`;
   }
   if (state.loading) {
     return '<span class="muted brainstorm-novelty-loading">Checking novelty&hellip;</span>';
@@ -684,7 +687,7 @@ function _scaffoldPanelHtml(directionId, state) {
         <a class="btn btn-sm brainstorm-scaffold-open-btn" href="${escapeHtml(model.openDraftRoute || '#/draft')}">Open draft</a>
       </div>`;
   }
-  return `<button class="btn btn-sm brainstorm-scaffold-btn" data-direction-id="${escapeHtml(directionId)}">Draft this direction</button>`;
+  return `<button class="btn btn-sm brainstorm-scaffold-btn" data-direction-id="${escapeHtml(directionId)}" title="${escapeHtml(costNote('scaffold'))}">Draft this direction</button>`;
 }
 
 async function _scaffoldDraft(directionId) {
@@ -984,6 +987,7 @@ function _briefSectionHtml() {
         <h3>Brief</h3>
         <button id="brainstorm-brief-btn" class="btn btn-accent btn-sm"${(enabled && !_briefLoading) ? '' : ' disabled'}>${escapeHtml(btnLabel)}</button>
       </div>
+      ${costNoteHtml('brief')}
       ${body}
     </div>`;
 }

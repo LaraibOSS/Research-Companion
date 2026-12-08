@@ -11,6 +11,7 @@
 import * as api from '../api.js';
 import * as store from '../store.js';
 import { escapeHtml } from '../format.js';
+import { costNoteHtml } from '../costNotes.js';
 import { showToast } from '../components/toast.js';
 import { openSaveViewModal } from '../components/saveViewModal.js';
 import { canSave } from '../viewsHelpers.js';
@@ -81,6 +82,7 @@ function _render() {
           </select>
           <button id="ask-btn" class="btn btn-accent">Ask</button>
         </div>
+        ${costNoteHtml('ask')}
         <div id="ask-error" class="ask-error" style="display:none"></div>
       </div>
       <div id="ask-pending" style="display:none">
