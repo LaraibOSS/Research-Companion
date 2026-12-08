@@ -14,6 +14,10 @@ function _getContainer() {
   if (_container) return _container;
   _container = document.createElement('div');
   _container.id = 'toast-container';
+  // A live region: a toast is often the only sign that a background action
+  // finished, and a bare <div> is not announced by a screen reader.
+  _container.setAttribute('role', 'status');
+  _container.setAttribute('aria-live', 'polite');
   document.body.appendChild(_container);
   return _container;
 }
@@ -29,6 +33,8 @@ export function showToast(message, type = 'info', duration = 4000) {
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   toast.textContent = message;
+  // A failure interrupts; a confirmation waits its turn.
+  if (type === 'error') toast.setAttribute('role', 'alert');
 
   container.appendChild(toast);
 

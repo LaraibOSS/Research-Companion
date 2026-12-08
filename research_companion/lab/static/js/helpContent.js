@@ -144,6 +144,23 @@ const _HELP = {
       + 'model provider. Each agent states which.',
     aiUsed: true,
   },
+  suggestions: {
+    title: 'Suggestions',
+    what: 'A to-do list for your draft: places where the literature challenges a section, '
+      + 'offers an alternative, or leaves a gap you could address. Each one can be marked '
+      + 'addressed or dismissed, and Regenerate rebuilds the list from your current library.',
+    basedOn: 'How the papers in your library were judged to line up against your draft. '
+      + 'Those judgements come from your model provider, so a suggestion can be wrong.',
+    aiUsed: true,
+  },
+  settings: {
+    title: 'Settings',
+    what: 'Where you choose your model provider and model, add optional keys for the public '
+      + 'catalogues, set where downloads land, and turn the paid features on or off. Nothing '
+      + 'here is needed for the free checks; a model provider is needed for anything marked paid.',
+    basedOn: 'Your own choices, saved in a settings file on this machine.',
+    aiUsed: false,
+  },
   researches: {
     title: 'Researches',
     what: 'Every research project you have. Each one is a separate workspace with its own '

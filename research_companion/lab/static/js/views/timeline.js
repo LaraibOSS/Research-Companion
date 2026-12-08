@@ -279,7 +279,7 @@ function _wireToolbar() {
         showToast('Analyzing gaps…');
         await api.refreshGaps();
       } catch (err) {
-        showToast('Failed to refresh gaps: ' + (err.message || 'error'));
+        showToast('Failed to refresh gaps: ' + (err.message || 'error'), 'error');
       }
     });
   }
