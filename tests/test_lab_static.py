@@ -4058,3 +4058,24 @@ def test_settings_says_what_the_reworded_passage_check_sends_and_where():
     assert ("sends passages from your draft and your papers to the "
             "Hugging Face Inference API") in js
     assert "the result says the check did not run and why" in js
+
+
+def test_settings_has_controls_for_the_remaining_settings():
+    """embed_model, readiness_narrative and the two MCP cost settings could
+    only be changed by editing the settings file."""
+    js = _settings_view_text()
+    for control in ("s-embed-model", "s-readiness-narrative", "s-mcp-costed", "s-mcp-cap"):
+        assert f'id="{control}"' in js, control
+    assert "_wireToggle('#s-readiness-narrative', 'readiness_narrative'" in js
+    assert "_wireToggle('#s-mcp-costed', 'mcp_costed_tools'" in js
+    assert "mcp_cost_cap_usd" in js
+    assert "embed_model" in js
+
+
+def test_settings_states_the_cost_of_the_paid_options():
+    js = _settings_view_text()
+    # The readiness summary is one model call per command-line review.
+    assert "One model call per review, and only when the review found something to fix." in js
+    # The paid tools other programs can call spend the researcher's money.
+    assert "Each call is paid for with your model provider key." in js
+    assert "A call estimated to cost more than the cap is refused." in js

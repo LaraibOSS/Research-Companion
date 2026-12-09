@@ -208,3 +208,24 @@ test('the reworded-passage threshold must be a number from 0 to 1', () => {
   assert.equal(validateSettings({ semantic_overlap_threshold: -0.1 }).length, 1);
   assert.equal(validateSettings({ semantic_overlap_threshold: NaN }).length, 1);
 });
+
+// The remaining settings with no control: the embedding model, the
+// command-line readiness summary, and the paid tools other programs may call.
+test('the cost cap for other programs must be a number from 0 to 100', () => {
+  assert.deepEqual(validateSettings({ mcp_cost_cap_usd: 1 }), []);
+  assert.deepEqual(validateSettings({ mcp_cost_cap_usd: 0 }), []);
+  assert.deepEqual(validateSettings({ mcp_cost_cap_usd: 100 }), []);
+  assert.deepEqual(validateSettings({ mcp_cost_cap_usd: 150 }),
+    ['Cost cap must be a number between 0 and 100 (got 150)']);
+  assert.equal(validateSettings({ mcp_cost_cap_usd: -1 }).length, 1);
+  assert.equal(validateSettings({ mcp_cost_cap_usd: NaN }).length, 1);
+});
+
+test('the cost cap and the embedding model are saved when they change', () => {
+  assert.deepEqual(
+    buildSettingsPatch({ mcp_cost_cap_usd: 2.5, embed_model: 'org/model' },
+      { mcp_cost_cap_usd: 1, embed_model: 'sentence-transformers/all-MiniLM-L6-v2' }),
+    { mcp_cost_cap_usd: 2.5, embed_model: 'org/model' });
+  assert.deepEqual(
+    buildSettingsPatch({ mcp_cost_cap_usd: 1 }, { mcp_cost_cap_usd: 1 }), {});
+});
