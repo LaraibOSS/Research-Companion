@@ -5380,7 +5380,7 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 
 /* Researches view */
 .researches-view {
-  max-width: 1100px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: var(--space-4);
 }
@@ -5483,11 +5483,32 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
   line-height: 1.35;
 }
 
-/* Actions column: keep buttons on one line, right-aligned, never clipped */
+/* Actions column: buttons on one line, and pinned to the right edge so it
+ * stays on screen when the table is wider than the page. The cell is a real
+ * table cell (never display:flex, which takes it out of the column) and has
+ * an opaque background so the columns scrolling under it do not show through. */
 .researches-cell-actions {
   white-space: nowrap;
   text-align: right;
 }
+.researches-table thead th:last-child,
+.researches-row td.researches-cell-actions {
+  position: sticky;
+  right: 0;
+  box-shadow: -1px 0 0 var(--color-border);
+}
+.researches-table thead th:last-child { z-index: 2; text-align: right; }
+.researches-row td.researches-cell-actions { background: var(--color-bg); }
+.researches-row:hover td.researches-cell-actions {
+  background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), var(--color-bg);
+}
+.researches-row--active td.researches-cell-actions {
+  background: linear-gradient(rgba(var(--accent-rgb), 0.08), rgba(var(--accent-rgb), 0.08)), var(--color-bg);
+}
+.researches-row--active:hover td.researches-cell-actions {
+  background: linear-gradient(rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0.12)), var(--color-bg);
+}
+.researches-row--archived:hover td.researches-cell-actions { background: var(--color-bg); }
 .researches-cell-actions .btn,
 .researches-cell-actions .ws-icon-btn { vertical-align: middle; }
 
@@ -5575,13 +5596,6 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .research-strength-seg--moderate { background: var(--strength-moderate); }
 .research-strength-seg--weak     { background: var(--strength-weak); }
 .research-strength-seg--unscored { background: var(--color-muted); }
-
-.researches-cell-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
 
 .ws-icon-btn {
   padding: 3px 8px;
