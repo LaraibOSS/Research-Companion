@@ -28,6 +28,9 @@ import { classifyIngestError, validateUploadFile, scanRows, initialSelection, se
 import {
   statusView, collectionOptions, reportSummary, reportRows, nextPoll, progressText,
 } from '../zoteroHelpers.js';
+import {
+  validateBibFile, bibReportSummary, canImportBib, bibSkippedRows,
+} from '../bibImportHelpers.js';
 
 let _overlay = null;
 let _modal = null;
@@ -84,6 +87,7 @@ function _renderModal(activeTab = 'upload', opts = {}) {
       <button class="ingest-tab${activeTab === 'single' ? ' ingest-tab-active' : ''}" data-tab="single">arXiv / URL / path</button>
       <button class="ingest-tab${activeTab === 'folder' ? ' ingest-tab-active' : ''}" data-tab="folder">Ingest folder</button>
       <button class="ingest-tab${activeTab === 'zotero' ? ' ingest-tab-active' : ''}" data-tab="zotero">Import from Zotero</button>
+      <button class="ingest-tab${activeTab === 'bib' ? ' ingest-tab-active' : ''}" data-tab="bib">Import .bib file</button>
     </div>
     <div class="ingest-tab-body" id="ingest-tab-body"></div>
   `;
@@ -249,6 +253,8 @@ function _renderModal(activeTab = 'upload', opts = {}) {
 
   } else if (activeTab === 'zotero') {
     _renderZoteroTab(body);
+  } else if (activeTab === 'bib') {
+    _renderBibTab(body);
   } else if (_folderState.step === 'review') {
     _renderFolderReviewStep(body);
   } else {
@@ -464,6 +470,99 @@ function _renderZoteroReport(target, report) {
   `;
 }
 
+// ---------------------------------------------------------------------------
+// Import .bib file: choose a file -> preview (writes nothing) -> import.
+// The file is read in the browser and its text is sent to this machine's own
+// server. No network, no model.
+// ---------------------------------------------------------------------------
+
+let _bibToken = 0;
+
+function _renderBibTab(body) {
+  _bibToken += 1;
+  const token = _bibToken;
+  let content = '';
+
+  body.innerHTML = `
+    <div class="ingest-form">
+      <label class="ingest-label" for="bib-file">BibTeX file</label>
+      <input type="file" id="bib-file" class="add-input" accept=".bib,.bibtex">
+      <div class="ingest-hint-line muted">Each entry is added with its title, authors and
+        year. <strong>No paper text is downloaded</strong>, so these papers cannot be
+        searched, mapped or analysed until you add their PDF. Entries already in your
+        library are left alone.</div>
+      <div class="ingest-form-actions">
+        <button class="btn btn-accent" id="bib-import-btn" disabled
+                title="Choose a file first">Import</button>
+      </div>
+      <div class="ingest-error-line" id="bib-error" style="display:none" role="alert"></div>
+      <div id="bib-report" role="status"></div>
+    </div>
+  `;
+
+  const fileInput = body.querySelector('#bib-file');
+  const importBtn = body.querySelector('#bib-import-btn');
+  const errLine   = body.querySelector('#bib-error');
+  const reportBox = body.querySelector('#bib-report');
+
+  const showError = (msg) => {
+    errLine.textContent = msg;
+    errLine.style.display = msg ? '' : 'none';
+  };
+  const showReport = (report) => {
+    const skipped = bibSkippedRows(report);
+    reportBox.innerHTML = `
+      <div class="ingest-scan-summary">${escapeHtml(bibReportSummary(report))}</div>
+      ${skipped.length ? `<div class="ingest-scan-list">${skipped.map(r => `
+        <div class="ingest-scan-row">
+          <span class="ingest-scan-relpath" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</span>
+          <span class="badge badge-warn">${escapeHtml(r.text)}</span>
+        </div>`).join('')}</div>` : ''}
+    `;
+  };
+
+  fileInput.addEventListener('change', async () => {
+    showError('');
+    reportBox.innerHTML = '';
+    importBtn.disabled = true;
+    content = '';
+    const file = fileInput.files && fileInput.files[0];
+    const check = validateBibFile(file);
+    if (!check.ok) { showError(check.error); return; }
+    try {
+      const text = await file.text();
+      const report = await api.importBib(text, true);
+      if (token !== _bibToken) return;
+      content = text;
+      showReport(report);
+      importBtn.disabled = !canImportBib(report);
+      importBtn.title = importBtn.disabled ? 'Nothing new to add' : '';
+    } catch (err) {
+      if (token !== _bibToken) return;
+      showError((err && err.message) || 'Could not read that file.');
+    }
+  });
+
+  importBtn.addEventListener('click', async () => {
+    if (!content) return;
+    importBtn.disabled = true;
+    showError('');
+    try {
+      const report = await api.importBib(content, false);
+      if (token !== _bibToken) return;
+      content = '';
+      showReport(report);
+      importBtn.title = 'Choose another file to import more';
+      _refreshLibraryPapers();
+      showToast(bibReportSummary(report), 'info');
+    } catch (err) {
+      if (token !== _bibToken) return;
+      importBtn.disabled = false;
+      showError((err && err.message) || 'The import failed. Nothing may have been added.');
+    }
+  });
+}
+
 function _renderZoteroTab(body) {
   body.innerHTML = `
     <div class="ingest-form">
@@ -604,7 +703,7 @@ function _renderZoteroTab(body) {
 
 /**
  * Open the add/ingest modal.
- * @param {'upload'|'single'|'folder'|'zotero'} [tab='upload']
+ * @param {'upload'|'single'|'folder'|'zotero'|'bib'} [tab='upload']
  * @param {{draft?: boolean}} [opts] — draft:true pre-checks "This is my draft"
  */
 export function openModal(tab = 'upload', opts = {}) {

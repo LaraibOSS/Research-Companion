@@ -186,6 +186,15 @@ export const getZoteroCollections = () => get('/api/zotero/collections');
 export const importZotero = (collectionKey, dryRun) =>
   post('/api/zotero/import', { collection_key: collectionKey || null, dry_run: !!dryRun });
 
+/**
+ * POST /api/library/import-bib — add the entries of a .bib file as
+ * details-only papers. No network, no model. dryRun previews and writes
+ * nothing. -> { dry_run, total, added, would_add, already_in_library,
+ * skipped, rows: [{key, title, outcome, paper_id, reason}] }
+ */
+export const importBib = (content, dryRun) =>
+  post('/api/library/import-bib', { content: String(content || ''), dry_run: !!dryRun });
+
 /** POST /api/ingest — body: { folder: string, paths?: string[] } */
 export const ingest = (folder, paths) => post('/api/ingest', paths ? { folder, paths } : { folder });
 
