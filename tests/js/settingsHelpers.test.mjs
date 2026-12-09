@@ -187,3 +187,24 @@ test('buildSettingsPatch leaves a blank NCBI key alone', () => {
   const formState = { provider: 'anthropic', ncbi_api_key: '' };
   assert.deepEqual(buildSettingsPatch(formState, original), {});
 });
+
+// The reworded-passage (paraphrase) overlap check had no control in Settings:
+// it could only be switched on by editing the settings file by hand.
+test('the reworded-passage threshold is saved when it changes', () => {
+  assert.deepEqual(
+    buildSettingsPatch({ semantic_overlap_threshold: 0.9 }, { semantic_overlap_threshold: 0.83 }),
+    { semantic_overlap_threshold: 0.9 });
+  assert.deepEqual(
+    buildSettingsPatch({ semantic_overlap_threshold: 0.83 }, { semantic_overlap_threshold: 0.83 }),
+    {});
+});
+
+test('the reworded-passage threshold must be a number from 0 to 1', () => {
+  assert.deepEqual(validateSettings({ semantic_overlap_threshold: 0.83 }), []);
+  assert.deepEqual(validateSettings({ semantic_overlap_threshold: 0 }), []);
+  assert.deepEqual(validateSettings({ semantic_overlap_threshold: 1 }), []);
+  assert.deepEqual(validateSettings({ semantic_overlap_threshold: 1.5 }),
+    ['Similarity threshold must be a number between 0 and 1 (got 1.5)']);
+  assert.equal(validateSettings({ semantic_overlap_threshold: -0.1 }).length, 1);
+  assert.equal(validateSettings({ semantic_overlap_threshold: NaN }).length, 1);
+});

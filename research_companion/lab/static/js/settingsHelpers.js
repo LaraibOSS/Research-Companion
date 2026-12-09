@@ -18,6 +18,7 @@ const SECRET_FIELDS = ['anthropic_api_key', 'openai_api_key', 'openai_compatible
 const REGULAR_FIELDS = [
   'provider', 'model', 'theme', 'accent', 'density', 'k_sections', 'char_budget', 'embed_model',
   'contact_email', 'downloads_dir', 'base_url', 'ollama_url', 'ollama_num_ctx',
+  'semantic_overlap_threshold',
 ];
 
 /** Ollama context-length bounds, mirroring settings.py. */
@@ -131,6 +132,13 @@ export function validateSettings(patch) {
     const v = patch.ollama_num_ctx;
     if (!Number.isInteger(v) || v < OLLAMA_NUM_CTX_MIN || v > OLLAMA_NUM_CTX_MAX) {
       errors.push(`Context length must be a whole number between ${OLLAMA_NUM_CTX_MIN} and ${OLLAMA_NUM_CTX_MAX} (got ${v})`);
+    }
+  }
+
+  if ('semantic_overlap_threshold' in patch) {
+    const v = patch.semantic_overlap_threshold;
+    if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 1) {
+      errors.push(`Similarity threshold must be a number between 0 and 1 (got ${v})`);
     }
   }
 
