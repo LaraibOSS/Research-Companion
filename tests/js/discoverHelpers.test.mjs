@@ -8,6 +8,7 @@ import {
   discoverResultModel,
   dedupeDiscoverResults,
   sortDiscoverResults,
+  topicMatchSummary,
 } from '../../research_companion/lab/static/js/discoverHelpers.js';
 
 // ---------------------------------------------------------------------------
@@ -232,4 +233,52 @@ test('sortDiscoverResults: never throws and never mutates the input array', () =
   assert.doesNotThrow(() => sortDiscoverResults(null, 'citations'));
   sortDiscoverResults(rows, 'citations');
   assert.deepEqual(rows, copy);
+});
+
+// ---------------------------------------------------------------------------
+// Topic match. The server groups results by how much of the searched topic
+// they mention. The page must say so on a partial match, and must not claim
+// a match that was never assessed.
+// ---------------------------------------------------------------------------
+
+test('discoverResultModel: a full match carries no note', () => {
+  const m = discoverResultModel({ title: 't', topic_match: 'all' });
+  assert.equal(m.topicMatch, 'all');
+  assert.equal(m.topicNote, '');
+});
+
+test('discoverResultModel: a partial match says so in plain words', () => {
+  assert.equal(discoverResultModel({ title: 't', topic_match: 'some' }).topicNote,
+    'Mentions part of your topic');
+  assert.equal(discoverResultModel({ title: 't', topic_match: 'none' }).topicNote,
+    'Mentions little of your topic');
+});
+
+test('discoverResultModel: an unassessed or unknown match is null, not a match', () => {
+  for (const v of [undefined, null, 'ALL', 3, 'yes']) {
+    const m = discoverResultModel({ title: 't', topic_match: v });
+    assert.equal(m.topicMatch, null);
+    assert.equal(m.topicNote, '');
+  }
+});
+
+test('topicMatchSummary: states how many of how many match the whole topic', () => {
+  const rows = [{ topicMatch: 'all' }, { topicMatch: 'some' }, { topicMatch: 'none' }];
+  assert.equal(topicMatchSummary(rows),
+    '1 of 3 results mentions every word of your topic. '
+    + 'Those are listed first; the rest matched only part of it.');
+  assert.match(topicMatchSummary([{ topicMatch: 'all' }, { topicMatch: 'all' },
+    { topicMatch: 'some' }]), /^2 of 3 results mention every word/);
+});
+
+test('topicMatchSummary: silent when every result matches or none was assessed', () => {
+  assert.equal(topicMatchSummary([{ topicMatch: 'all' }, { topicMatch: 'all' }]), '');
+  assert.equal(topicMatchSummary([{ topicMatch: null }, {}]), '');
+  assert.equal(topicMatchSummary([]), '');
+  assert.equal(topicMatchSummary(null), '');
+});
+
+test('topicMatchSummary: unassessed results are left out of both numbers', () => {
+  const rows = [{ topicMatch: 'all' }, { topicMatch: 'some' }, { topicMatch: null }];
+  assert.match(topicMatchSummary(rows), /^1 of 2 results/);
 });

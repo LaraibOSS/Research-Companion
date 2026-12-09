@@ -6961,6 +6961,18 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
   color: var(--color-accent);
   border: 1px solid var(--color-accent);
 }
+/* A result that matched only part of the searched topic says so. Plain and
+ * muted: it explains the order, it is not a warning. */
+.brainstorm-topic-note {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  font-style: italic;
+  color: var(--color-fg-dim);
+}
+.brainstorm-topic-summary {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
 .brainstorm-venue {
   margin-left: 4px;
   font-size: var(--text-xs);

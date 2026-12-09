@@ -9,6 +9,12 @@ orderings and, crucially, makes the choice explicit and explainable in the UI:
     balanced  — a blend, so a well-cited paper at an unknown venue and a newer
                 paper at a top venue can both surface (the default)
 
+Before any of those orderings, results are grouped by how much of the topic
+they mention (`topic_match`). The catalogues return anything that matches one
+word of a query, and a paper from another field with tens of thousands of
+citations would otherwise be listed above every paper on the topic. The
+chosen ordering then applies inside each group.
+
 Pure and deterministic: no network, no LLM. Venue recognition reuses the
 existing 9-discipline venue KB (`venues.py`) — the same source the review
 pipeline's venue-fit lane uses — so "top venue" means one concrete, auditable
@@ -92,12 +98,76 @@ def _citation_score(count: int) -> float:
     return log10(n + 1)
 
 
-def rank_results(results: list[dict], mode: str = DEFAULT_RANK) -> list[dict]:
+# Words that say nothing about a topic. Kept short on purpose: a word left
+# out of this list only makes the match stricter.
+_FILLER = frozenset({
+    "a", "an", "and", "the", "of", "for", "in", "on", "to", "with", "via",
+    "using", "by", "from", "at", "is", "are", "as",
+})
+
+_TOPIC_ORDER = {"all": 0, "some": 1, "none": 2, None: 0}
+
+
+def _words(text) -> set[str]:
+    """Lower-case whole words, with a plain plural "s" removed so "LLMs"
+    matches "LLM". No stemming beyond that: a looser match would call an
+    unrelated paper on-topic."""
+    import re as _re
+    out = set()
+    for w in _re.findall(r"[a-z0-9]+", str(text or "").lower()):
+        if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        out.add(w)
+    return out
+
+
+def _query_terms(queries) -> list[set[str]]:
+    terms = []
+    for q in (queries or []):
+        if not isinstance(q, str):
+            continue
+        t = _words(q) - _FILLER
+        if t:
+            terms.append(t)
+    return terms
+
+
+def topic_match(result: dict, queries) -> str | None:
+    """How much of the searched topic *result* mentions, by whole words in its
+    title and abstract, taking the query it matches best:
+
+        "all"   every word of one of the queries
+        "some"  at least half the words of one of the queries
+        "none"  fewer than half
+
+    Returns None when there is no usable query: the match was not assessed,
+    which is different from a miss. A result with no abstract is judged on
+    its title alone, so it can be rated lower than it deserves; it is still
+    listed. Never raises.
+    """
+    terms = _query_terms(queries)
+    if not terms:
+        return None
+    r = result if isinstance(result, dict) else {}
+    have = _words(r.get("title")) | _words(r.get("abstract"))
+    best = max(len(t & have) / len(t) for t in terms)
+    if best >= 1.0:
+        return "all"
+    return "some" if best >= 0.5 else "none"
+
+
+def rank_results(results: list[dict], mode: str = DEFAULT_RANK,
+                 queries: list[str] | None = None) -> list[dict]:
     """Order discovery results by *mode*, annotating each with venue info.
 
     Every result gains:
         `top_venue`      — canonical KB name, or None
         `is_top_venue`   — bool, for the UI badge
+        `topic_match`    — "all" / "some" / "none", or None when no *queries*
+                           were given (see `topic_match`)
+
+    Results that mention more of the topic come first; *mode* orders the
+    results inside each match level.
 
     Ordering is total and deterministic (ties broken by year then title), so the
     same results always render in the same order. Unknown modes fall back to
@@ -108,6 +178,7 @@ def rank_results(results: list[dict], mode: str = DEFAULT_RANK) -> list[dict]:
         name = top_venue_name(r.get("venue", ""))
         r["top_venue"] = name
         r["is_top_venue"] = name is not None
+        r["topic_match"] = topic_match(r, queries)
 
     m = mode if mode in RANK_MODES else DEFAULT_RANK
 
@@ -123,6 +194,6 @@ def rank_results(results: list[dict], mode: str = DEFAULT_RANK) -> list[dict]:
         else:
             primary = cites + _VENUE_BONUS * top
         # negate numerics for descending, title ascending for a stable tail
-        return (-primary, -year, title)
+        return (_TOPIC_ORDER.get(r.get("topic_match"), 0), -primary, -year, title)
 
     return sorted(items, key=key)

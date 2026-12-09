@@ -27,6 +27,7 @@ import {
   discoverResultModel,
   dedupeDiscoverResults,
   sortDiscoverResults,
+  topicMatchSummary,
 } from '../discoverHelpers.js';
 import { directionResultModel, sortDirections } from '../directionsHelpers.js';
 import { noveltyResultModel } from '../noveltyHelpers.js';
@@ -469,6 +470,9 @@ function _render() {
         <button id="brainstorm-search-btn" class="btn btn-accent">Search</button>
       </div>
       ${_expandedFlag && _queriesUsed.length > 0 ? _queriesUsedHtml() : ''}
+      ${!_loading && topicMatchSummary(models)
+        ? `<div class="brainstorm-topic-summary muted">${escapeHtml(topicMatchSummary(models))}</div>`
+        : ''}
       <div class="brainstorm-body">
         ${_bodyHtml(models)}
       </div>
@@ -525,6 +529,7 @@ function _rowHtml(m) {
             ? `<span class="brainstorm-venue-badge" title="Recognized top venue">${m.topVenue}</span>`
             : (m.venue ? `<span class="brainstorm-venue">${m.venue}</span>` : '')}
           &middot; <span class="chip brainstorm-source-chip">${m.sourceLabel}</span>
+          ${m.topicNote ? `<span class="brainstorm-topic-note">${escapeHtml(m.topicNote)}</span>` : ''}
         </div>
         ${m.abstractShort ? `<div class="brainstorm-row-abstract muted">${m.abstractShort}</div>` : ''}
       </div>

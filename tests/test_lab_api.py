@@ -4811,6 +4811,28 @@ class TestDiscoverEndpoint:
         data = c.get("/api/discover", params={"q": "x", "rank": "venue", "limit": 1}).json()
         assert [r["title"] for r in data["results"]] == ["venued"]
 
+    def test_discover_lists_on_topic_papers_before_cited_off_topic_ones(
+            self, isolated_papergraph_dir, monkeypatch):
+        """The catalogues return anything matching one word of the query. A
+        heavily cited paper from another field must not be listed above a
+        paper on the topic, and it must survive the limit only after them."""
+        def fake_search(query, **kw):
+            return [
+                self._dp("SCENIC: single-cell regulatory network inference and clustering",
+                         arxiv_id="2401.00001", citation_count=7163, abstract=""),
+                self._dp("Efficient LLM Inference on a Budget",
+                         arxiv_id="2401.00002", citation_count=40, abstract=""),
+            ]
+
+        monkeypatch.setattr("research_companion.discover.search_topic_with_fallback", fake_search)
+        c = _make_client()
+        for mode in ("balanced", "citations", "venue"):
+            data = c.get("/api/discover", params={"q": "LLM inference", "rank": mode}).json()
+            assert [r["topic_match"] for r in data["results"]] == ["all", "some"], mode
+            assert data["results"][0]["title"] == "Efficient LLM Inference on a Budget"
+        one = c.get("/api/discover", params={"q": "LLM inference", "limit": 1}).json()
+        assert [r["title"] for r in one["results"]] == ["Efficient LLM Inference on a Budget"]
+
     def test_get_discover_expand_0_searches_only_q(self, isolated_papergraph_dir, monkeypatch):
         calls = []
 

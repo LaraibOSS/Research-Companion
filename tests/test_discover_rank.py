@@ -179,3 +179,85 @@ def test_s2_headers_ignore_a_blank_key(monkeypatch):
 
     monkeypatch.setenv("S2_API_KEY", "   ")
     assert "x-api-key" not in _s2_headers()
+
+
+# ---------------------------------------------------------------------------
+# Topic match. Searching "LLM inference" with the topic expanded listed, in
+# this order: a structural-equation-modelling paper, a single-cell biology
+# paper and a protein-structure paper. Each matched one word of one query and
+# had tens of thousands of citations, and citations were the only thing the
+# ordering looked at. The titles below are the ones the live search returned.
+# ---------------------------------------------------------------------------
+
+_QUERIES = ["LLM inference", "large language model inference",
+            "LLM performance optimization"]
+
+
+def _paper(title, cites, abstract=""):
+    return {"title": title, "citation_count": cites, "year": 2020,
+            "venue": "", "abstract": abstract}
+
+
+def test_topic_match_counts_whole_words_of_the_best_matching_query():
+    from research_companion.discover_rank import topic_match
+
+    assert topic_match(_paper("Efficient LLM Inference on a Budget", 1), _QUERIES) == "all"
+    # plural and case do not matter; the abstract counts
+    assert topic_match(
+        _paper("Speculative decoding", 1, abstract="We speed up inference in LLMs."),
+        _QUERIES) == "all"
+    # one word of two
+    assert topic_match(
+        _paper("SCENIC: single-cell regulatory network inference and clustering", 1),
+        _QUERIES) == "some"
+    # "language model" out of "large language model inference" is half
+    assert topic_match(
+        _paper("Evolutionary-scale prediction of atomic-level protein structure "
+               "with a language model", 1), _QUERIES) == "some"
+    assert topic_match(
+        _paper("A new criterion for assessing discriminant validity in "
+               "variance-based structural equation modeling", 1), _QUERIES) == "none"
+    # "inference" inside another word is not a match
+    assert topic_match(_paper("Interferences in radio", 1), ["inference"]) == "none"
+
+
+def test_on_topic_papers_come_before_heavily_cited_off_topic_ones():
+    rows = [
+        _paper("A new criterion for assessing discriminant validity in "
+               "variance-based structural equation modeling", 35486),
+        _paper("SCENIC: single-cell regulatory network inference and clustering", 7163),
+        _paper("Evolutionary-scale prediction of atomic-level protein structure "
+               "with a language model", 5305),
+        _paper("Efficient LLM Inference on a Budget", 40),
+    ]
+    for mode in RANK_MODES:
+        ranked = rank_results(rows, mode, queries=_QUERIES)
+        assert ranked[0]["title"] == "Efficient LLM Inference on a Budget", mode
+        assert ranked[-1]["title"].startswith("A new criterion"), mode
+        assert [r["topic_match"] for r in ranked] == ["all", "some", "some", "none"]
+
+
+def test_within_one_match_level_the_chosen_ordering_still_decides():
+    rows = [_paper("LLM inference survey", 10), _paper("Fast LLM inference", 900)]
+    ranked = rank_results(rows, "citations", queries=["LLM inference"])
+    assert [r["title"] for r in ranked] == ["Fast LLM inference", "LLM inference survey"]
+
+
+def test_without_a_query_nothing_is_reordered_and_no_match_is_claimed():
+    """No query means the match was not assessed. It must not be reported as
+    a match or a miss, and the old ordering must hold."""
+    rows = [_row("a", 10, 2020), _row("b", 5000, 2015)]
+    ranked = rank_results(rows, "citations")
+    assert [r["title"] for r in ranked] == ["b", "a"]
+    assert all(r["topic_match"] is None for r in ranked)
+    # a query of only filler words cannot be assessed either
+    ranked = rank_results(rows, "citations", queries=["of the", ""])
+    assert all(r["topic_match"] is None for r in ranked)
+
+
+def test_topic_match_never_raises_on_untyped_search_results():
+    from research_companion.discover_rank import topic_match
+
+    assert topic_match({"title": None, "abstract": 3}, ["x y"]) == "none"
+    assert topic_match({}, None) is None
+    assert rank_results([{"title": 1}], "balanced", queries=[None, 7, "llm"])
