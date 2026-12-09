@@ -18,7 +18,7 @@ const SECRET_FIELDS = ['anthropic_api_key', 'openai_api_key', 'openai_compatible
 const REGULAR_FIELDS = [
   'provider', 'model', 'theme', 'accent', 'density', 'k_sections', 'char_budget', 'embed_model',
   'contact_email', 'downloads_dir', 'base_url', 'ollama_url', 'ollama_num_ctx',
-  'semantic_overlap_threshold',
+  'semantic_overlap_threshold', 'mcp_cost_cap_usd',
 ];
 
 /** Ollama context-length bounds, mirroring settings.py. */
@@ -139,6 +139,13 @@ export function validateSettings(patch) {
     const v = patch.semantic_overlap_threshold;
     if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 1) {
       errors.push(`Similarity threshold must be a number between 0 and 1 (got ${v})`);
+    }
+  }
+
+  if ('mcp_cost_cap_usd' in patch) {
+    const v = patch.mcp_cost_cap_usd;
+    if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 100) {
+      errors.push(`Cost cap must be a number between 0 and 100 (got ${v})`);
     }
   }
 

@@ -161,6 +161,14 @@ function _render(s) {
         placeholder="${hfInfo.set ? 'Saved: ' + escapeHtml(hfInfo.masked || '****') + ' — type to replace' : 'hf_…'}">
       <span class="settings-hint"${tip('hybrid')}>Optional. Enables hybrid semantic search; without it, keyword search (BM25) is used.</span>
     </div>
+    <div class="settings-field">
+      <label class="settings-label" for="s-embed-model">Embedding model</label>
+      <input type="text" class="settings-input" id="s-embed-model"
+        value="${escapeHtml(s.embed_model || '')}" placeholder="sentence-transformers/all-MiniLM-L6-v2">
+      <span class="settings-hint">The model that turns passages into numbers for semantic search
+        and for the reworded-passage check. Leave blank for the default. After a change, each
+        paper is embedded again the next time it is searched.</span>
+    </div>
     <div class="settings-section-actions">
       <button class="btn btn-accent btn-sm" id="save-search">Save</button>
     </div>
@@ -362,6 +370,42 @@ function _render(s) {
     </div>
   </div>
 
+  <!-- 4b-3. Command-line review -->
+  <div class="settings-card" id="sc-cli-review">
+    <div class="settings-card-title">Command-Line Review</div>
+    <label class="settings-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+      <input type="checkbox" id="s-readiness-narrative" ${s.readiness_narrative === true ? 'checked' : ''}>
+      Write a short reviewer's summary and fix plan
+    </label>
+    <span class="settings-hint">Off by default. Applies to <code>research-companion review</code>
+      run from the command line. One model call per review, and only when the review found something to fix.
+      The summary is written by the model from the review's own findings; it does not change them.</span>
+  </div>
+
+  <!-- 4b-4. Other programs (MCP) -->
+  <div class="settings-card" id="sc-mcp">
+    <div class="settings-card-title">Other Programs (MCP)</div>
+    <label class="settings-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+      <input type="checkbox" id="s-mcp-costed" ${s.mcp_costed_tools === true ? 'checked' : ''}>
+      Let other programs use the paid tools
+    </label>
+    <span class="settings-hint">Off by default. Other programs that connect to Research Companion
+      can always use the free checks. When this is on, and a model provider key is set, they can
+      also ask questions of your library and run a full review.
+      Each call is paid for with your model provider key.</span>
+    <div class="settings-field" style="margin-top:12px">
+      <label class="settings-label" for="s-mcp-cap">Cost cap per call (US dollars)</label>
+      <input type="number" class="settings-input" id="s-mcp-cap"
+        value="${escapeHtml(String(s.mcp_cost_cap_usd ?? 1))}" min="0" max="100" step="0.25">
+      <span class="settings-hint">Default: 1 &nbsp;&middot;&nbsp; Range: 0–100.
+        A call estimated to cost more than the cap is refused. A provider whose price is not
+        known is refused too, because its cost cannot be checked against the cap.</span>
+    </div>
+    <div class="settings-section-actions">
+      <button class="btn btn-accent btn-sm" id="save-mcp">Save cap</button>
+    </div>
+  </div>
+
   <!-- 4c. Connectors -->
   <div class="settings-card" id="sc-connectors">
     <div class="settings-card-title">Biomedical Connectors</div>
@@ -496,8 +540,9 @@ function _wireEvents(s) {
         anthropic_api_key: '',
         openai_api_key: '',
         hf_token: hfToken,
+        embed_model: _el.querySelector('#s-embed-model').value.trim(),
       };
-      await _savePatch(formState, s, saveSearch);
+      await _savePatch(formState, { ...s, embed_model: s.embed_model || '' }, saveSearch);
     });
   }
 
@@ -667,6 +712,23 @@ function _wireEvents(s) {
     });
   }
 
+  _wireToggle('#s-readiness-narrative', 'readiness_narrative',
+    'Command-line reviews will include a written summary',
+    'Command-line reviews will not include a written summary');
+  _wireToggle('#s-mcp-costed', 'mcp_costed_tools',
+    'Other programs may use the paid tools',
+    'Other programs may use the free checks only');
+  const saveMcp = _el.querySelector('#save-mcp');
+  if (saveMcp) {
+    saveMcp.addEventListener('click', async () => {
+      const raw = _el.querySelector('#s-mcp-cap').value.trim();
+      const cap = raw === '' ? NaN : Number(raw);
+      const errors = validateSettings({ mcp_cost_cap_usd: cap });
+      if (errors.length) { showToast(errors[0], 'error'); return; }
+      await _savePatch({ mcp_cost_cap_usd: cap }, _settings || s, saveMcp);
+    });
+  }
+
   // Biomedical connectors toggle — saves immediately on change
   const connectorsToggle = _el.querySelector('#s-connectors');
   if (connectorsToggle) {
@@ -711,6 +773,23 @@ function _wireEvents(s) {
       window.location.hash = '#/home';
     });
   }
+}
+
+/** A checkbox that saves one boolean setting as soon as it changes. */
+function _wireToggle(selector, field, onMessage, offMessage) {
+  const box = _el.querySelector(selector);
+  if (!box) return;
+  box.addEventListener('change', async () => {
+    try {
+      const updated = await api.putSettings({ [field]: box.checked });
+      store.setSettings(updated);
+      _settings = updated;
+      showToast(box.checked ? onMessage : offMessage, 'info');
+    } catch (err) {
+      box.checked = !box.checked;
+      showToast(`Save failed: ${err.message}`, 'error');
+    }
+  });
 }
 
 function _modelPlaceholder(provider) {
