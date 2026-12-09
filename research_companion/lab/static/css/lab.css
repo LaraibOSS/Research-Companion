@@ -812,11 +812,17 @@ html, body {
   z-index: 400;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s;
+  /* visibility, not only opacity: a faded-out panel keeps its buttons in the
+   * Tab order and in a screen reader's view of the page. It switches off
+   * after the fade and back on at once. */
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0s linear 0.25s;
 }
 .drawer-overlay.open {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.25s;
 }
 
 .drawer {
@@ -829,12 +835,19 @@ html, body {
   border-left: 1px solid var(--color-border);
   z-index: 500;
   transform: translateX(100%);
-  transition: transform 0.25s ease;
+  /* Slid off screen is not enough: its Close button and links would still
+   * take Tab stops. Hidden once the slide finishes. */
+  visibility: hidden;
+  transition: transform 0.25s ease, visibility 0s linear 0.25s;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.drawer.open { transform: translateX(0); }
+.drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 0.25s ease;
+}
 
 .drawer-close {
   position: absolute;
@@ -2092,11 +2105,15 @@ body:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-ba
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s;
+  /* See .drawer-overlay: a closed dialog must leave the Tab order. */
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s linear 0.2s;
 }
 .ingest-overlay.open {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.2s;
 }
 
 .ingest-modal {
