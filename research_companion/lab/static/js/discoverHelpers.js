@@ -130,6 +130,12 @@ export function discoverResultModel(raw, libraryIds) {
     venue: escapeHtml(String(r.venue || '')),
     topVenue: escapeHtml(String(r.top_venue || '')),
     isTopVenue: !!r.is_top_venue,
+    // How much of the searched topic the title and abstract mention, decided
+    // server-side by whole words. null means it was not assessed, which is
+    // not the same as a match. topicNote is plain text for a chip; it is
+    // empty for a full match and when the match was not assessed.
+    topicMatch: _TOPIC_NOTES.has(r.topic_match) ? r.topic_match : null,
+    topicNote: _TOPIC_NOTES.get(r.topic_match) || '',
     abstractShort: _shortAbstract(r.abstract),
     inLibrary: Boolean(inLibrary),
     addTarget: _addTarget(r),
@@ -248,4 +254,28 @@ export function sortDiscoverResults(rows, col, dir = 'desc') {
   });
 
   return indexed.map(x => x.row);
+}
+
+const _TOPIC_NOTES = new Map([
+  ['all', ''],
+  ['some', 'Mentions part of your topic'],
+  ['none', 'Mentions little of your topic'],
+]);
+
+/**
+ * One line saying how many results mention the whole topic, so a reader
+ * knows why a well-cited paper sits low in the list.
+ *
+ * @param {Array<{topicMatch:(string|null)}>} models — rows from discoverRowModel
+ * @returns {string} '' when nothing was assessed or every result matches.
+ *   Results that were not assessed are left out of both numbers. Never throws.
+ */
+export function topicMatchSummary(models) {
+  const rows = Array.isArray(models) ? models : [];
+  const assessed = rows.filter((m) => m && _TOPIC_NOTES.has(m.topicMatch));
+  const full = assessed.filter((m) => m.topicMatch === 'all').length;
+  if (assessed.length === 0 || full === assessed.length) return '';
+  const verb = full === 1 ? 'mentions' : 'mention';
+  return `${full} of ${assessed.length} results ${verb} every word of your topic. `
+    + 'Those are listed first; the rest matched only part of it.';
 }

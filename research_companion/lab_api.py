@@ -1164,7 +1164,7 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
                 items.append(item)
             # Rank BEFORE truncating: the chosen ordering must decide which
             # papers survive the limit, not just how the first N are arranged.
-            results = rank_results(items, rank_mode)[:limit]
+            results = rank_results(items, rank_mode, queries=queries)[:limit]
         except Exception as exc:
             return {
                 "results": [], "queries_used": queries, "expanded": expand_requested,
