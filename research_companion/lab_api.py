@@ -148,6 +148,7 @@ try:
         venue: str | None = None
         problem_statement: str | None = None
         results_folder: str | None = None
+        reviews_text: str | None = None
 
     class _AddPaperBody(_BaseModel):
         target: str = ""
@@ -3758,7 +3759,8 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
         from research_companion.agents.runner import plan_run
 
         inputs = {"venue": body.venue, "problem_statement": body.problem_statement,
-                  "results_folder": body.results_folder}
+                  "results_folder": body.results_folder,
+                  "reviews_text": body.reviews_text}
         plan = plan_run(list(body.agents), inputs=inputs)
         problems = list(plan.problems)
         if store.PaperMetadata.load(body.paper_id) is None:

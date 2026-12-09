@@ -37,7 +37,21 @@ def test_every_problem_is_reported_at_once():
     assert "'nonsense'" in text
     assert "Venue rules checker needs a venue" in text
     assert "needs a problem statement" in text
-    assert "only be given from the command line" in text
+    # The rebuttal drafter used to be refused here as command-line only. It
+    # can now be given reviewer comments, so it is refused for lacking them.
+    assert "Rebuttal drafter needs reviewer comments." in plan.problems
+
+
+def test_a_need_nothing_here_can_supply_is_still_refused_plainly(monkeypatch):
+    """No agent is command-line only today. The refusal must still work for
+    the next agent whose need the Lab cannot supply."""
+    from research_companion.agents import runner
+
+    monkeypatch.delitem(runner.SUPPLIABLE, "reviewer comments")
+    plan = plan_run(["rebuttal"])
+    assert not plan.ok
+    assert "only be given from the command line" in " ".join(plan.problems)
+    assert not runnable_here("rebuttal")
 
 
 def test_supplied_inputs_satisfy_needs():
@@ -50,9 +64,10 @@ def test_an_empty_selection_is_refused():
     assert not plan_run([]).ok
 
 
-def test_runnable_here_excludes_only_command_line_agents():
+def test_every_agent_is_runnable_here():
     assert runnable_here("statsoundness") and runnable_here("problem")
-    assert not runnable_here("rebuttal")
+    assert runnable_here("rebuttal")
+    assert not runnable_here("no-such-agent")
 
 
 def test_merging_keeps_earlier_lanes_and_recomputes_readiness():
@@ -211,7 +226,7 @@ def test_listing_reports_runnability_and_model_state(isolated_papergraph_dir):
     _app, c = _client()
     body = c.get("/api/agents").json()
     by_name = {a["name"]: a for a in body["agents"]}
-    assert by_name["rebuttal"]["runnable_here"] is False
+    assert by_name["rebuttal"]["runnable_here"] is True
     assert by_name["statsoundness"]["runnable_here"] is True
     assert "last" not in by_name["statsoundness"]
     assert isinstance(body["model_configured"], bool)
@@ -334,3 +349,82 @@ def test_the_result_endpoint_refuses_an_agent_with_no_results_view(isolated_pape
                      params={"paper_id": pid, "agent": "novelty"}).status_code == 404
         assert c.get("/api/agents/result",
                      params={"paper_id": "local:nope", "agent": "citation"}).status_code == 404
+
+
+# --- the rebuttal drafter from the Lab -----------------------------------------
+
+REVIEWS = """Reviewer 1
+The paper does not compare against any baseline, which makes the results hard to judge.
+
+Reviewer 2
+The second experiment is described too briefly to be reproduced by other groups.
+"""
+
+
+def _rebuttal_llm(prompt):
+    if '"kind"' in prompt:
+        return json.dumps({"kind": "clarification"})
+    if "baseline" in prompt:
+        # quotes words that are in the seeded paper
+        return json.dumps({"reply": 'We do: "We report t(20) = 2.10, p = .049 in a test".',
+                           "planned_revision": "State the comparison earlier."})
+    return json.dumps({"reply": 'As the paper says, "this sentence is nowhere in the paper".',
+                       "planned_revision": ""})
+
+
+def test_reviewer_comments_reach_the_rebuttal_drafter():
+    from research_companion.agents.runner import context_data
+
+    inputs = {"reviews_text": REVIEWS}
+    plan = plan_run(["rebuttal"], inputs=inputs)
+    assert plan.ok and plan.uses_model
+    assert plan.agents == ["ingest", "rebuttal"]
+    assert context_data(plan, inputs=inputs)["_reviews_text"] == REVIEWS
+    assert "_reviews_text" not in context_data(plan, inputs={"reviews_text": "  "})
+
+
+def test_the_rebuttal_drafter_runs_from_the_lab_and_flags_bad_quotes(isolated_papergraph_dir):
+    pid = _seed()
+    _app, c = _client(llm=_rebuttal_llm)
+    with c:
+        refused = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["rebuttal"]})
+        assert refused.status_code == 400
+        assert "Rebuttal drafter needs reviewer comments." in str(refused.json())
+
+        r = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["rebuttal"],
+                                            "reviews_text": REVIEWS})
+        assert r.status_code == 202, r.text
+        assert r.json()["uses_model"] is True
+        assert _wait_job(c, r.json()["job_id"])["status"] == "done"
+
+        listing = c.get("/api/agents", params={"paper_id": pid}).json()
+        last = {a["name"]: a["last"] for a in listing["agents"]}["rebuttal"]
+        assert last["state"] == "done"
+        # one reply quotes words that are not in the paper: never green
+        assert last["tone"] == "warn"
+        assert last["headline"].startswith("Drafted 2 replies. 1 of 2 quote words")
+
+        detail = c.get("/api/agents/result",
+                       params={"paper_id": pid, "agent": "rebuttal"}).json()
+        assert detail["total"] == {"label": "drafted replies", "n": 2}
+        groups = {g["key"]: g for g in detail["groups"]}
+        assert set(groups) == {"unverified", "verified"}
+        bad = groups["unverified"]["items"][0]
+        assert any("not found in the paper" in line for line in bad["lines"])
+        assert any(line.startswith("Concern: ") for line in bad["lines"])
+        assert detail["notes"][0].startswith("These are drafts written by a model.")
+
+
+def test_a_reply_with_no_quotes_is_not_shown_as_verified():
+    from research_companion.agents.findings import lane_detail, result_tone
+
+    lane = {"ok": True, "data": {
+        "drafts": [{"concern_id": "R1-1", "reply": "We agree and will revise.",
+                    "evidence_status": "no_quotes", "unverified_spans": []}],
+        "concerns": [{"concern_id": "R1-1", "reviewer": "R1", "text": "Too short."}],
+        "changelog": []}}
+    detail = lane_detail("rebuttal", lane)
+    assert [g["key"] for g in detail["groups"]] == ["no_quotes"]
+    assert detail["groups"][0]["tone"] == "muted"
+    assert result_tone("rebuttal", lane) == "info"
+    assert any("not a pass" in n for n in detail["notes"])

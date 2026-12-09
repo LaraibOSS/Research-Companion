@@ -345,7 +345,56 @@ def _results(d: dict, _titles: dict) -> dict:
     }
 
 
+# -- replies to reviewers ----------------------------------------------------------
+
+def _rebuttal(d: dict, _titles: dict) -> dict:
+    """Drafted replies, grouped by what the quote check found.
+
+    The quote check is computed: every quoted span in a reply is looked for in
+    the paper's text. A reply with a quote that is not there is listed first.
+    A reply with no quotes was not checked, and is never shown as verified.
+    """
+    concerns = {c.get("concern_id"): c for c in _dicts(d.get("concerns"))}
+    by: dict[str, list[dict]] = {"unverified": [], "no_quotes": [], "verified": []}
+    drafts = _dicts(d.get("drafts"))
+    for draft in drafts:
+        concern = concerns.get(draft.get("concern_id")) or {}
+        who = " ".join(str(x) for x in (concern.get("reviewer"), draft.get("concern_id")) if x)
+        lines = []
+        if concern.get("text"):
+            lines.append(f"Concern: {concern['text']}")
+        lines.append(f"Draft reply: {draft.get('reply') or '(the model returned no reply)'}")
+        if draft.get("planned_revision"):
+            lines.append(f"Planned revision: {draft['planned_revision']}")
+        lines += [f"Quoted, but not found in the paper: \u201c{span}\u201d"
+                  for span in _strings(draft.get("unverified_spans"))]
+        status = draft.get("evidence_status")
+        by[status if status in by else "no_quotes"].append(_item(who or "Concern", lines))
+    notes = ["These are drafts written by a model. Read and edit each one before sending."]
+    if by["no_quotes"]:
+        notes.append("A reply that quotes nothing from the paper could not be checked "
+                     "against it. That is not a pass.")
+    changelog = _strings(d.get("changelog"))
+    if changelog:
+        notes.append("Revisions the replies promise: " + " | ".join(changelog))
+    return {
+        "counts": [{"label": "quote something not in the paper", "n": len(by["unverified"])},
+                   {"label": "quote nothing, so were not checked", "n": len(by["no_quotes"])},
+                   {"label": "quote the paper correctly", "n": len(by["verified"])}],
+        "total": {"label": "drafted replies", "n": len(drafts)},
+        "groups": _nonempty([
+            _group("unverified", "Quotes words that are not in the paper", "warn",
+                   by["unverified"]),
+            _group("no_quotes", "Quotes nothing from the paper, so not checked", "muted",
+                   by["no_quotes"]),
+            _group("verified", "Every quote was found in the paper", "ok", by["verified"]),
+        ]),
+        "notes": notes,
+    }
+
+
 _DETAILS: dict[str, Callable[[dict, dict], dict]] = {
+    "rebuttal": _rebuttal,
     "citation": _citation,
     "statsoundness": _statsoundness,
     "results": _results,

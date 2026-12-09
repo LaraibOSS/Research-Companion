@@ -30,7 +30,7 @@ let _agents = [];
 let _modelConfigured = null;
 let _paperId = '';
 let _selected = new Set();
-let _inputs = { venue: '', problem_statement: '', results_folder: '' };
+let _inputs = { venue: '', problem_statement: '', results_folder: '', reviews_text: '' };
 let _running = false;
 let _refusal = [];
 let _loadError = '';
@@ -181,6 +181,14 @@ function _inputsHtml(summary) {
         <textarea id="agents-problem" rows="3" placeholder="One or two sentences on the problem you are working on">${escapeHtml(_inputs.problem_statement)}</textarea>
       </label>`);
   }
+  if (summary.needs.includes('reviewer comments')) {
+    fields.push(`
+      <label class="agents-input">
+        <span>Reviewer comments</span>
+        <textarea id="agents-reviews" rows="4" placeholder="Paste the reviews here">${escapeHtml(_inputs.reviews_text)}</textarea>
+        <small class="agents-input-hint">The comments are split into separate concerns. Each concern costs two model calls: one to sort it, one to draft the reply. The comments and passages of your paper are sent to your model provider. Every quote in a reply is then checked against your paper on this machine.</small>
+      </label>`);
+  }
   if (summary.needs.includes('results folder')) {
     fields.push(`
       <label class="agents-input">
@@ -234,6 +242,8 @@ function _bind() {
   });
   const venue = _el.querySelector('#agents-venue');
   if (venue) venue.addEventListener('change', () => { _inputs.venue = venue.value; _refusal = []; _render(); });
+  const reviews = _el.querySelector('#agents-reviews');
+  if (reviews) reviews.addEventListener('change', () => { _inputs.reviews_text = reviews.value; _refusal = []; _render(); });
   const folder = _el.querySelector('#agents-results-folder');
   if (folder) folder.addEventListener('change', () => { _inputs.results_folder = folder.value; _refusal = []; _render(); });
   const problem = _el.querySelector('#agents-problem');

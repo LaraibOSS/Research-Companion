@@ -70,6 +70,18 @@ def _results(d: dict) -> str | None:
     return s if isinstance(s, str) and s else None
 
 
+def _rebuttal(d: dict) -> str:
+    drafts = [x for x in (d.get("drafts") or []) if isinstance(x, dict)]
+    if not drafts:
+        return "No reply was drafted."
+    check = sum(1 for x in drafts if x.get("evidence_status") == "unverified")
+    line = f"Drafted {_plural(len(drafts), 'reply', 'replies')}."
+    if check:
+        line += (f" {check} of {len(drafts)} quote words that are not in the paper: "
+                 "check them before sending.")
+    return line
+
+
 def _compliance(d: dict) -> str:
     checks = d.get("checks") or []
     applied = [c for c in checks if c.get("status") in ("ok", "finding")]
@@ -151,6 +163,7 @@ _HEADLINES: dict[str, Callable[[dict], str | None]] = {
     "citation": _citation,
     "statsoundness": _summary_text,
     "results": _results,
+    "rebuttal": _rebuttal,
     "overlap": _summary_text,
     "compliance": _compliance,
     "reproducibility": _reproducibility,
