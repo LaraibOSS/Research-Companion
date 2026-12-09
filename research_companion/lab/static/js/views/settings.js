@@ -329,6 +329,39 @@ function _render(s) {
       &ldquo;not supported&rdquo;.</span>
   </div>
 
+  <!-- 4b-2. Reworded-passage (paraphrase) overlap check -->
+  <div class="settings-card" id="sc-paraphrase">
+    <div class="settings-card-title">Overlap Check</div>
+    <label class="settings-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+      <input type="checkbox" id="s-semantic-overlap" ${s.semantic_overlap === true ? 'checked' : ''}>
+      Also look for reworded passages
+    </label>
+    <span class="settings-hint">Off by default. The overlap check looks for matching wording
+      between your draft and your papers. When this is on, it also compares passages by meaning,
+      using an embedding model installed on this machine (the optional
+      <code>semantic</code> extra). No passage text leaves this machine and no model provider is
+      called; the model itself is downloaded once. If no model is installed,
+      the result says the check did not run and why.</span>
+    <label class="settings-label" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:12px">
+      <input type="checkbox" id="s-semantic-overlap-remote" ${s.semantic_overlap_allow_remote === true ? 'checked' : ''}>
+      Allow a remote embedding model when none is installed here
+    </label>
+    <span class="settings-hint">Off by default. Used only when the check above is on and no
+      model is installed on this machine. It then sends passages from your draft and your papers to the
+      Hugging Face Inference API, using the Hugging Face token saved above.</span>
+    <div class="settings-field" style="margin-top:12px">
+      <label class="settings-label" for="s-semantic-threshold">Similarity threshold</label>
+      <input type="number" class="settings-input" id="s-semantic-threshold"
+        value="${escapeHtml(String(s.semantic_overlap_threshold ?? 0.83))}" min="0" max="1" step="0.01">
+      <span class="settings-hint">Default: 0.83 &nbsp;&middot;&nbsp; Range: 0–1. Two passages
+        are reported when their similarity is at or above this. Lower finds more, with more
+        false alarms.</span>
+    </div>
+    <div class="settings-section-actions">
+      <button class="btn btn-accent btn-sm" id="save-paraphrase">Save threshold</button>
+    </div>
+  </div>
+
   <!-- 4c. Connectors -->
   <div class="settings-card" id="sc-connectors">
     <div class="settings-card-title">Biomedical Connectors</div>
@@ -585,6 +618,52 @@ function _wireEvents(s) {
         autoAdd.checked = !autoAdd.checked;
         showToast(`Save failed: ${err.message}`, 'error');
       }
+    });
+  }
+
+  // Reworded-passage check toggles — save immediately on change
+  const semOverlap = _el.querySelector('#s-semantic-overlap');
+  if (semOverlap) {
+    semOverlap.addEventListener('change', async () => {
+      try {
+        const updated = await api.putSettings({ semantic_overlap: semOverlap.checked });
+        store.setSettings(updated);
+        _settings = updated;
+        showToast(semOverlap.checked
+          ? 'The overlap check will also look for reworded passages'
+          : 'The overlap check will look for matching wording only', 'info');
+      } catch (err) {
+        semOverlap.checked = !semOverlap.checked;
+        showToast(`Save failed: ${err.message}`, 'error');
+      }
+    });
+  }
+  const semRemote = _el.querySelector('#s-semantic-overlap-remote');
+  if (semRemote) {
+    semRemote.addEventListener('change', async () => {
+      try {
+        const updated = await api.putSettings({ semantic_overlap_allow_remote: semRemote.checked });
+        store.setSettings(updated);
+        _settings = updated;
+        showToast(semRemote.checked
+          ? 'A remote embedding model may be used when none is installed here'
+          : 'Remote embedding model not allowed', 'info');
+      } catch (err) {
+        semRemote.checked = !semRemote.checked;
+        showToast(`Save failed: ${err.message}`, 'error');
+      }
+    });
+  }
+  const saveParaphrase = _el.querySelector('#save-paraphrase');
+  if (saveParaphrase) {
+    saveParaphrase.addEventListener('click', async () => {
+      const raw = _el.querySelector('#s-semantic-threshold').value.trim();
+      const threshold = raw === '' ? NaN : Number(raw);
+      const errors = validateSettings({ semantic_overlap_threshold: threshold });
+      if (errors.length) { showToast(errors[0], 'error'); return; }
+      // Compare against the latest saved settings: the two toggles above save
+      // on their own and must not be undone by a re-render from a stale copy.
+      await _savePatch({ semantic_overlap_threshold: threshold }, _settings || s, saveParaphrase);
     });
   }
 

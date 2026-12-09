@@ -4028,3 +4028,33 @@ def test_a_failed_gaps_refresh_is_an_error_toast(view):
     and announced like a confirmation."""
     src = (STATIC_DIR / "js" / "views" / f"{view}.js").read_text(encoding="utf-8")
     assert "showToast('Failed to refresh gaps: ' + (err.message || 'error'), 'error');" in src
+
+
+# ---------------------------------------------------------------------------
+# Settings: the reworded-passage (paraphrase) overlap check
+# ---------------------------------------------------------------------------
+
+def _settings_view_text() -> str:
+    js = (STATIC_DIR / "js" / "views" / "settings.js").read_text(encoding="utf-8")
+    return " ".join(js.split())
+
+
+def test_settings_has_controls_for_the_reworded_passage_check():
+    """The check could only be switched on by editing the settings file."""
+    js = _settings_view_text()
+    for control in ("s-semantic-overlap", "s-semantic-overlap-remote", "s-semantic-threshold"):
+        assert f'id="{control}"' in js, control
+    assert "putSettings({ semantic_overlap: " in js
+    assert "putSettings({ semantic_overlap_allow_remote: " in js
+    assert "semantic_overlap_threshold" in js
+
+
+def test_settings_says_what_the_reworded_passage_check_sends_and_where():
+    """Local by default; the remote option sends passage text off the machine,
+    and the copy must say so before the box is ticked."""
+    js = _settings_view_text()
+    assert "Off by default." in js
+    assert "No passage text leaves this machine" in js
+    assert ("sends passages from your draft and your papers to the "
+            "Hugging Face Inference API") in js
+    assert "the result says the check did not run and why" in js
