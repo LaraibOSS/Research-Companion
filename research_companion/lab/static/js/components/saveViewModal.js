@@ -18,9 +18,11 @@ import * as api from '../api.js';
 import { showToast } from './toast.js';
 import { truncateName } from '../viewsHelpers.js';
 import { escapeHtml } from '../format.js';
+import { trapFocus } from '../focusTrap.js';
 
 let _overlay = null;
 let _modal = null;
+let _releaseFocus = null;
 
 // ---------------------------------------------------------------------------
 // DOM creation (lazy, once)
@@ -139,6 +141,7 @@ export function openSaveViewModal(opts = {}) {
   _renderModal(opts);
   _overlay.classList.add('open');
   document.body.style.overflow = 'hidden';
+  if (!_releaseFocus) _releaseFocus = trapFocus(_modal);
 }
 
 /**
@@ -148,4 +151,8 @@ export function closeSaveViewModal() {
   if (!_overlay) return;
   _overlay.classList.remove('open');
   document.body.style.overflow = '';
+  if (_releaseFocus) {
+    _releaseFocus();
+    _releaseFocus = null;
+  }
 }

@@ -14,12 +14,14 @@
  */
 
 import { escapeHtml } from '../format.js';
+import { trapFocus } from '../focusTrap.js';
 import {
   activeKeyName, missingHfToken, providerReady, isSelfHosted, PROVIDER_LABELS, WELCOME_SEEN_KEY,
 } from '../keyPromptHelpers.js';
 
 let _overlay = null;
 let _onKeydown = null;
+let _releaseFocus = null;
 
 function _statusPill(set) {
   return set
@@ -89,6 +91,7 @@ export function openWelcomeDialog(settings) {
 
   _onKeydown = (e) => { if (e.key === 'Escape') closeWelcomeDialog(); };
   document.addEventListener('keydown', _onKeydown);
+  _releaseFocus = trapFocus(dialog);
 }
 
 export function closeWelcomeDialog() {
@@ -100,5 +103,9 @@ export function closeWelcomeDialog() {
   if (_overlay) {
     _overlay.remove();
     _overlay = null;
+  }
+  if (_releaseFocus) {
+    _releaseFocus();
+    _releaseFocus = null;
   }
 }
