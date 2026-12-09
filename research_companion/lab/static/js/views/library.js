@@ -16,6 +16,7 @@ import { queueRowModel, queueAfterMatches, nextMatchedIds, statusBannerModel, cr
 import { buildPaperPatch } from '../metadataForm.js';
 import { unlinkedCitationOptions } from '../citationsHelpers.js';
 import { paperIdsFromDetail } from '../handoffHelpers.js';
+import { EXPORT_FORMATS, exportMime, exportToast } from '../exportHelpers.js';
 
 let _el = null;
 let _unsubscribe = null;
@@ -133,6 +134,11 @@ function _render() {
         <button id="lib-add-btn" class="btn btn-accent">Add</button>
         <button id="lib-ingest-btn" class="btn btn-secondary">Ingest folder...</button>
         <button id="btn-find-all-pdfs" class="btn btn-secondary btn-sm" style="display:none"></button>
+        <select id="lib-export" class="lib-export" aria-label="Export the library"
+                title="Save the papers in this research as a reference file. Your draft is left out. Every entry is written as a journal article, so check the entry type of preprints and books.">
+          <option value="">Export…</option>
+          ${EXPORT_FORMATS.map((f) => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join('')}
+        </select>
         <div class="lib-view-toggle" role="group" aria-label="View mode">
           <button class="lib-view-btn${_viewMode === 'grid' ? ' lib-view-btn-active' : ''}"
                   id="lib-view-grid" title="Grid view" aria-pressed="${_viewMode === 'grid'}">⊞</button>
@@ -192,6 +198,28 @@ function _render() {
   _el.querySelector('#lib-add-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') _handleAdd();
   });
+
+  // Export the library as BibTeX / RIS. The select is a menu: it returns to
+  // "Export…" whatever happens.
+  const exportSel = _el.querySelector('#lib-export');
+  if (exportSel) {
+    exportSel.addEventListener('change', async () => {
+      const format = exportSel.value;
+      exportSel.value = '';
+      if (!format) return;
+      exportSel.disabled = true;
+      try {
+        const data = await api.exportLibrary(format);
+        const msg = exportToast(data);
+        if (msg.download) _downloadText(data.content, data.filename, exportMime(format));
+        showToast(msg.text, msg.kind);
+      } catch (err) {
+        showToast(`The library could not be exported: ${err.message || err}`, 'error');
+      } finally {
+        exportSel.disabled = false;
+      }
+    });
+  }
 
   // Wire ingest button -> modal
   _el.querySelector('#lib-ingest-btn').addEventListener('click', () => {
@@ -1367,4 +1395,17 @@ function _startMetadataEdit(paperId) {
       }
     });
   }
+}
+
+/** Hand a text file to the browser's download. */
+function _downloadText(text, filename, mime) {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }

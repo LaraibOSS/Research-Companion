@@ -499,6 +499,13 @@ export const deleteNote = (id) => del(`/api/notes/${encodeURIComponent(id)}`);
 export const exportNotes = (groupBy = 'section') =>
   get('/api/notes/export?group_by=' + encodeURIComponent(groupBy));
 
+/**
+ * GET /api/library/export?format=<bibtex|ris> — returns
+ * { format, filename, count, draft_excluded, content }. Read-only.
+ */
+export const exportLibrary = (format = 'bibtex') =>
+  get('/api/library/export?format=' + encodeURIComponent(format));
+
 // ---------------------------------------------------------------------------
 // Discover / Brainstorm endpoint (feat/brainstorm-discover)
 // ---------------------------------------------------------------------------

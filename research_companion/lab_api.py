@@ -1063,6 +1063,31 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
     # -----------------------------------------------------------------
     # GET /api/papers
     # -----------------------------------------------------------------
+    @app.get("/api/library/export")
+    async def export_library_endpoint(format: str = "bibtex") -> dict:
+        """The library as a BibTeX or RIS file, for a reference manager.
+
+        Read-only. The draft is left out, because a reference list should not
+        cite the paper being written, and the response says whether it was.
+        ``count`` is the number of entries written, so an empty file is never
+        mistaken for a full one.
+        """
+        from research_companion import store
+        from research_companion.interop import papers_to_bibtex, papers_to_ris
+
+        if format not in ("bibtex", "ris"):
+            raise HTTPException(status_code=400,
+                                detail="format must be bibtex or ris")
+        papers = await asyncio.to_thread(store.list_papers)
+        draft_id = store.get_draft_paper_id()
+        kept = [p for p in papers if p.paper_id != draft_id]
+        content = papers_to_ris(kept) if format == "ris" else papers_to_bibtex(kept)
+        return {"format": format,
+                "filename": "library.ris" if format == "ris" else "library.bib",
+                "count": len(kept),
+                "draft_excluded": len(kept) != len(papers),
+                "content": content}
+
     @app.get("/api/papers")
     async def get_papers() -> list:
         from research_companion import store
