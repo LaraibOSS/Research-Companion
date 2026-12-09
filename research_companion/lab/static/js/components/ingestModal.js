@@ -23,6 +23,7 @@ import * as api from '../api.js';
 import * as store from '../store.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from '../format.js';
+import { trapFocus } from '../focusTrap.js';
 import { classifyIngestError, validateUploadFile, scanRows, initialSelection, selectionSummary } from './ingestHelpers.js';
 import {
   statusView, collectionOptions, reportSummary, reportRows, nextPoll, progressText,
@@ -30,6 +31,7 @@ import {
 
 let _overlay = null;
 let _modal = null;
+let _releaseFocus = null;
 let _autoCloseTimer = null;
 let _lastOpts = {};
 
@@ -617,6 +619,8 @@ export function openModal(tab = 'upload', opts = {}) {
   _renderModal(tab, _lastOpts);
   _overlay.classList.add('open');
   document.body.style.overflow = 'hidden';
+  // Once per opening: switching tabs re-renders and calls this again.
+  if (!_releaseFocus) _releaseFocus = trapFocus(_modal);
 }
 
 /**
@@ -632,4 +636,8 @@ export function closeModal() {
   if (!_overlay) return;
   _overlay.classList.remove('open');
   document.body.style.overflow = '';
+  if (_releaseFocus) {
+    _releaseFocus();
+    _releaseFocus = null;
+  }
 }

@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml } from '../format.js';
+import { trapFocus } from '../focusTrap.js';
 
 export function confirmDialog({ title, message, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
   return new Promise((resolve) => {
@@ -14,11 +15,14 @@ export function confirmDialog({ title, message, confirmLabel = 'OK', cancelLabel
     overlay.className = 'welcome-overlay';
 
     let settled = false;
+    let releaseFocus = () => {};
     const done = (value) => {
       if (settled) return;
       settled = true;
       document.removeEventListener('keydown', onKeydown);
       overlay.remove();
+      // After the dialog is gone, so focus goes back to what opened it.
+      releaseFocus();
       resolve(value);
     };
     const onKeydown = (e) => { if (e.key === 'Escape') done(false); };
@@ -46,6 +50,9 @@ export function confirmDialog({ title, message, confirmLabel = 'OK', cancelLabel
     dialog.querySelector('[data-role="cancel"]').addEventListener('click', () => done(false));
     dialog.querySelector('[data-role="confirm"]').addEventListener('click', () => done(true));
     document.addEventListener('keydown', onKeydown);
+    // Start on Cancel: Enter on a dialog that just appeared must not confirm
+    // something the reader has not read (several of these delete things).
+    releaseFocus = trapFocus(dialog, { initial: dialog.querySelector('[data-role="cancel"]') });
   });
 }
 
@@ -63,11 +70,14 @@ export function promptDialog({
     overlay.className = 'welcome-overlay';
 
     let settled = false;
+    let releaseFocus = () => {};
     const done = (value) => {
       if (settled) return;
       settled = true;
       document.removeEventListener('keydown', onKeydown);
       overlay.remove();
+      // After the dialog is gone, so focus goes back to what opened it.
+      releaseFocus();
       resolve(value);
     };
     const onKeydown = (e) => { if (e.key === 'Escape') done(null); };
@@ -101,6 +111,6 @@ export function promptDialog({
     dialog.querySelector('[data-role="confirm"]').addEventListener('click', submit);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
     document.addEventListener('keydown', onKeydown);
-    input.focus();
+    releaseFocus = trapFocus(dialog, { initial: input });
   });
 }

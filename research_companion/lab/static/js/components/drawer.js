@@ -3,6 +3,8 @@
  * Generic: open(html), close().
  */
 
+import { keepTabInside } from '../focusTrap.js';
+
 let _drawer = null;
 let _overlay = null;
 let _escapeListenerAttached = false;
@@ -39,6 +41,10 @@ function _ensureDOM() {
 
   document.body.appendChild(_overlay);
   document.body.appendChild(_drawer);
+
+  // The panel says aria-modal, so Tab must not walk out into the page behind
+  // it. open() and close() below still decide where focus starts and returns.
+  keepTabInside(_drawer);
 
   // Close on Escape — named handler so it can be removed if needed
   if (!_escapeListenerAttached) {
