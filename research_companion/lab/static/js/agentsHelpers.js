@@ -118,12 +118,19 @@ export function selectionSummary(agents, selected, opts = {}) {
   };
 }
 
-/** How an agent's last result on the chosen paper is shown. */
+const DONE_TONES = new Set(['ok', 'warn', 'fail', 'info']);
+
+/**
+ * How an agent's last result on the chosen paper is shown. The server decides
+ * the colour of a finished check from what it found (agents/findings.py
+ * result_tone). Finished is not the same as clean: without a tone from the
+ * server the line is neutral, never green.
+ */
 export function lastResultLabel(last) {
   const state = last && last.state;
   if (state === 'done') {
     const line = (last.headline || '').trim();
-    return { text: line || 'Done', tone: 'ok' };
+    return { text: line || 'Done', tone: DONE_TONES.has(last.tone) ? last.tone : 'info' };
   }
   if (state === 'failed') return { text: 'Failed', tone: 'fail', detail: (last.error || '').trim() };
   return { text: 'Not run yet', tone: 'muted' };

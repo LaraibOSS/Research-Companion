@@ -81,7 +81,9 @@ test('an unknown cost is never shown as free', () => {
 
 test('last results', () => {
   assert.equal(lastResultLabel(undefined).text, 'Not run yet');
-  assert.equal(lastResultLabel({ state: 'done' }).tone, 'ok');
+  // Was 'ok': every finished check was green, problems or not. The server
+  // now sends the tone; without one, a finished check is neutral, never green.
+  assert.equal(lastResultLabel({ state: 'done' }).tone, 'info');
   const failed = lastResultLabel({ state: 'failed', error: ' timed out ' });
   assert.equal(failed.tone, 'fail');
   assert.equal(failed.detail, 'timed out');
@@ -99,4 +101,15 @@ test('a finished agent shows what it found, not just "Done"', () => {
   assert.equal(lastResultLabel({ state: 'done', headline: '3 found, 0 not found, of 3 references.' }).text,
     '3 found, 0 not found, of 3 references.');
   assert.equal(lastResultLabel({ state: 'done', headline: null }).text, 'Done');
+});
+
+test('a finished check takes its colour from the server', () => {
+  for (const tone of ['ok', 'warn', 'fail', 'info']) {
+    assert.equal(lastResultLabel({ state: 'done', tone }).tone, tone);
+  }
+});
+
+test('an unknown tone on a finished check is neutral, never green', () => {
+  assert.equal(lastResultLabel({ state: 'done', tone: 'sparkly' }).tone, 'info');
+  assert.equal(lastResultLabel({ state: 'done', tone: null }).tone, 'info');
 });
