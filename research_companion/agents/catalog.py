@@ -41,6 +41,7 @@ EXTERNAL_INPUTS = frozenset({
     "_search_recent",      # literature search restricted to recent work
     "_venue",              # target venue slug
     "_problem_statement",  # the researcher's own problem statement
+    "_results_folder",     # folder of the researcher's own logs and result files
     "_reviews_text",       # reviewer comments, for the rebuttal
     "_concerns",           # pre-segmented reviewer concerns
     "_tone",               # rebuttal tone
@@ -89,6 +90,11 @@ CARDS: tuple[AgentCard, ...] = (
         "Recomputes reported p-values and tests whether reported means are arithmetically "
         "possible.",
         "check", "free", reachable_from=("review",)),
+    AgentCard(
+        "results", "Results checker",
+        "Looks for each number the paper reports in the logs and result files in a folder "
+        "you choose.",
+        "check", "free", needs=("results folder",), reads=("_results_folder",)),
     AgentCard(
         "overlap", "Overlap checker",
         "Flags passages that closely repeat another paper in your own library.",

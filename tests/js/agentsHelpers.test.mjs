@@ -113,3 +113,19 @@ test('an unknown tone on a finished check is neutral, never green', () => {
   assert.equal(lastResultLabel({ state: 'done', tone: 'sparkly' }).tone, 'info');
   assert.equal(lastResultLabel({ state: 'done', tone: null }).tone, 'info');
 });
+
+// The results checker reads a folder the researcher names. Without the
+// folder the run is blocked with a plain reason; with it, it is a free run.
+test('the results checker asks for a results folder and is free', () => {
+  const blocked = selectionSummary(AGENTS, ['results'], { paperId: 'p' });
+  assert.ok(blocked.needs.includes('results folder'));
+  assert.ok(blocked.blockers.includes('Results checker needs a results folder.'));
+  assert.equal(blocked.canRun, false);
+
+  const ready = selectionSummary(AGENTS, ['results'],
+    { paperId: 'p', inputs: { results_folder: 'C:/runs' } });
+  assert.deepEqual(ready.blockers, []);
+  assert.equal(ready.canRun, true);
+  assert.equal(ready.usesModel, false);
+  assert.equal(ready.usesNetwork, false);
+});

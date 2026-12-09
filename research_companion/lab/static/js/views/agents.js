@@ -30,7 +30,7 @@ let _agents = [];
 let _modelConfigured = null;
 let _paperId = '';
 let _selected = new Set();
-let _inputs = { venue: '', problem_statement: '' };
+let _inputs = { venue: '', problem_statement: '', results_folder: '' };
 let _running = false;
 let _refusal = [];
 let _loadError = '';
@@ -106,7 +106,6 @@ function _render() {
       <div class="agents-groups">
         ${groupByStage(_agents).map(_groupHtml).join('')}
       </div>
-      ${_inputsHtml(summary)}
       ${_footerHtml(summary)}
     </div>`;
   _bind();
@@ -182,6 +181,14 @@ function _inputsHtml(summary) {
         <textarea id="agents-problem" rows="3" placeholder="One or two sentences on the problem you are working on">${escapeHtml(_inputs.problem_statement)}</textarea>
       </label>`);
   }
+  if (summary.needs.includes('results folder')) {
+    fields.push(`
+      <label class="agents-input">
+        <span>Results folder</span>
+        <input type="text" id="agents-results-folder" placeholder="for example C:\\experiments\\run-12" value="${escapeHtml(_inputs.results_folder)}">
+        <small class="agents-input-hint">The full path of the folder your experiments wrote their logs and result files to. It is read on this machine only; nothing is uploaded and no file is changed.</small>
+      </label>`);
+  }
   return fields.length ? `<div class="agents-inputs">${fields.join('')}</div>` : '';
 }
 
@@ -199,6 +206,7 @@ function _footerHtml(summary) {
   const disabled = _running || !summary.canRun ? ' disabled' : '';
   return `
     <footer class="agents-footer">
+      ${_inputsHtml(summary)}
       ${added}
       ${count ? `<div class="agents-cost agent-tone-${summary.usesModel ? 'warn' : 'ok'}">${escapeHtml(summary.costLine)}</div>` : ''}
       ${blockerHtml}
@@ -226,6 +234,8 @@ function _bind() {
   });
   const venue = _el.querySelector('#agents-venue');
   if (venue) venue.addEventListener('change', () => { _inputs.venue = venue.value; _refusal = []; _render(); });
+  const folder = _el.querySelector('#agents-results-folder');
+  if (folder) folder.addEventListener('change', () => { _inputs.results_folder = folder.value; _refusal = []; _render(); });
   const problem = _el.querySelector('#agents-problem');
   if (problem) problem.addEventListener('change', () => { _inputs.problem_statement = problem.value; _refusal = []; _render(); });
   const run = _el.querySelector('#agents-run');

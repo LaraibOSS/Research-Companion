@@ -301,9 +301,54 @@ def _reproducibility(d: dict, _titles: dict) -> dict:
     }
 
 
+# -- reported numbers against the researcher's files -----------------------------
+
+#: A long folder of checkpoints would bury the result under its skipped files.
+_MAX_SKIPPED_FILES_LISTED = 20
+
+
+def _results(d: dict, _titles: dict) -> dict:
+    items = _dicts(d.get("items"))
+    found, missing = [], []
+    for it in items:
+        lines = [f"...{it.get('context')}..."] if it.get("context") else []
+        where = it.get("where") if isinstance(it.get("where"), dict) else None
+        if it.get("status") == "found" and where:
+            lines.append(f"{where.get('file')} line {where.get('line')}: {where.get('value')}")
+            found.append(_item(it.get("number"), lines))
+        else:
+            missing.append(_item(it.get("number"), lines))
+
+    skipped = _dicts(d.get("files_skipped"))
+    skipped_items = [_item(s.get("file"), [s.get("reason")])
+                     for s in skipped[:_MAX_SKIPPED_FILES_LISTED]]
+    notes = []
+    if not d.get("checked"):
+        notes.append("Nothing was checked. This is not a pass and not a failure.")
+    notes.append(f"Files read: {len(_strings(d.get('files_read')))}. "
+                 f"Files not read: {len(skipped)}.")
+    if len(skipped) > _MAX_SKIPPED_FILES_LISTED:
+        notes.append(f"Only the first {_MAX_SKIPPED_FILES_LISTED} files that were not read "
+                     "are listed.")
+    notes += _strings(d.get("limits"))
+    return {
+        "counts": [{"label": "found in your files", "n": len(found)},
+                   {"label": "not found", "n": len(missing)}],
+        "total": {"label": "reported numbers", "n": len(items)},
+        "groups": _nonempty([
+            # Neutral on purpose: the run may simply not be in the folder.
+            _group("not_found", "Not found in the files that were read", "muted", missing),
+            _group("found", "Found in a supplied file", "ok", found),
+            _group("files_skipped", "Files that were not read", "muted", skipped_items),
+        ]),
+        "notes": notes,
+    }
+
+
 _DETAILS: dict[str, Callable[[dict, dict], dict]] = {
     "citation": _citation,
     "statsoundness": _statsoundness,
+    "results": _results,
     "overlap": _overlap,
     "compliance": _compliance,
     "ethics": _ethics,

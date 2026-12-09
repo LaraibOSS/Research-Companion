@@ -20,6 +20,7 @@ from research_companion.agents.catalog import CARDS, STAGES, agent_classes, card
 SUPPLIABLE = {
     "venue": "venue",
     "problem statement": "problem_statement",
+    "results folder": "results_folder",
 }
 
 
@@ -51,7 +52,7 @@ def plan_run(selected: list[str], *, inputs: dict | None = None) -> RunPlan:
     """Expand *selected* with its dependencies and check it can run.
 
     ``inputs`` holds what the person supplied, keyed as in ``SUPPLIABLE``
-    values (``venue``, ``problem_statement``). Every problem is reported, not
+    values (``venue``, ``problem_statement``, ``results_folder``). Every problem is reported, not
     just the first, so a person can fix them in one go.
     """
     inputs = inputs or {}
@@ -118,6 +119,8 @@ def context_data(plan: RunPlan, *, inputs: dict | None = None, llm=None,
         data["_venue"] = str(inputs["venue"]).strip()
     if str(inputs.get("problem_statement") or "").strip():
         data["_problem_statement"] = str(inputs["problem_statement"]).strip()
+    if str(inputs.get("results_folder") or "").strip():
+        data["_results_folder"] = str(inputs["results_folder"]).strip()
     if llm is not None and plan.uses_model:
         data["_llm"] = llm
     if lookup is not None:

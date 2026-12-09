@@ -79,6 +79,25 @@
       "runnable_here": true
     },
     {
+      "name": "results",
+      "title": "Results checker",
+      "does": "Looks for each number the paper reports in the logs and result files in a folder you choose.",
+      "stage": "check",
+      "cost": "free",
+      "needs": [
+        "results folder"
+      ],
+      "reads": [
+        "_results_folder"
+      ],
+      "writes": [],
+      "reachable_from": [],
+      "depends_on": [
+        "ingest"
+      ],
+      "runnable_here": true
+    },
+    {
       "name": "overlap",
       "title": "Overlap checker",
       "does": "Flags passages that closely repeat another paper in your own library.",

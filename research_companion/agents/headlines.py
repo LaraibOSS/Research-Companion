@@ -63,6 +63,13 @@ def _summary_text(d: dict) -> str | None:
     return None
 
 
+def _results(d: dict) -> str | None:
+    """The check's own one-line summary: it already states the denominator
+    and, when nothing was checked, says so."""
+    s = d.get("summary")
+    return s if isinstance(s, str) and s else None
+
+
 def _compliance(d: dict) -> str:
     checks = d.get("checks") or []
     applied = [c for c in checks if c.get("status") in ("ok", "finding")]
@@ -143,6 +150,7 @@ _HEADLINES: dict[str, Callable[[dict], str | None]] = {
     "priorart": _priorart,
     "citation": _citation,
     "statsoundness": _summary_text,
+    "results": _results,
     "overlap": _summary_text,
     "compliance": _compliance,
     "reproducibility": _reproducibility,

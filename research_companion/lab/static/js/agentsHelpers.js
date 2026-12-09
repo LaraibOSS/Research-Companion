@@ -59,7 +59,11 @@ export function expandSelection(agents, selected) {
   return out;
 }
 
-const NEED_FIELDS = { 'venue': 'venue', 'problem statement': 'problem_statement' };
+const NEED_FIELDS = {
+  'venue': 'venue',
+  'problem statement': 'problem_statement',
+  'results folder': 'results_folder',
+};
 
 /**
  * What pressing Run would do, and what stops it.
