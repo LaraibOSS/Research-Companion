@@ -278,3 +278,42 @@ def test_a_malformed_result_gives_no_groups_rather_than_a_guess():
 def test_the_card_knows_whether_there_is_more_to_show(name, expected):
     assert lane_summary(name, _lane({}))["has_detail"] is expected
     assert "has_detail" not in lane_summary(name, None)
+
+
+# -- the colour of the "Last run" line ------------------------------------------------
+#
+# The Agents page drew every finished check in green, so "2 not found, of 4
+# references" looked the same as a clean result. The colour is now decided
+# here, from the same groups the results panel lists.
+
+def test_a_finished_check_with_problems_is_not_marked_ok():
+    lane = _lane(_citation_data(_TITLES))  # one not found, one mismatched
+    assert lane_summary("citation", lane)["tone"] == "fail"
+
+
+def test_a_finished_check_with_only_warnings_is_marked_warn():
+    lane = _lane(_citation_data(["Attention Is All You Need", "Wrong Title For A Real Paper"]))
+    assert lane_summary("citation", lane)["tone"] == "warn"
+
+
+def test_a_finished_check_where_everything_passed_is_marked_ok():
+    lane = _lane(_citation_data(["Attention Is All You Need"]))
+    assert lane_summary("citation", lane)["tone"] == "ok"
+
+
+def test_a_check_that_could_not_check_everything_is_not_marked_ok():
+    lane = _lane(_citation_data(["Attention Is All You Need", "Lost In The Outage"]))
+    assert lane_summary("citation", lane)["tone"] == "info"
+
+
+def test_a_check_that_examined_nothing_is_not_marked_ok():
+    assert lane_summary("citation", _lane(_citation_data([])))["tone"] == "info"
+
+
+def test_an_agent_with_no_pass_or_fail_reading_is_not_marked_ok():
+    # Prior art finds papers; finding some is neither good nor bad.
+    assert lane_summary("priorart", _lane({"count": 3}))["tone"] == "info"
+
+
+def test_a_result_that_cannot_be_read_is_not_marked_ok():
+    assert lane_summary("citation", {"ok": True, "error": "", "data": "garbage"})["tone"] == "info"

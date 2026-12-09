@@ -316,6 +316,27 @@ def has_detail(agent: str) -> bool:
     return agent in _DETAILS
 
 
+def result_tone(agent: str, lane: dict | None) -> str:
+    """How a finished result should be coloured in a list of agents: ``fail``,
+    ``warn``, ``ok`` or ``info``.
+
+    Read from the same groups the results panel lists, so the list and the
+    panel cannot disagree. ``ok`` is returned only when something was examined
+    and every group passed. Anything this cannot read, an agent with no
+    pass-or-fail reading, a result with nothing examined, and a result where
+    something could not be checked are all ``info``: neutral, never green.
+    """
+    detail = lane_detail(agent, lane)
+    if not detail or detail.get("state") != "done":
+        return "info"
+    tones = {g.get("tone") for g in detail.get("groups") or []}
+    if "bad" in tones:
+        return "fail"
+    if "warn" in tones:
+        return "warn"
+    return "ok" if tones == {"ok"} else "info"
+
+
 def lane_detail(agent: str, lane: dict | None, *, titles: dict | None = None) -> dict | None:
     """Everything one agent's last run found, or None for an agent with no
     arrangement here. ``titles`` maps paper ids to titles, for results that
