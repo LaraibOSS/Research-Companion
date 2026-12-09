@@ -100,7 +100,9 @@ export function gapsBannerModel(gaps) {
   ];
   const present = candidates.filter(([n]) => n > 0);
 
-  const headline = `${total} gap${total === 1 ? '' : 's'} in your library`;
+  // "Missing papers", never "gaps": the Gaps page is about open research
+  // questions, and one word for both sent readers to the wrong page.
+  const headline = `${total} paper${total === 1 ? '' : 's'} missing from your library`;
   const breakdown = present.map(([count, , compact]) => `${count} ${compact}`).join(', ');
 
   return {
