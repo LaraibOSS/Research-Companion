@@ -5750,50 +5750,25 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 }
 
 /* ---------------------------------------------------------------------------
- * Multi-banner stacking (no-key -> citations -> metadata, top to bottom).
- * More-specific (more :has) selectors win, so 2-banner rules override the
- * 1-banner rules above and the 3-banner rule overrides everything.
+ * One notice row. main.js gives .visible to one notice at a time
+ * (bannerStack.js), so the single-banner rules above are the only layout.
+ * The button says how many other notices are waiting and steps to the next.
  * --------------------------------------------------------------------------- */
-
-/* --- Any TWO banners visible: 2 banner rows, banners on rows 2 & 3 --- */
-.app:has(#no-key-banner.visible):has(#citations-banner.visible),
-.app:has(#no-key-banner.visible):has(#metadata-banner.visible),
-.app:has(#citations-banner.visible):has(#metadata-banner.visible) {
-  grid-template-rows: var(--topbar-h) auto auto 1fr;
+.banner-more {
+  flex: 0 0 auto;
+  margin-left: 12px;
+  padding: 1px 9px;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+  opacity: 0.8;
 }
-.app:has(#no-key-banner.visible):has(#citations-banner.visible) #view,
-.app:has(#no-key-banner.visible):has(#metadata-banner.visible) #view,
-.app:has(#citations-banner.visible):has(#metadata-banner.visible) #view {
-  grid-row: 4;
-}
-.app:has(#no-key-banner.visible):has(#citations-banner.visible) .nav-rail,
-.app:has(#no-key-banner.visible):has(#metadata-banner.visible) .nav-rail,
-.app:has(#citations-banner.visible):has(#metadata-banner.visible) .nav-rail {
-  grid-row: 1 / 5;
-}
-/* no-key + citations */
-.app:has(#no-key-banner.visible):has(#citations-banner.visible) #no-key-banner   { grid-row: 2; }
-.app:has(#no-key-banner.visible):has(#citations-banner.visible) #citations-banner { grid-row: 3; }
-/* no-key + metadata */
-.app:has(#no-key-banner.visible):has(#metadata-banner.visible) #no-key-banner   { grid-row: 2; }
-.app:has(#no-key-banner.visible):has(#metadata-banner.visible) #metadata-banner { grid-row: 3; }
-/* citations + metadata */
-.app:has(#citations-banner.visible):has(#metadata-banner.visible) #citations-banner { grid-row: 2; }
-.app:has(#citations-banner.visible):has(#metadata-banner.visible) #metadata-banner  { grid-row: 3; }
-
-/* --- All THREE banners visible: 3 banner rows on 2, 3, 4 --- */
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) {
-  grid-template-rows: var(--topbar-h) auto auto auto 1fr;
-}
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) #no-key-banner   { grid-row: 2; }
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) #citations-banner { grid-row: 3; }
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) #metadata-banner  { grid-row: 4; }
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) #view {
-  grid-row: 5;
-}
-.app:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-banner.visible) .nav-rail {
-  grid-row: 1 / 6;
-}
+.banner-more:hover,
+.banner-more:focus-visible { opacity: 1; }
 
 /* Drawer inline metadata edit form (v0.5.7) */
 .drawer-meta-form {

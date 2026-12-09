@@ -50,6 +50,7 @@ import { openHelpPanel } from './components/helpPanel.js';
 import { mountWorkspaceSwitcher } from './components/workspaceSwitcher.js';
 import { openWelcomeDialog } from './components/welcomeDialog.js';
 import { noKeyBannerModel, shouldShowWelcome, WELCOME_SEEN_KEY } from './keyPromptHelpers.js';
+import { bannerStack, BANNER_ORDER } from './bannerStack.js';
 
 // ---------------------------------------------------------------------------
 // Register routes
@@ -305,6 +306,37 @@ async function boot() {
   store.subscribe('suggestions', updateBell);
   updateBell();
 
+  // One notice row. Each notice says whether it applies; only one is on
+  // screen, with a count of the others and a button to step to the next.
+  const wantedBanners = new Set();
+  let bannerCursor = 0;
+  const bannerMore = document.createElement('button');
+  bannerMore.type = 'button';
+  bannerMore.className = 'banner-more';
+  bannerMore.addEventListener('click', () => { bannerCursor += 1; arrangeBanners(); });
+
+  function arrangeBanners() {
+    const model = bannerStack(wantedBanners, bannerCursor);
+    for (const id of BANNER_ORDER) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('visible', id === model.shown);
+    }
+    const shownEl = model.shown ? document.getElementById(model.shown) : null;
+    if (shownEl && model.others > 0) {
+      bannerMore.textContent = model.moreLabel;
+      bannerMore.setAttribute('aria-label', `${model.moreLabel}. Show the next one`);
+      shownEl.appendChild(bannerMore);
+    } else {
+      bannerMore.remove();
+    }
+  }
+
+  function setBannerWanted(el, wanted) {
+    if (!el) return;
+    if (wanted) wantedBanners.add(el.id); else wantedBanners.delete(el.id);
+    arrangeBanners();
+  }
+
   // No-key banner: blocking (amber) when the LLM key is missing, softer when
   // only the optional Hugging Face token is missing.
   const noKeyBanner = document.getElementById('no-key-banner');
@@ -321,7 +353,7 @@ async function boot() {
     if (!noKeyBanner) return;
     const { settings } = store.getState();
     const model = noKeyBannerModel(settings);
-    noKeyBanner.classList.toggle('visible', model.visible);
+    setBannerWanted(noKeyBanner, model.visible);
     noKeyBanner.classList.toggle('soft', model.tone === 'soft');
     if (model.visible) {
       if (noKeyText) noKeyText.textContent = model.message + ' → ';
@@ -366,7 +398,7 @@ async function boot() {
   if (citationsBannerCollapse) {
     citationsBannerCollapse.addEventListener('click', () => {
       try { sessionStorage.setItem('rc.citationsBannerCollapsed', '1'); } catch { /* noop */ }
-      if (citationsBanner) citationsBanner.classList.remove('visible');
+      setBannerWanted(citationsBanner, false);
     });
   }
 
@@ -382,7 +414,7 @@ async function boot() {
       try { return sessionStorage.getItem('rc.citationsBannerCollapsed') === '1'; } catch { return false; }
     })();
     const visible = !!(model.show && !collapsed);
-    citationsBanner.classList.toggle('visible', visible);
+    setBannerWanted(citationsBanner, visible);
     if (visible && citationsBannerText) {
       const downloadTargets = citationDownloadTargets(activeJobs);
       if (downloadTargets.size > 0) {
@@ -413,7 +445,7 @@ async function boot() {
   if (metadataBannerCollapse) {
     metadataBannerCollapse.addEventListener('click', () => {
       try { sessionStorage.setItem('rc.metadataBannerCollapsed', '1'); } catch { /* noop */ }
-      if (metadataBanner) metadataBanner.classList.remove('visible');
+      setBannerWanted(metadataBanner, false);
     });
   }
 
@@ -428,7 +460,7 @@ async function boot() {
       try { return sessionStorage.getItem('rc.metadataBannerCollapsed') === '1'; } catch { return false; }
     })();
     const visible = count > 0 && !collapsed;
-    metadataBanner.classList.toggle('visible', visible);
+    setBannerWanted(metadataBanner, visible);
     if (visible && metadataBannerTextEl) {
       metadataBannerTextEl.textContent = metadataBannerText(count);
     }
