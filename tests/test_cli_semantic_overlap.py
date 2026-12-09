@@ -63,7 +63,10 @@ def test_no_semantic_flag_no_semantic_call(monkeypatch, capsys):
     assert _cmd_check_overlap(_args()) == 0
 
 
-def test_setting_only_without_backend_skips_silently(monkeypatch, capsys):
+def test_setting_only_without_backend_says_it_did_not_run(monkeypatch, capsys):
+    # Was test_setting_only_without_backend_skips_silently. With the setting
+    # on, the pass was asked for; a silent skip printed the same summary as a
+    # pass that ran and found nothing.
     _wire(monkeypatch)
     monkeypatch.setattr("research_companion.settings.get_settings",
                         lambda: {"semantic_overlap": True,
@@ -75,8 +78,55 @@ def test_setting_only_without_backend_skips_silently(monkeypatch, capsys):
     rc = _cmd_check_overlap(_args())  # no --semantic flag
     captured = capsys.readouterr()
     assert rc == 0
-    assert captured.err == ""          # silent — no remedy note
-    assert "Summary:" in captured.out  # lexical output still printed
+    assert "did not run" in captured.err
+    assert "research-companion[semantic]" in captured.err
+    summary = [ln for ln in captured.out.splitlines() if ln.startswith("Summary:")]
+    assert summary and summary[0].endswith(
+        "the check for reworded passages did not run")
+
+
+def test_json_says_the_paraphrase_pass_did_not_run(monkeypatch, capsys):
+    import json as jsonlib
+    _wire(monkeypatch)
+    monkeypatch.setattr("research_companion.embed.resolve_embedder",
+                        lambda **kw: None)
+    rc = _cmd_check_overlap(_args(semantic=True, json=True))
+    payload = jsonlib.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert payload["summary"]["paraphrase"] == {
+        "state": "not_run",
+        "reason": "no embedding model is available on this machine, and "
+                  "using a remote one is not allowed"}
+
+
+def test_json_says_why_when_the_embedding_step_fails(monkeypatch, capsys):
+    import json as jsonlib
+    _wire(monkeypatch)
+    monkeypatch.setattr("research_companion.embed.resolve_embedder",
+                        lambda **kw: (lambda texts: [], "local"))
+
+    def _boom(*a, **kw):
+        raise RuntimeError("no disk")
+    monkeypatch.setattr(
+        "research_companion.semoverlap.collect_semantic_findings", _boom)
+    rc = _cmd_check_overlap(_args(semantic=True, json=True))
+    captured = capsys.readouterr()
+    payload = jsonlib.loads(captured.out)
+    assert rc == 0
+    assert payload["summary"]["paraphrase"] == {
+        "state": "not_run",
+        "reason": "the embedding step failed (RuntimeError)"}
+    assert "did not run" in captured.err
+
+
+def test_no_semantic_request_adds_nothing_to_the_summary(monkeypatch, capsys):
+    import json as jsonlib
+    _wire(monkeypatch)
+    monkeypatch.setattr("research_companion.settings.get_settings",
+                        lambda: {"semantic_overlap": False})
+    assert _cmd_check_overlap(_args(json=True)) == 0
+    payload = jsonlib.loads(capsys.readouterr().out)
+    assert "paraphrase" not in payload["summary"]
 
 
 def test_json_output_includes_merged_semantic_findings(monkeypatch, capsys):
@@ -97,4 +147,5 @@ def test_json_output_includes_merged_semantic_findings(monkeypatch, capsys):
     payload = jsonlib.loads(capsys.readouterr().out)
     assert rc == 0
     assert payload["summary"]["n_semantic"] == 1
+    assert payload["summary"]["paraphrase"] == {"state": "ran", "backend": "local"}
     assert any(f.get("method") == "semantic" for f in payload["findings"])

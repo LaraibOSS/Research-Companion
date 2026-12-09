@@ -2012,13 +2012,16 @@ def _cmd_check_overlap(args: argparse.Namespace) -> int:
             s.get("semantic_overlap_allow_remote"))
         resolved = embed.resolve_embedder(model=model, allow_remote=allow_remote)
         if resolved is None:
-            if args.semantic:  # explicit request -> say why it was skipped
-                print("research-companion: semantic overlap skipped — no embedding "
-                      "backend. Install the local extra (pip install "
-                      "'research-companion[semantic]') or pass --allow-remote with "
-                      "HF_TOKEN set.", file=sys.stderr)
+            # Asked for (by flag or by setting) and not run: say so on stderr
+            # and in the result, so it cannot read as "ran and found nothing".
+            result = semoverlap.paraphrase_not_run(
+                result, semoverlap.no_backend_reason(allow_remote))
+            print("research-companion: the check for reworded passages did not "
+                  "run — no embedding model is available. Install the local "
+                  "extra (pip install 'research-companion[semantic]') or pass "
+                  "--allow-remote with HF_TOKEN set.", file=sys.stderr)
         else:
-            embed_fn, _label = resolved
+            embed_fn, label = resolved
             raw_threshold = s.get("semantic_overlap_threshold")
             threshold = float(raw_threshold if raw_threshold is not None
                               else semoverlap.DEFAULT_SEMANTIC_THRESHOLD)
@@ -2029,9 +2032,13 @@ def _cmd_check_overlap(args: argparse.Namespace) -> int:
                     embed_fn=embed_fn, embed_model=model,
                     threshold=threshold)
                 result = semoverlap.merge_overlap_results(result, semantic)
+                result["summary"]["paraphrase"] = {"state": "ran", "backend": label}
             except Exception as exc:
-                print(f"research-companion: semantic overlap failed ({exc}); "
-                      "showing lexical results only.", file=sys.stderr)
+                result = semoverlap.paraphrase_not_run(
+                    result, f"the embedding step failed ({type(exc).__name__})")
+                print("research-companion: the check for reworded passages did "
+                      f"not run — the embedding step failed ({exc}). Showing "
+                      "matching-wording results only.", file=sys.stderr)
 
     external = None
     if args.external:

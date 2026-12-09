@@ -75,10 +75,7 @@ class OverlapAgent(Agent):
             resolved = embed.resolve_embedder(model=model, allow_remote=allow_remote)
             if resolved is None:
                 return _paraphrase_not_run(
-                    lexical,
-                    "no embedding model is available on this machine, and "
-                    + ("no token is set for the remote one" if allow_remote
-                       else "using a remote one is not allowed"))
+                    lexical, semoverlap.no_backend_reason(allow_remote))
             embed_fn, label = resolved
             raw_threshold = s.get("semantic_overlap_threshold")
             threshold = float(raw_threshold if raw_threshold is not None
@@ -98,8 +95,6 @@ def _paraphrase_not_run(lexical: dict, reason: str) -> dict:
     """A copy of the lexical result that records the paraphrase pass was asked
     for and did not run. The summary line says so too, because that line is the
     card's headline."""
-    summary = dict(lexical.get("summary") or {})
-    summary["paraphrase"] = {"state": "not_run", "reason": reason}
-    text = summary.get("text") or "no near-duplicate passages found"
-    summary["text"] = f"{text}; the check for reworded passages did not run"
-    return {**lexical, "summary": summary}
+    from research_companion import semoverlap
+
+    return semoverlap.paraphrase_not_run(lexical, reason)

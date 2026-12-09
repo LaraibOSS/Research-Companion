@@ -186,6 +186,24 @@ def merge_overlap_results(lexical: dict, semantic: dict) -> dict:
     return {"findings": findings, "summary": summary}
 
 
+def no_backend_reason(allow_remote: bool) -> str:
+    """Why no embedding backend could be resolved, in a researcher's words."""
+    return ("no embedding model is available on this machine, and "
+            + ("no token is set for the remote one" if allow_remote
+               else "using a remote one is not allowed"))
+
+
+def paraphrase_not_run(lexical: dict, reason: str) -> dict:
+    """A copy of the lexical result that records the paraphrase pass was asked
+    for and did not run. The summary line says so too, because that line is
+    what a reader sees first. Shared by the overlap agent and the CLI."""
+    summary = dict(lexical.get("summary") or {})
+    summary["paraphrase"] = {"state": "not_run", "reason": reason}
+    text = summary.get("text") or "no near-duplicate passages found"
+    summary["text"] = f"{text}; the check for reworded passages did not run"
+    return {**lexical, "summary": summary}
+
+
 def collect_semantic_findings(
     paper_id: str,
     corpus_ids: list[str],
