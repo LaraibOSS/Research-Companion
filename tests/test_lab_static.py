@@ -4173,3 +4173,17 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
     assert "initial: dialog.querySelector('[data-role=\"cancel\"]')" in confirm, (
         "a confirm dialog must start on Cancel, not on the confirming button")
 
+
+def test_closed_dialogs_leave_the_tab_order():
+    """The add-papers dialog, the save-view dialog and the paper drawer were
+    closed by fading or sliding them away. Their buttons stayed in the Tab
+    order and in the accessibility tree, so a keyboard user tabbed onto
+    controls that could not be seen. Each must be visibility:hidden when
+    closed and visible when open."""
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    for sel in (".drawer-overlay", ".drawer", ".ingest-overlay"):
+        closed = re.search(r"\n" + re.escape(sel) + r" \{([^}]*)\}", css)
+        opened = re.search(r"\n" + re.escape(sel) + r"\.open \{([^}]*)\}", css)
+        assert closed and "visibility: hidden;" in closed.group(1), sel
+        assert opened and "visibility: visible;" in opened.group(1), sel
+
