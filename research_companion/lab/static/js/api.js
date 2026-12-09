@@ -466,6 +466,7 @@ export const runAgents = (paperId, agents, inputs = {}) =>
     venue: inputs.venue || null,
     problem_statement: inputs.problem_statement || null,
     results_folder: inputs.results_folder || null,
+    reviews_text: inputs.reviews_text || null,
   });
 
 // ---------------------------------------------------------------------------

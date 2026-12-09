@@ -16,8 +16,9 @@ from research_companion.agents.catalog import CARDS, STAGES, agent_classes, card
 
 #: What a person can supply when starting agents from the Lab, mapped to the
 #: card's plain "needs" wording. An agent whose needs fall outside this set
-#: (the rebuttal drafter needs reviewer comments) is not runnable here.
+#: is not runnable here.
 SUPPLIABLE = {
+    "reviewer comments": "reviews_text",
     "venue": "venue",
     "problem statement": "problem_statement",
     "results folder": "results_folder",
@@ -42,6 +43,11 @@ class RunPlan:
         return not self.problems and bool(self.agents)
 
 
+def need_phrase(need: str) -> str:
+    """A need with its article: "a venue", but "reviewer comments"."""
+    return need if need.endswith("s") else f"a {need}"
+
+
 def runnable_here(name: str) -> bool:
     """Can this agent be started with what a Lab user can supply?"""
     card = card_for(name)
@@ -52,7 +58,8 @@ def plan_run(selected: list[str], *, inputs: dict | None = None) -> RunPlan:
     """Expand *selected* with its dependencies and check it can run.
 
     ``inputs`` holds what the person supplied, keyed as in ``SUPPLIABLE``
-    values (``venue``, ``problem_statement``, ``results_folder``). Every problem is reported, not
+    values (``venue``, ``problem_statement``, ``results_folder``,
+    ``reviews_text``). Every problem is reported, not
     just the first, so a person can fix them in one go.
     """
     inputs = inputs or {}
@@ -102,7 +109,7 @@ def plan_run(selected: list[str], *, inputs: dict | None = None) -> RunPlan:
                 plan.problems.append(
                     f"{card.title} needs {need}, which can only be given from the command line.")
             elif not str(inputs.get(key) or "").strip():
-                plan.problems.append(f"{card.title} needs a {need}.")
+                plan.problems.append(f"{card.title} needs {need_phrase(need)}.")
     return plan
 
 
@@ -119,6 +126,8 @@ def context_data(plan: RunPlan, *, inputs: dict | None = None, llm=None,
         data["_venue"] = str(inputs["venue"]).strip()
     if str(inputs.get("problem_statement") or "").strip():
         data["_problem_statement"] = str(inputs["problem_statement"]).strip()
+    if str(inputs.get("reviews_text") or "").strip():
+        data["_reviews_text"] = str(inputs["reviews_text"])
     if str(inputs.get("results_folder") or "").strip():
         data["_results_folder"] = str(inputs["results_folder"]).strip()
     if llm is not None and plan.uses_model:

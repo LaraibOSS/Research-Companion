@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const {
-  costLabel, expandSelection, groupByStage, lastResultLabel, refusalReasons, selectionSummary,
+  costLabel, expandSelection, groupByStage, lastResultLabel, needPhrase, refusalReasons, selectionSummary,
 } = await import('../../research_companion/lab/static/js/agentsHelpers.js');
 
 const AGENTS = JSON.parse(readFileSync(path.join(here, 'fixtures_agents.json'), 'utf8')).agents;
@@ -59,10 +59,32 @@ test('supplied inputs clear their blockers', () => {
   assert.deepEqual([...s.needs].sort(), ['problem statement', 'venue']);
 });
 
+// No agent in the real catalogue is command-line only any more (the rebuttal
+// drafter was, until the Lab could take reviewer comments). The block must
+// still work for the next one, so this uses a made-up agent.
 test('an agent only the command line can run is blocked, not silently dropped', () => {
-  const s = selectionSummary(AGENTS, ['rebuttal'], { paperId: 'p', modelConfigured: true });
+  const cliOnly = { name: 'x', title: 'X agent', cost: 'free', needs: [],
+    depends_on: [], runnable_here: false };
+  const s = selectionSummary([cliOnly], ['x'], { paperId: 'p' });
   assert.equal(s.canRun, false);
   assert.match(s.blockers.join(' '), /command line/);
+});
+
+test('the rebuttal drafter asks for reviewer comments, with no stray article', () => {
+  const blocked = selectionSummary(AGENTS, ['rebuttal'], { paperId: 'p', modelConfigured: true });
+  assert.ok(blocked.blockers.includes('Rebuttal drafter needs reviewer comments.'));
+  assert.doesNotMatch(blocked.blockers.join(' '), /command line/);
+  const ready = selectionSummary(AGENTS, ['rebuttal'],
+    { paperId: 'p', modelConfigured: true, inputs: { reviews_text: 'Reviewer 1: ...' } });
+  assert.equal(ready.canRun, true);
+  assert.equal(ready.usesModel, true);
+  assert.equal(ready.costLine, 'Makes paid calls to your model provider.');
+});
+
+test('needPhrase: an article for a singular need, none for a plural one', () => {
+  assert.equal(needPhrase('venue'), 'a venue');
+  assert.equal(needPhrase('results folder'), 'a results folder');
+  assert.equal(needPhrase('reviewer comments'), 'reviewer comments');
 });
 
 test('an empty selection cannot run', () => {

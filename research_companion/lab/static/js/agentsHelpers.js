@@ -63,7 +63,14 @@ const NEED_FIELDS = {
   'venue': 'venue',
   'problem statement': 'problem_statement',
   'results folder': 'results_folder',
+  'reviewer comments': 'reviews_text',
 };
+
+/** A need with its article: "a venue", but "reviewer comments". */
+export function needPhrase(need) {
+  const n = String(need || '');
+  return n.endsWith('s') ? n : `a ${n}`;
+}
 
 /**
  * What pressing Run would do, and what stops it.
@@ -100,7 +107,7 @@ export function selectionSummary(agents, selected, opts = {}) {
       if (!needs.includes(need)) needs.push(need);
       const field = NEED_FIELDS[need];
       if (field && !String(inputs[field] || '').trim()) {
-        const msg = `${a.title} needs a ${need}.`;
+        const msg = `${a.title} needs ${needPhrase(need)}.`;
         if (!blockers.includes(msg)) blockers.push(msg);
       }
     }
