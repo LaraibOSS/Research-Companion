@@ -4090,3 +4090,24 @@ def test_library_page_offers_a_bibtex_and_ris_export():
     api_js = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
     assert "export const exportLibrary" in api_js
     assert "/api/library/export?format=" in api_js
+
+
+def test_researches_actions_column_stays_on_screen():
+    """The Actions column was cut off at the right edge of the Researches
+    table: the cell was `display: flex`, which takes it out of the table's
+    column layout, and the table is wider than the page. The cell must be a
+    plain table cell pinned to the right edge with an opaque background."""
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    blocks = re.findall(r"\.researches-cell-actions\s*\{([^}]*)\}", css)
+    assert blocks, "the actions cell must still be styled"
+    assert not any("display: flex" in b for b in blocks), (
+        "a flex table cell leaves the column layout and gets clipped")
+    pinned = re.search(
+        r"\.researches-row td\.researches-cell-actions\s*\{([^}]*)\}", css)
+    assert pinned and "position: sticky" in pinned.group(1)
+    assert "right: 0" in pinned.group(1)
+    solid = re.search(
+        r"\.researches-row td\.researches-cell-actions \{ background: ([^;]+);", css)
+    assert solid and "rgba" not in solid.group(1), (
+        "a see-through pinned cell shows the columns scrolling under it")
+
