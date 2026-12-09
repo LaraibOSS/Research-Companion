@@ -481,6 +481,18 @@ html, body {
 }
 
 /* Authoritative library paper count, right-aligned in the add row. */
+/* Library export menu (BibTeX / RIS) */
+.lib-export {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-fg);
+  padding: 6px 8px;
+  font-size: var(--text-sm);
+  font-family: inherit;
+}
+.lib-export:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+
 .lib-count {
   margin-left: auto;
   font-size: var(--text-sm);

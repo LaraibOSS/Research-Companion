@@ -6432,3 +6432,57 @@ class TestReportExportEndpoint:
         resp = c.get("/api/report/export")
         assert resp.status_code == 200
         assert resp.json() == {"markdown": ""}
+
+
+# ---------------------------------------------------------------------------
+# GET /api/library/export — BibTeX / RIS, which only the command line offered
+# ---------------------------------------------------------------------------
+
+class TestLibraryExport:
+    def test_bibtex_lists_every_paper(self, isolated_papergraph_dir):
+        _make_paper(isolated_papergraph_dir, "arxiv:1111.11111", "First Paper",
+                    authors=["Ada Lovelace"], year=2020)
+        _make_paper(isolated_papergraph_dir, "arxiv:2222.22222", "Second Paper",
+                    authors=["Alan Turing"], year=2021)
+        resp = _make_client().get("/api/library/export", params={"format": "bibtex"})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["format"] == "bibtex"
+        assert data["filename"] == "library.bib"
+        assert data["count"] == 2
+        assert data["draft_excluded"] is False
+        assert data["content"].count("@article{") == 2
+        assert "First Paper" in data["content"] and "Second Paper" in data["content"]
+
+    def test_ris_format(self, isolated_papergraph_dir):
+        _make_paper(isolated_papergraph_dir, "arxiv:1111.11111", "First Paper")
+        data = _make_client().get("/api/library/export", params={"format": "ris"}).json()
+        assert data["format"] == "ris"
+        assert data["filename"] == "library.ris"
+        assert data["count"] == 1
+        assert data["content"].startswith("TY  - ")
+
+    def test_bibtex_is_the_default(self, isolated_papergraph_dir):
+        _make_paper(isolated_papergraph_dir, "arxiv:1111.11111", "First Paper")
+        assert _make_client().get("/api/library/export").json()["format"] == "bibtex"
+
+    def test_the_draft_is_left_out_and_the_response_says_so(self, isolated_papergraph_dir):
+        """A reference list should not cite the paper being written."""
+        from research_companion import store
+        _make_paper(isolated_papergraph_dir, "arxiv:1111.11111", "A Source")
+        _make_paper(isolated_papergraph_dir, "local:draft", "My Own Draft")
+        store.set_draft_paper_id("local:draft")
+        data = _make_client().get("/api/library/export").json()
+        assert data["count"] == 1
+        assert data["draft_excluded"] is True
+        assert "A Source" in data["content"]
+        assert "My Own Draft" not in data["content"]
+
+    def test_an_empty_library_exports_nothing_and_says_zero(self, isolated_papergraph_dir):
+        data = _make_client().get("/api/library/export").json()
+        assert data["count"] == 0
+        assert data["content"] == ""
+
+    def test_an_unknown_format_is_refused(self, isolated_papergraph_dir):
+        resp = _make_client().get("/api/library/export", params={"format": "docx"})
+        assert resp.status_code == 400
