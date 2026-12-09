@@ -112,16 +112,20 @@ test('nothing missing means no banner at all', () => {
   assert.equal(m.show, false);
 });
 
-test('the headline counts every gap', () => {
+// The wording was "N gaps in your library". "Gaps" is also the name of the
+// page about open research questions, so the banner now says what is
+// actually missing: papers.
+test('the headline counts every missing paper', () => {
   const m = gapsBannerModel(libraryGaps(
     [paper('blocked_by_host'), paper('paywalled')], coverage(8, 5)));
   assert.equal(m.show, true);
-  assert.match(m.headline, /5 gaps in your library/);
+  assert.match(m.headline, /5 papers missing from your library/);
 });
 
-test('one gap reads as one gap', () => {
+test('one missing paper reads as one paper', () => {
   const m = gapsBannerModel(libraryGaps([paper('paywalled')], coverage(0, 0)));
-  assert.match(m.headline, /^1 gap in your library/);
+  assert.match(m.headline, /^1 paper missing from your library/);
+  assert.doesNotMatch(m.headline, /gap/i);
 });
 
 test('each line names what the reader can do about it', () => {
@@ -154,7 +158,7 @@ test('the notice never reports a symptom where a cause is known', () => {
 test('the summary states the total and the breakdown in one line', () => {
   const m = gapsBannerModel(libraryGaps(
     [paper('blocked_by_host'), paper('paywalled')], coverage(8, 5)));
-  assert.match(m.summary, /^5 gaps in your library/);
+  assert.match(m.summary, /^5 papers missing from your library/);
   assert.match(m.summary, /1 your browser can fetch/);
   assert.match(m.summary, /1 with no free copy/);
   assert.match(m.summary, /3 cited but not held/);
@@ -162,7 +166,7 @@ test('the summary states the total and the breakdown in one line', () => {
 
 test('the summary omits a zero group rather than saying zero', () => {
   const m = gapsBannerModel(libraryGaps([paper('paywalled')], coverage(0, 0)));
-  assert.equal(m.summary, '1 gap in your library — 1 with no free copy');
+  assert.equal(m.summary, '1 paper missing from your library — 1 with no free copy');
 });
 
 test('no gaps means no summary', () => {
