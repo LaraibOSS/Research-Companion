@@ -1828,36 +1828,24 @@ def _cmd_export_bib(args: argparse.Namespace) -> int:
 def _cmd_import_bib(args: argparse.Namespace) -> int:
     from pathlib import Path
 
-    from research_companion.interop import parse_bibtex
-    from research_companion.store import PaperMetadata, paper_dir
+    from research_companion.interop.bibimport import import_bibtex
 
     path = Path(args.file)
     if not path.exists():
         print(f"research-companion: no such file: {args.file}", file=sys.stderr)
         return 1
-    entries = parse_bibtex(path.read_text(encoding="utf-8", errors="ignore"))
-    if not entries:
+    # The Lab uses the same function, so both count entries the same way.
+    report = import_bibtex(path.read_text(encoding="utf-8", errors="ignore"),
+                           dry_run=False)
+    if not report["total"]:
         print("research-companion: no BibTeX entries found in that file.")
         return 0
 
-    added, skipped = 0, 0
-    for e in entries:
-        pid = f"bibtex:{e['key']}"
-        if (paper_dir(pid) / "metadata.json").exists():
-            skipped += 1
-            continue
-        source = e.get("url") or (f"https://doi.org/{e['doi']}" if e.get("doi") else "")
-        PaperMetadata(
-            paper_id=pid,
-            title=e.get("title", "") or e["key"],
-            authors=e.get("authors", []) or [],
-            year=e.get("year"),
-            source_url=source,
-            parse_source="bibtex",
-        ).save()
-        added += 1
-    print(f"Imported {added} entries ({skipped} already present) as metadata-only "
-          f"library papers.")
+    print(f"Imported {report['added']} entries ({report['already_in_library']} "
+          f"already present) as metadata-only library papers.")
+    for row in report["rows"]:
+        if row["outcome"] == "skipped":
+            print(f"  skipped {row['key'] or '(no key)'}: {row['reason']}")
     return 0
 
 

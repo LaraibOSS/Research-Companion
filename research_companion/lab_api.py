@@ -151,6 +151,12 @@ try:
     class _AddPaperBody(_BaseModel):
         target: str = ""
 
+    class _BibImportBody(_BaseModel):
+        """POST /api/library/import-bib. dry_run defaults to True, like the
+        Zotero import: a request that forgets the flag previews."""
+        content: str = ""
+        dry_run: bool = True
+
     class _ZoteroImportBody(_BaseModel):
         """POST /api/zotero/import. dry_run defaults to True: a request that
         forgets the flag previews instead of importing a whole library."""
@@ -1087,6 +1093,27 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
                 "count": len(kept),
                 "draft_excluded": len(kept) != len(papers),
                 "content": content}
+
+    @app.post("/api/library/import-bib",
+              dependencies=[Depends(require_active_workspace)])
+    async def import_bib_endpoint(body: _BibImportBody) -> dict:
+        """Add the entries of a .bib file as details-only papers.
+
+        No network and no model: the file's text is parsed on this machine.
+        A preview (the default) writes nothing. Every entry is counted once:
+        added or would be added, already in the library, or skipped with a
+        reason.
+        """
+        from research_companion.interop.bibimport import MAX_BIB_CHARS, import_bibtex
+
+        if len(body.content) > MAX_BIB_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"That file is too large to import here "
+                       f"(over {MAX_BIB_CHARS:,} characters). Split it, or use "
+                       f"research-companion import-bib on the command line.")
+        return await asyncio.to_thread(import_bibtex, body.content,
+                                       dry_run=bool(body.dry_run))
 
     @app.get("/api/papers")
     async def get_papers() -> list:
