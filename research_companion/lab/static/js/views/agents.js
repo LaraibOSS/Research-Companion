@@ -106,7 +106,6 @@ function _render() {
       <div class="agents-groups">
         ${groupByStage(_agents).map(_groupHtml).join('')}
       </div>
-      ${_inputsHtml(summary)}
       ${_footerHtml(summary)}
     </div>`;
   _bind();
@@ -207,6 +206,7 @@ function _footerHtml(summary) {
   const disabled = _running || !summary.canRun ? ' disabled' : '';
   return `
     <footer class="agents-footer">
+      ${_inputsHtml(summary)}
       ${added}
       ${count ? `<div class="agents-cost agent-tone-${summary.usesModel ? 'warn' : 'ok'}">${escapeHtml(summary.costLine)}</div>` : ''}
       ${blockerHtml}

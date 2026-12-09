@@ -4187,3 +4187,15 @@ def test_closed_dialogs_leave_the_tab_order():
         assert closed and "visibility: hidden;" in closed.group(1), sel
         assert opened and "visibility: visible;" in opened.group(1), sel
 
+
+def test_agent_inputs_sit_next_to_the_message_that_asks_for_them():
+    """Ticking an agent that needs a venue or a folder showed "needs a ..."
+    in the footer, which stays on screen, while the field to type it in was
+    below the whole list of agents. The fields must be inside the footer."""
+    src = (STATIC_DIR / "js" / "views" / "agents.js").read_text(encoding="utf-8")
+    footer = src[src.index("function _footerHtml"):]
+    footer = footer[:footer.index("\nfunction ")]
+    assert "${_inputsHtml(summary)}" in footer
+    assert src.count("${_inputsHtml(summary)}") == 1, "the fields must be rendered once"
+    assert footer.index("${_inputsHtml(summary)}") < footer.index('id="agents-run"')
+
