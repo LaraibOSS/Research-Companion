@@ -2356,6 +2356,39 @@ class TestSidebarLabels:
         settings = html.index('data-route="/settings"')
         assert compare < placement < spacer < help_btn < settings
 
+    def test_pages_are_grouped_by_research_stage(self):
+        """Fourteen pages in one flat list were hard to scan. They are grouped
+        under the stage names the Home research path already uses, and every
+        page still appears exactly once."""
+        html = self._index()
+        rail = html[html.index('class="nav-rail"'):html.index('class="nav-spacer"')]
+        groups = re.findall(r'<div class="nav-group">([^<]+)</div>', rail)
+        assert groups == ["Collect", "Understand", "Write", "Check"]
+        labels = re.findall(r'<span class="nav-label">([^<]+)</span>', rail)
+        assert labels == [
+            "Home", "Researches",
+            "Brainstorm", "Library",
+            "Graph", "Timeline", "Gaps", "Ask", "Compare",
+            "Draft", "Citations", "Report", "Notes",
+            "Agents",
+        ]
+        # Each heading is followed by at least one page: no empty group.
+        parts = re.split(r'<div class="nav-group">[^<]+</div>', rail)
+        assert all('class="nav-btn"' in part for part in parts)
+
+    def test_group_headings_do_not_hide_pages_on_small_windows(self):
+        """A heading must never cost a page its place: on a short window and
+        on the icon-only rail the heading shrinks to a rule. The rail must
+        not scroll, because that clips the hover descriptions."""
+        css = self._css()
+        short = css[css.index("@media (max-height: 720px)"):]
+        short = short[:short.index("}\n}") + 3]
+        assert ".nav-group" in short and "height: 1px;" in short
+        mobile = css[css.index("@media (max-width: 640px)"):]
+        assert ".nav-group" in mobile
+        rail = re.search(r"\n\.nav-rail \{([^}]*)\}", css).group(1)
+        assert "overflow" not in rail
+
     def test_nav_width_expanded_desktop(self):
         """Desktop --nav-width must be exactly 208px (one canonical declaration
         string — no fuzzy/whitespace-tolerant matching)."""
