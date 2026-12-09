@@ -541,7 +541,8 @@ def _cmd_run_agents(args: argparse.Namespace) -> int:
               "research-companion workspace create <name>", file=sys.stderr)
         return 1
 
-    inputs = {"venue": args.venue, "problem_statement": args.problem_statement}
+    inputs = {"venue": args.venue, "problem_statement": args.problem_statement,
+              "results_folder": getattr(args, "results_folder", None)}
     plan = plan_run(args.agents, inputs=inputs)
     problems = list(plan.problems)
     meta = PaperMetadata.load(args.paper_id)
@@ -2544,6 +2545,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pra.add_argument("--venue", default=None, help="Target venue, for agents that need one")
     pra.add_argument("--problem-statement", dest="problem_statement", default=None,
                      help="Your problem statement, for the problem statement refiner")
+    pra.add_argument("--results-folder", dest="results_folder", default=None,
+                     help="Folder of your logs and result files, for the results checker")
     pra.add_argument("--json", action="store_true", help="Emit JSON instead of text")
     pra.set_defaults(func=_cmd_run_agents)
 

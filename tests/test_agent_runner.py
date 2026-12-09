@@ -130,6 +130,43 @@ def test_run_free_agents_and_keep_the_result(isolated_papergraph_dir):
         assert last["statsoundness"] == "done" and last["citation"] == "not_run"
 
 
+def test_the_results_checker_runs_from_the_lab_with_a_folder(isolated_papergraph_dir,
+                                                               tmp_path):
+    """The folder a person types on the Agents page reaches the agent, the
+    run is free, and the list colours a partly-found result neutral."""
+    pid = "local:agentrun-results"
+    store.PaperMetadata(paper_id=pid, title="A paper", authors=["A"]).save()
+    store.save_text(pid, "We reach 92.3% accuracy; the baseline reaches 88.4%.")
+    store.save_extraction(
+        pid, {"concepts": [], "methods": [], "datasets": [], "claims": [],
+              "results": [], "related_work": []},
+        prompt_sha=extraction_prompt_sha256())
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    (runs / "eval.log").write_text("accuracy=92.31\n", encoding="utf-8")
+
+    _app, c = _client()
+    with c:
+        refused = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["results"]})
+        assert refused.status_code == 400
+        assert "Results checker needs a results folder." in str(refused.json())
+
+        r = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["results"],
+                                            "results_folder": str(runs)})
+        assert r.status_code == 202, r.text
+        assert r.json()["agents"] == ["ingest", "results"]
+        assert r.json()["uses_model"] is False
+        assert _wait_job(c, r.json()["job_id"])["status"] == "done"
+
+        lane = store.load_review_report(pid)["lanes"]["results"]
+        assert lane["ok"] is True
+        assert lane["data"]["counts"] == {"reported": 2, "found": 1, "not_found": 1}
+        listing = c.get("/api/agents", params={"paper_id": pid}).json()
+        last = {a["name"]: a["last"] for a in listing["agents"]}["results"]
+        assert last["state"] == "done" and last["tone"] == "info"
+        assert last["headline"].startswith("1 of 2 reported numbers appear")
+
+
 def test_a_second_run_does_not_erase_the_first(isolated_papergraph_dir):
     pid = _seed()
     _app, c = _client()
