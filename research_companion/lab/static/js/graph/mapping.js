@@ -148,18 +148,128 @@ export function edgeToVis(edge) {
   const relation = edge.relation || '';
   const polarity = edge.polarity || '';
   const polColor = relation === 'cites' && polarity ? CITATION_POLARITY_COLORS[polarity] : null;
+  const style = LINK_STYLES[relation] || null;
+  const shared = Array.isArray(edge.shared) ? edge.shared.map(String) : [];
+  // The graph is stored undirected, so a citation may arrive either way
+  // round. `citing` says which end cites; the arrow is drawn from it.
+  const reversed = relation === 'cites' && edge.citing && edge.citing === edge.to;
+  const from = reversed ? edge.to : edge.from;
+  const to = reversed ? edge.from : edge.to;
+  const baseWidth = style ? style.width : 1;
   return {
-    from: edge.from,
-    to: edge.to,
+    from,
+    to,
     relation,
     polarity,
     evidence: edge.evidence || '',
-    title: polarity ? `${relation}: ${polarity}` : relation,
-    width: 1 + 0.3 * ((edge.weight || 1) - 1),
+    citing: edge.citing || '',
+    matchedBy: edge.matched_by || '',
+    shared,
+    sharedCount: typeof edge.shared_count === 'number' ? edge.shared_count : shared.length,
+    weight: typeof edge.weight === 'number' ? edge.weight : 1,
+    title: edgeHoverText(relation, polarity, shared.length),
+    // A similarity score is not a count, so it does not thicken the line.
+    width: relation === 'similar_name'
+      ? baseWidth
+      : baseWidth + 0.3 * Math.min(8, (edge.weight || 1) - 1),
     color: polColor
       ? { color: polColor, highlight: polColor }
-      : { color: 'rgba(110,118,129,0.35)', highlight: 'rgba(139,148,158,0.8)' },
-    arrows: { to: { enabled: true, scaleFactor: 0.5 } },
-    dashes: relation === 'co_mentioned' ? [4, 4] : false,
+      : (style
+        ? { color: style.color, highlight: style.highlight }
+        : { color: 'rgba(110,118,129,0.35)', highlight: 'rgba(139,148,158,0.8)' }),
+    // Only a relation with a direction gets an arrowhead.
+    arrows: { to: { enabled: !UNDIRECTED_RELATIONS.has(relation), scaleFactor: 0.5 } },
+    dashes: style && style.dashes ? style.dashes : false,
+  };
+}
+
+// Relations with no direction: neither end "does" anything to the other.
+const UNDIRECTED_RELATIONS = new Set(['shares', 'similar_name', 'co_mentioned']);
+
+// How the links that connect papers and near-duplicate names are drawn.
+// Kept visibly different from the grey paper-to-entity lines.
+export const LINK_STYLES = {
+  cites:        { color: 'rgba(88,166,255,0.6)',  highlight: '#58a6ff', width: 1.6, dashes: false },
+  shares:       { color: 'rgba(210,153,34,0.6)',  highlight: '#d29922', width: 1.4, dashes: [7, 4] },
+  similar_name: { color: 'rgba(163,113,247,0.6)', highlight: '#a371f7', width: 1,   dashes: [2, 4] },
+  co_mentioned: { color: 'rgba(110,118,129,0.35)', highlight: 'rgba(139,148,158,0.8)', width: 1, dashes: [4, 4] },
+};
+
+// Legend rows for those links, in the order they are listed.
+export const LINK_LEGEND = [
+  { relation: 'cites', label: 'Cites', hint: 'One paper lists the other in its references' },
+  { relation: 'shares', label: 'Shares entities', hint: 'Two papers have several concepts, methods or datasets in common' },
+  { relation: 'similar_name', label: 'Similar name', hint: 'Two names are nearly the same; they were not merged' },
+];
+
+const RELATION_WORDS = {
+  contains: 'mentions',
+  cites: 'cites',
+  shares: 'shares entities with',
+  similar_name: 'has a similar name to',
+  co_mentioned: 'appears with',
+  evaluates_on: 'evaluates on',
+  on: 'was measured on',
+  uses: 'uses',
+};
+
+/** Plain words for a relation; the raw name for one that is not listed. */
+export function relationWords(relation) {
+  return RELATION_WORDS[relation] || String(relation || '').replace(/_/g, ' ');
+}
+
+function edgeHoverText(relation, polarity, nShared) {
+  if (relation === 'cites') {
+    return polarity ? `cites (${polarity.replace(/_/g, ' ')})` : 'cites';
+  }
+  if (relation === 'shares') return `${nShared} in common`;
+  return relationWords(relation);
+}
+
+const MATCHED_BY_WORDS = {
+  arxiv_id: 'the arXiv id in its reference list',
+  doi: 'the DOI in its reference list',
+  title: 'the full title in its reference list',
+};
+
+/**
+ * What to show when an edge is clicked. Pure/DOM-free: the caller escapes
+ * every string.
+ *
+ * @param {object} edge     a vis edge made by edgeToVis
+ * @param {(id: string) => string} labelOf   node id -> the name to show
+ * @returns {{ badge: string, sentence: string, rows: Array<{key: string, val: string}>,
+ *             shared: string[], sharedMore: number, note: string, evidence: string }}
+ */
+export function edgeDetail(edge, labelOf) {
+  const e = edge || {};
+  const name = (id) => {
+    const label = typeof labelOf === 'function' ? labelOf(id) : '';
+    return label || String(id || '');
+  };
+  const relation = e.relation || '';
+  const rows = [];
+  let note = '';
+  if (relation === 'cites') {
+    if (e.polarity) rows.push({ key: 'stance', val: String(e.polarity).replace(/_/g, ' ') });
+    if (MATCHED_BY_WORDS[e.matchedBy]) {
+      rows.push({ key: 'found by', val: MATCHED_BY_WORDS[e.matchedBy] });
+    }
+  } else if (relation === 'similar_name') {
+    note = 'These two names are nearly the same. They were not merged, because '
+      + 'nothing here can confirm they mean the same thing.';
+  } else if (relation === 'shares') {
+    note = 'A link by shared entities does not mean either paper cites the other.';
+  }
+  const shared = Array.isArray(e.shared) ? e.shared : [];
+  const sharedCount = typeof e.sharedCount === 'number' ? e.sharedCount : shared.length;
+  return {
+    badge: relationWords(relation) || 'link',
+    sentence: `${name(e.from)} ${relationWords(relation) || 'is linked to'} ${name(e.to)}`,
+    rows,
+    shared,
+    sharedMore: Math.max(0, sharedCount - shared.length),
+    note,
+    evidence: e.evidence || '',
   };
 }

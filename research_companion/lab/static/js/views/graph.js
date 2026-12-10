@@ -11,7 +11,10 @@
 import * as store from '../store.js';
 import * as api from '../api.js';
 import { escapeHtml } from '../format.js';
-import { nodeToVis, edgeToVis, KIND_COLORS, CITATION_POLARITY_COLORS, entityProvenanceLabel } from '../graph/mapping.js';
+import {
+  nodeToVis, edgeToVis, KIND_COLORS, CITATION_POLARITY_COLORS, entityProvenanceLabel,
+  LINK_STYLES, LINK_LEGEND, edgeDetail,
+} from '../graph/mapping.js';
 import * as graphEngine from '../graph/graphview.js';
 import {
   buildDraftModel, layoutDraftEgo, makeDraftPredicate, collectPaperEntities,
@@ -342,7 +345,18 @@ function _buildPanels(canvas) {
   // LEFT PANEL
   _leftPanel = document.createElement('div');
   _leftPanel.className = 'graph-left-panel';
+  // Search and the legend come first: on a library of any size the section
+  // list runs to dozens of rows, and both used to sit below it, off screen.
   _leftPanel.innerHTML = `
+    <div class="graph-panel-section">
+      <label class="graph-panel-label" for="graph-search">Find in graph</label>
+      <input id="graph-search" class="graph-search" type="text" placeholder="A paper, concept, method or dataset" autocomplete="off">
+      <div id="graph-stats" class="graph-stats">nodes 0 &middot; edges 0 &middot; papers 0</div>
+    </div>
+    <div class="graph-panel-section">
+      <div class="graph-panel-label">Legend</div>
+      <div id="graph-legend" class="graph-legend"></div>
+    </div>
     <div class="graph-panel-section" id="graph-saved-views-section">
       <div class="graph-panel-label">Saved Views</div>
       <div id="graph-saved-views-list" class="graph-saved-views-list"></div>
@@ -350,16 +364,6 @@ function _buildPanels(canvas) {
     <div class="graph-panel-section">
       <div class="graph-panel-label">Sections</div>
       <div id="graph-section-list" class="graph-section-list"></div>
-    </div>
-    <div class="graph-panel-section">
-      <div class="graph-panel-label">Legend</div>
-      <div id="graph-legend" class="graph-legend"></div>
-    </div>
-    <div class="graph-panel-section">
-      <div id="graph-stats" class="graph-stats">nodes 0 &middot; edges 0 &middot; papers 0</div>
-    </div>
-    <div class="graph-panel-section">
-      <input id="graph-search" class="graph-search" type="text" placeholder="Search nodes..." autocomplete="off">
     </div>
   `;
   canvas.appendChild(_leftPanel);
@@ -1013,8 +1017,22 @@ function _renderLegend(container) {
     `;
   }).join('');
 
+  // Link types (informational, like the stance rows below).
+  const linkItems = LINK_LEGEND.map(row => {
+    const style = LINK_STYLES[row.relation];
+    const line = style.dashes ? 'dashed' : 'solid';
+    return `
+      <div class="graph-legend-row graph-legend-link" data-relation="${row.relation}" title="${escapeHtml(row.hint)}">
+        <span class="graph-legend-line" style="border-top:2px ${line} ${style.highlight};"></span>
+        <span class="graph-legend-kind">${escapeHtml(row.label)}</span>
+      </div>
+    `;
+  }).join('');
+
   container.innerHTML = `
     ${items}
+    <div class="graph-legend-group-title muted" style="margin-top:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.02em;">Links</div>
+    ${linkItems}
     <div class="graph-legend-group-title muted" style="margin-top:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.02em;">Citation stance</div>
     ${polarityItems}
     <div class="muted" style="margin-top:4px;font-size:11px;">Only citations to papers already in your library are colored.</div>
@@ -1123,6 +1141,18 @@ function _showNodeDetail(node) {
     html += `<div class="graph-detail-attrs">${attrRows.join('')}</div>`;
   }
 
+  // Other spellings folded into this node, so the merge can be checked.
+  if (Array.isArray(node.aliases) && node.aliases.length > 0) {
+    html += `
+      <div class="graph-detail-provenance">
+        <div class="graph-detail-prov-label">Also written as</div>
+        <ul class="graph-detail-prov-list">
+          ${node.aliases.map(a => `<li class="graph-detail-prov-item">${escapeHtml(String(a))}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  }
+
   // Entity provenance — "Appears in N papers" + the contributing papers
   // (titles resolved from the store when possible, ids otherwise).
   const prov = entityProvenanceLabel(node, store.getState().papers);
@@ -1178,38 +1208,41 @@ function _showEdgeDetail(edge) {
   const content = _detailPanel.querySelector('#graph-detail-content');
   if (!content) return;
 
-  const relation = escapeHtml(edge.label || edge.title || edge.relation || '');
-  const from = escapeHtml(String(edge.from || ''));
-  const to = escapeHtml(String(edge.to || ''));
-  const polarity = escapeHtml(String(edge.polarity || ''));
+  // Names, not internal ids: "concept::adaptivecomputation" told a reader nothing.
+  const nodesDS = graphEngine.getNodesDataSet();
+  const labelOf = (id) => {
+    const n = nodesDS ? nodesDS.get(id) : null;
+    return n ? (n.title || n.label || '') : '';
+  };
+  const d = edgeDetail(edge, labelOf);
+
+  const rowsHtml = d.rows.map(r => `
+      <div class="graph-detail-attr">
+        <span class="graph-detail-attr-key">${escapeHtml(r.key)}</span>
+        <span class="graph-detail-attr-val">${escapeHtml(r.val)}</span>
+      </div>`).join('');
+  const sharedHtml = d.shared.length ? `
+    <div class="graph-detail-provenance">
+      <div class="graph-detail-prov-label">${escapeHtml(String(d.shared.length + d.sharedMore))} in common</div>
+      <ul class="graph-detail-prov-list">
+        ${d.shared.map(s => `<li class="graph-detail-prov-item">${escapeHtml(s)}</li>`).join('')}
+        ${d.sharedMore ? `<li class="graph-detail-prov-item muted">and ${escapeHtml(String(d.sharedMore))} more</li>` : ''}
+      </ul>
+    </div>` : '';
 
   let body = `
     <div class="graph-detail-header">
-      <div class="graph-detail-title">Edge</div>
-      <span class="graph-detail-badge">${relation || 'relation'}</span>
+      <div class="graph-detail-title">Link</div>
+      <span class="graph-detail-badge">${escapeHtml(d.badge)}</span>
     </div>
-    <div class="graph-detail-attrs">
-      <div class="graph-detail-attr">
-        <span class="graph-detail-attr-key">from</span>
-        <span class="graph-detail-attr-val">${from}</span>
-      </div>
-      <div class="graph-detail-attr">
-        <span class="graph-detail-attr-key">to</span>
-        <span class="graph-detail-attr-val">${to}</span>
-      </div>
-      ${relation ? `<div class="graph-detail-attr">
-        <span class="graph-detail-attr-key">relation</span>
-        <span class="graph-detail-attr-val">${relation}</span>
-      </div>` : ''}
-      ${polarity ? `<div class="graph-detail-attr">
-        <span class="graph-detail-attr-key">stance</span>
-        <span class="graph-detail-attr-val">${polarity}</span>
-      </div>` : ''}
-    </div>
+    <div class="graph-detail-sentence">${escapeHtml(d.sentence)}</div>
+    ${rowsHtml ? `<div class="graph-detail-attrs">${rowsHtml}</div>` : ''}
+    ${sharedHtml}
+    ${d.note ? `<div class="graph-detail-note muted">${escapeHtml(d.note)}</div>` : ''}
   `;
 
-  if (edge.evidence) {
-    body += `<div class="edge-detail-row"><strong>Evidence:</strong> "${escapeHtml(edge.evidence)}"</div>`;
+  if (d.evidence) {
+    body += `<div class="edge-detail-row"><strong>Evidence:</strong> "${escapeHtml(d.evidence)}"</div>`;
   }
 
   content.innerHTML = body;
