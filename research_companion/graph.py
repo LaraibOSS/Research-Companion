@@ -31,6 +31,7 @@ from networkx.readwrite import json_graph
 from research_companion.prompts import extraction_prompt_sha256
 from research_companion.store import (
     PaperMetadata,
+    atomic_write_text,
     graph_json_path,
     list_papers,
     load_citation_polarity,
@@ -688,15 +689,22 @@ def graph_delta(old: nx.Graph, new: nx.Graph) -> dict:
 # Persistence
 # ---------------------------------------------------------------------------
 
+#: Raised when what build_graph produces changes, so a graph saved by an
+#: older version is rebuilt on the next read. 2: merged spellings, citations
+#: read from reference lists, shared-entity and similar-name links.
+GRAPH_SCHEMA = 2
+
+
 def save_graph(G: nx.Graph, path=None) -> None:
     p = path or graph_json_path()
     p.parent.mkdir(parents=True, exist_ok=True)
+    G.graph["schema"] = GRAPH_SCHEMA
     try:
         data = json_graph.node_link_data(G, edges="links")
     except TypeError:
         # Older networkx (<3.4) doesn't support the `edges` kwarg.
         data = json_graph.node_link_data(G)
-    p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    atomic_write_text(p, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def load_graph(path=None) -> nx.Graph:
@@ -714,9 +722,21 @@ def load_graph(path=None) -> nx.Graph:
     # but tolerate either so stores written by other tool versions still load.
     edges_key = "links" if "links" in data else "edges"
     try:
-        return json_graph.node_link_graph(data, edges=edges_key)
+        G = json_graph.node_link_graph(data, edges=edges_key)
     except TypeError:
-        return json_graph.node_link_graph(data)
+        G = json_graph.node_link_graph(data)
+    if path is None and G.number_of_nodes() and G.graph.get("schema", 1) < GRAPH_SCHEMA:
+        # Saved by an older version. Rebuilding reads only the cached
+        # extractions and the papers' text: no model call, nothing leaves the
+        # machine. Without this an existing library would keep its old graph
+        # until the next paper was added.
+        try:
+            rebuilt = build_graph()
+            save_graph(rebuilt)
+            return rebuilt
+        except Exception:  # noqa: BLE001 - an old graph is better than none
+            return G
+    return G
 
 
 def graph_stats(G: nx.Graph) -> dict[str, int]:

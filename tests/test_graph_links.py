@@ -205,3 +205,41 @@ def test_the_reason_for_a_paper_link_reaches_the_browser():
     assert edge["shared"] == ["GSM8K", "MMLU"]
     node = next(n for n in wire["nodes"] if n["id"] == "dataset::gsm8k")
     assert node["attrs"]["papers"] == ["arxiv:1603.08983", "local:draft"]
+
+
+# -- a graph saved by an older version ------------------------------------------------
+
+def test_a_graph_saved_by_an_older_version_is_rebuilt_on_read():
+    import json
+
+    _seed("local:draft", "My Draft", text=_BIB)
+    _seed("arxiv:1603.08983", "Adaptive Computation Time for Recurrent Neural Networks")
+    old = {"directed": False, "multigraph": False, "graph": {},
+           "nodes": [{"id": "local:draft", "kind": "paper", "label": "My Draft"}], "links": []}
+    store.graph_json_path().write_text(json.dumps(old), encoding="utf-8")
+
+    G = graph.load_graph()
+    assert G.has_edge("local:draft", "arxiv:1603.08983")
+    saved = json.loads(store.graph_json_path().read_text(encoding="utf-8"))
+    assert saved["graph"]["schema"] == graph.GRAPH_SCHEMA
+
+
+def test_a_current_graph_is_read_as_saved():
+    import networkx as nx
+
+    _seed("arxiv:1", "Paper One")
+    G = nx.Graph()
+    G.add_node("only:this", kind="paper", label="Saved by hand")
+    graph.save_graph(G)
+    assert list(graph.load_graph().nodes) == ["only:this"]
+
+
+def test_a_graph_at_another_path_is_never_rebuilt(tmp_path):
+    import json
+
+    _seed("arxiv:1", "Paper One")
+    path = tmp_path / "other.json"
+    path.write_text(json.dumps({"directed": False, "multigraph": False, "graph": {},
+                                "nodes": [{"id": "x", "kind": "paper"}], "links": []}),
+                    encoding="utf-8")
+    assert list(graph.load_graph(path).nodes) == ["x"]
