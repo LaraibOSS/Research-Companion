@@ -707,7 +707,6 @@ def converse(
     if all_units:
         import os as _os
 
-        from research_companion.retrieve import rank_units
 
         if embed_query is not None or _os.environ.get("HF_TOKEN"):
             from research_companion import store as _store
