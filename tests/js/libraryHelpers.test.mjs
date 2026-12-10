@@ -498,3 +498,38 @@ test('a full-text score is not marked at all', () => {
     assert.equal(alignmentNoteModel(note).show, false);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Details-only papers (added from a reference file, no PDF)
+// ---------------------------------------------------------------------------
+
+const { isDetailsOnly, DETAILS_ONLY_HINT } = await import(
+  '../../research_companion/lab/static/js/libraryHelpers.js'
+);
+
+test('isDetailsOnly: true only when Python says so', () => {
+  assert.equal(isDetailsOnly({ status: 'pending', details_only: true }), true);
+  assert.equal(isDetailsOnly({ status: 'pending', details_only: false }), false);
+  // A paper still on its way is pending with no flag: it must not be offered
+  // "Add PDF" in place of the analysis that is coming.
+  assert.equal(isDetailsOnly({ status: 'pending' }), false);
+  assert.equal(isDetailsOnly({ status: 'pending', details_only: 'yes' }), false);
+  assert.equal(isDetailsOnly(null), false);
+});
+
+test('isDetailsOnly: a failed paper is shown as failed, never as details only', () => {
+  assert.equal(isDetailsOnly({ status: 'failed', details_only: true }), false);
+});
+
+test('buildRows carries detailsOnly through to the table', () => {
+  const rows = buildRows([
+    { paper_id: 'bib:a', title: 'A', status: 'pending', details_only: true },
+    { paper_id: 'arxiv:b', title: 'B', status: 'done' },
+  ], null);
+  assert.deepEqual(rows.map(r => r.detailsOnly), [true, false]);
+});
+
+test('the details-only hint says what is stored and what to do', () => {
+  assert.equal(DETAILS_ONLY_HINT,
+    'Only the title, authors and year are stored. Add the PDF to read and analyse this paper.');
+});

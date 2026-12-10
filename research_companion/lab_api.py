@@ -586,6 +586,12 @@ def _alignment_note(alignment: dict | None) -> dict | None:
     return None
 
 
+# What ``parse_source`` says for a paper saved from a reference file alone
+# (interop/bibimport.py, interop/zotero.py). Reading a PDF replaces it with
+# the parser's name.
+_DETAILS_ONLY_SOURCES = frozenset({"bibtex", "zotero"})
+
+
 def _build_paper_summary(meta, *, failures: dict, draft_id, prompt_sha: str) -> dict:
     """Build the per-paper dict served by GET /api/papers (and returned by
     PATCH /api/papers/{id}). Factored so the two stay identical in shape."""
@@ -656,12 +662,20 @@ def _build_paper_summary(meta, *, failures: dict, draft_id, prompt_sha: str) -> 
                 if rel in stance_counts:
                     stance_counts[rel] += 1
 
+    has_pdf = store.pdf_path(paper_id) is not None
+    # Added from a reference file (.bib or Zotero) with no PDF: only the
+    # title, authors and year are stored. Nothing is on its way, so "pending"
+    # would keep a researcher waiting for an analysis that will never start.
+    details_only = (status == "pending" and not has_pdf
+                    and getattr(meta, "parse_source", "") in _DETAILS_ONLY_SOURCES)
+
     return {
         "paper_id": paper_id,
         "title": meta.title,
         "authors": meta.authors,
         "year": meta.year,
         "status": status,
+        "details_only": details_only,
         "failure_reason": failure_reason,
         "strength": strength,
         "is_draft": paper_id == draft_id,
@@ -679,7 +693,7 @@ def _build_paper_summary(meta, *, failures: dict, draft_id, prompt_sha: str) -> 
         # fallback (acquisitionAllowsHelp), so it never has to guess at
         # what's on disk the way the retired isMissingPdfFailure text-match
         # did.
-        "has_pdf": store.pdf_path(paper_id) is not None,
+        "has_pdf": has_pdf,
     }
 
 

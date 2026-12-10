@@ -21,6 +21,23 @@ export function deriveStatus(paper) {
 }
 
 /**
+ * True when only a paper's title, authors and year are stored: it came from a
+ * reference file with no PDF, so nothing is queued and nothing can be read
+ * until a PDF is added. Python decides this (details_only on the paper
+ * summary); this never guesses from the status.
+ *
+ * @param {object|null|undefined} paper
+ * @returns {boolean}
+ */
+export function isDetailsOnly(paper) {
+  return !!paper && paper.details_only === true && paper.status !== 'failed';
+}
+
+/** What "details only" means, for the tooltip on its label. */
+export const DETAILS_ONLY_HINT =
+  'Only the title, authors and year are stored. Add the PDF to read and analyse this paper.';
+
+/**
  * True when a paper is missing authors or year — i.e. it needs manual
  * metadata so it appears on the timeline and matches citations.
  * Missing = year is null/undefined OR authors is empty/absent.
@@ -181,6 +198,7 @@ export function buildRows(papersMapOrArray, draftId) {
     isDraft:       draftId != null && paper.paper_id === draftId,
     failureReason: paper.failure_reason || null,
     needsMetadata: needsMetadata(paper),
+    detailsOnly:   isDetailsOnly(paper),
     ocrUsed:      !!paper.ocr_used,
     parseSource:  paper.parse_source || '',
     // Carried through (not transformed) so the list view can run the same

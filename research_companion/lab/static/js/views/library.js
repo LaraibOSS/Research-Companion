@@ -10,7 +10,7 @@ import { showToast } from '../components/toast.js';
 import { strengthColor, stanceIcon, escapeHtml, authorsLine, timeAgo } from '../format.js';
 import { openModal } from '../components/ingestModal.js';
 import { confirmDialog } from '../components/confirmDialog.js';
-import { buildRows, sortRows, draftActionFor, formatFailureReason, alignmentNoteModel } from '../libraryHelpers.js';
+import { buildRows, sortRows, draftActionFor, formatFailureReason, alignmentNoteModel, DETAILS_ONLY_HINT } from '../libraryHelpers.js';
 import { findPdfAffordance, oaLinksLine, pollDecision, acquisitionAllowsHelp } from '../oaLinkHelpers.js';
 import { queueRowModel, queueAfterMatches, nextMatchedIds, statusBannerModel, createAcquirePoller } from '../acquireHelpers.js';
 import { buildPaperPatch } from '../metadataForm.js';
@@ -314,7 +314,7 @@ function _wireUploadPdfButton(btn) {
       btn.textContent = 'Uploading…';
       try {
         const res = await api.uploadPaperPdf(pid, file);
-        showToast('PDF uploaded — re-ingesting', 'info');
+        showToast('PDF uploaded. Reading it now.', 'info');
         void res; // job_id not needed here — the 'papers' topic re-render handles the row
       } catch (err) {
         // Upload itself failed (e.g. 400/404/network) — no job was queued,
@@ -808,7 +808,10 @@ const _LIST_COLS = [
 
 const STANCE_ICONS = { strengthens: '▲', challenges: '⚡', alternative: '◆' };
 
-function _statusPillHtml(status, failureReason) {
+function _statusPillHtml(status, failureReason, detailsOnly = false) {
+  if (detailsOnly) {
+    return `<span class="lib-status-pill lib-status-pill-details" title="${escapeHtml(DETAILS_ONLY_HINT)}">details only</span>`;
+  }
   const cls = `lib-status-pill lib-status-pill-${escapeHtml(status)}`;
   // Full (untruncated) reason as a hover tooltip directly on the chip that
   // says "failed" — this is the most discoverable spot for "why".
@@ -847,9 +850,11 @@ function _renderList(grid, papers, draftId) {
     const retryBtnHtml = row.status === 'failed'
       ? `<button class="btn btn-sm btn-retry lib-retry-btn" data-paper-id="${escapeHtml(row.paperId)}">Retry</button>`
       : '';
-    const uploadPdfBtnHtml = row.status === 'failed' && acquisitionAllowsHelp(row.acquisition, row.hasPdf)
-      ? `<button class="btn btn-sm btn-upload-pdf lib-upload-pdf-btn" data-paper-id="${escapeHtml(row.paperId)}">Upload PDF</button>`
-      : '';
+    const uploadPdfBtnHtml = row.detailsOnly
+      ? `<button class="btn btn-sm btn-upload-pdf lib-upload-pdf-btn" data-paper-id="${escapeHtml(row.paperId)}" title="${escapeHtml(DETAILS_ONLY_HINT)}">Add PDF</button>`
+      : (row.status === 'failed' && acquisitionAllowsHelp(row.acquisition, row.hasPdf)
+        ? `<button class="btn btn-sm btn-upload-pdf lib-upload-pdf-btn" data-paper-id="${escapeHtml(row.paperId)}">Upload PDF</button>`
+        : '');
     const failureReasonHtml = row.status === 'failed' && row.failureReason
       ? `<div class="lib-failure-reason muted" title="${escapeHtml(row.failureReason)}">${escapeHtml(formatFailureReason(row.failureReason, row.acquisition))}</div>`
       : '';
@@ -904,7 +909,7 @@ function _renderList(grid, papers, draftId) {
     return `<tr class="lib-row lib-row-${escapeHtml(row.status)}" data-paper-id="${escapeHtml(row.paperId)}"${failureAttr}>
       <td class="lib-td lib-td-title">${draftBadge}${escapeHtml(row.title)}${metadataPillHtml}${ocrPillHtml}${alignPillHtml}${retryBtnHtml}${uploadPdfBtnHtml}${findPdfBtnHtml}${openPublisherBtnHtml}${queueRow.show ? queueInfoHtml : failureReasonHtml}${oaLinksHtml}</td>
       <td class="lib-td lib-td-year">${yearTxt}</td>
-      <td class="lib-td lib-td-status">${_statusPillHtml(row.status, row.failureReason)}</td>
+      <td class="lib-td lib-td-status">${_statusPillHtml(row.status, row.failureReason, row.detailsOnly)}</td>
       <td class="lib-td lib-td-strength">${strengthTxt}</td>
       <td class="lib-td lib-td-relation">${relationTxt}</td>
       <td class="lib-td lib-td-added">${addedTxt}</td>

@@ -5213,9 +5213,15 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
   text-transform: capitalize;
 }
 
-.lib-status-pill-queued {
+.lib-status-pill-queued,
+.lib-status-pill-details {
   background: rgba(139, 148, 158, 0.15);
   color: var(--color-muted);
+}
+
+/* "details only" is a sentence fragment, not a one-word state. */
+.lib-status-pill-details {
+  text-transform: none;
 }
 
 .lib-status-pill-processing {

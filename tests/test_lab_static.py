@@ -4199,3 +4199,20 @@ def test_agent_inputs_sit_next_to_the_message_that_asks_for_them():
     assert src.count("${_inputsHtml(summary)}") == 1, "the fields must be rendered once"
     assert footer.index("${_inputsHtml(summary)}") < footer.index('id="agents-run"')
 
+
+
+def test_details_only_papers_offer_add_pdf_in_both_library_layouts():
+    """A paper with no PDF behind it shows "details only" and an "Add PDF"
+    button in the card grid and in the table. Both use the existing upload
+    button class, so the one upload handler serves them."""
+    js = Path(__file__).parent.parent / "research_companion" / "lab" / "static" / "js"
+    card = (js / "components" / "paperCard.js").read_text(encoding="utf-8")
+    view = (js / "views" / "library.js").read_text(encoding="utf-8")
+    for src in (card, view):
+        assert "btn-upload-pdf" in src
+        assert ">Add PDF</button>" in src
+        assert "DETAILS_ONLY_HINT" in src
+    assert "isDetailsOnly(paper)" in card
+    assert "row.detailsOnly" in view
+    css = (js.parent / "css" / "lab.css").read_text(encoding="utf-8")
+    assert ".lib-status-pill-details" in css
