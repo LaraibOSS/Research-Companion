@@ -317,3 +317,82 @@ def test_an_agent_with_no_pass_or_fail_reading_is_not_marked_ok():
 
 def test_a_result_that_cannot_be_read_is_not_marked_ok():
     assert lane_summary("citation", {"ok": True, "error": "", "data": "garbage"})["tone"] == "info"
+
+
+# -- overlap: a clean result is only clean next to what was compared ---------------------
+
+_ORIGINAL = ("Looped transformers reuse one block of weights at every depth step, and we "
+             "study how their accuracy changes as the step count grows beyond training. ") * 8
+_OTHER = ("Coral reef fish populations decline when sea surface temperature anomalies "
+          "persist through consecutive summers in shallow lagoon habitats worldwide. ") * 8
+
+
+def test_clean_overlap_result_says_how_many_passages_were_compared():
+    from research_companion.agents.findings import result_tone
+    from research_companion.overlap import near_duplicate_passages
+
+    data = near_duplicate_passages(_ORIGINAL, [("arxiv:1", _OTHER)])
+    assert data["findings"] == []
+    n = data["summary"]["n_examined"]
+    assert n > 0
+    detail = lane_detail("overlap", _lane(data))
+    assert {"label": "passages compared", "n": n} in detail["counts"]
+    clean = _group(detail, "clean")
+    assert clean["tone"] == "ok"
+    assert clean["items"][0]["title"] == (
+        f"None of the {n} passages compared repeats the wording of a paper in your library.")
+    assert result_tone("overlap", _lane(data)) == "ok"
+
+
+def test_overlap_with_only_short_passages_is_not_a_pass():
+    from research_companion.agents.findings import result_tone
+    from research_companion.overlap import near_duplicate_passages
+
+    data = near_duplicate_passages("Too short to judge.", [("arxiv:1", _OTHER)])
+    assert data["summary"]["n_examined"] == 0
+    assert data["summary"]["n_too_short"] == 1
+    detail = lane_detail("overlap", _lane(data))
+    assert detail["groups"] == []
+    assert ("No passage of this paper was long enough to compare. This is not a pass: "
+            "nothing was checked." in detail["notes"])
+    assert "1 short passage was skipped: too short to judge." in detail["notes"]
+    assert result_tone("overlap", _lane(data)) == "info"
+
+
+def test_overlap_result_saved_before_the_passage_count_claims_nothing():
+    from research_companion.agents.findings import result_tone
+    from research_companion.overlap import near_duplicate_passages
+
+    data = near_duplicate_passages(_ORIGINAL, [("arxiv:1", _OTHER)])
+    del data["summary"]["n_examined"], data["summary"]["n_too_short"]
+    detail = lane_detail("overlap", _lane(data))
+    assert detail["groups"] == []
+    assert [c["label"] for c in detail["counts"]] == ["passages flagged"]
+    assert result_tone("overlap", _lane(data)) == "info"
+
+
+def test_overlap_is_not_green_when_the_reworded_passage_check_did_not_run(monkeypatch):
+    from research_companion.agents.findings import result_tone
+    from research_companion.agents.overlap import OverlapAgent
+    from research_companion.overlap import near_duplicate_passages
+    from research_companion.settings import DEFAULTS
+
+    monkeypatch.setattr("research_companion.settings.get_settings",
+                        lambda: {**DEFAULTS, "semantic_overlap": True})
+    monkeypatch.setattr("research_companion.embed.resolve_embedder", lambda **kw: None)
+    data = OverlapAgent._maybe_semantic(
+        "p", ["arxiv:1"], near_duplicate_passages(_ORIGINAL, [("arxiv:1", _OTHER)]))
+    detail = lane_detail("overlap", _lane(data))
+    assert _group(detail, "clean")["tone"] == "ok"
+    assert _group(detail, "paraphrase_not_run")["tone"] == "muted"
+    assert result_tone("overlap", _lane(data)) == "info"
+
+
+def test_merged_overlap_result_keeps_the_passage_count(monkeypatch):
+    from research_companion import semoverlap
+    from research_companion.overlap import near_duplicate_passages
+
+    lexical = near_duplicate_passages(_ORIGINAL, [("arxiv:1", _OTHER)])
+    merged = semoverlap.merge_overlap_results(lexical, {"findings": [], "summary": {}})
+    assert merged["summary"]["n_examined"] == lexical["summary"]["n_examined"]
+    assert merged["summary"]["n_too_short"] == lexical["summary"]["n_too_short"]
