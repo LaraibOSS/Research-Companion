@@ -19,9 +19,9 @@ import { resultPanelHtml } from '../agentResultHelpers.js';
 import { escapeHtml } from '../format.js';
 import {
   addConcernAfter,
+  agentCost,
   concernsFromSplit,
   concernsLine,
-  costLabel,
   groupByStage,
   lastResultLabel,
   mergeConcernUp,
@@ -149,7 +149,7 @@ function _groupHtml(group) {
 }
 
 function _agentHtml(a) {
-  const cost = costLabel(a.cost);
+  const cost = agentCost(a);
   const last = lastResultLabel(a.last);
   const disabled = a.runnable_here === false;
   const checked = _selected.has(a.name) ? ' checked' : '';

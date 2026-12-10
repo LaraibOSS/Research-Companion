@@ -503,6 +503,9 @@ def _cmd_agents(args: argparse.Namespace) -> int:
             print(f"\n{_STAGE_HEADINGS[stage]}")
         print(f"  {row['title']}  ({_COST_WORDS[row['cost']]})")
         print(f"      {row['does']}")
+        if row["cost"] != "model" and row.get("runs_after_paid"):
+            print(f"      Runs after: {', '.join(row['runs_after_paid'])} "
+                  "(paid). Running it makes those paid calls first.")
         if row["needs"]:
             print(f"      Needs: {', '.join(row['needs'])}.")
         if row["reachable_from"]:

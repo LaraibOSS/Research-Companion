@@ -204,3 +204,40 @@ test('concernsLine states the count and the model calls it costs', () => {
   assert.equal(concernsLine([{ reviewer: 'R1', text: ' ' }]),
     'No concerns left, so there is nothing to reply to.');
 });
+
+// --- a free agent that needs a paid one to run first --------------------------------
+//
+// Row shapes are what GET /api/agents returns (agents.catalog.catalog()).
+
+const { agentCost } = await import('../../research_companion/lab/static/js/agentsHelpers.js');
+
+test('a free agent that runs after a paid one is not badged Free', () => {
+  const cost = agentCost({ cost: 'free', runs_after_paid: ['Novelty assessor'], runs_after_online: ['Reference checker'] });
+  assert.equal(cost.text, 'Needs a paid check');
+  assert.equal(cost.tone, 'warn');
+  assert.equal(cost.hint,
+    'Free itself, but it runs after Novelty assessor, which makes paid calls to your model provider.');
+});
+
+test('a free agent that runs after an online one is badged as going online', () => {
+  const cost = agentCost({ cost: 'free', runs_after_paid: [], runs_after_online: ['Literature scout'] });
+  assert.equal(cost.text, 'Free, online');
+  assert.match(cost.hint, /after Literature scout/);
+});
+
+test('an agent with nothing costly before it keeps its own badge', () => {
+  assert.equal(agentCost({ cost: 'free', runs_after_paid: [], runs_after_online: [] }).text, 'Free');
+  assert.equal(agentCost({ cost: 'model', runs_after_paid: ['Novelty assessor'] }).text, 'Uses your model');
+  assert.equal(agentCost({ cost: 'network' }).text, 'Free, online');
+});
+
+test('an agent row from an older server, or no row, never reads as free by accident', () => {
+  assert.equal(agentCost({ cost: 'free' }).text, 'Free');
+  assert.equal(agentCost(null).text, 'Cost unknown');
+  assert.equal(agentCost({ cost: 'something-new', runs_after_paid: [] }).text, 'Cost unknown');
+});
+
+test('several paid prerequisites are all named', () => {
+  const cost = agentCost({ cost: 'free', runs_after_paid: ['A', 'B', 'C'] });
+  assert.match(cost.hint, /after A, B and C, which/);
+});

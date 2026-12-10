@@ -208,6 +208,11 @@ def catalog() -> list[dict]:
             row[key] = list(row[key])
         from research_companion.agents.runner import runnable_here
         row["runnable_here"] = runnable_here(card.name)
+        # What has to run first, and what that costs. An agent that is free
+        # itself is not free to run when one it depends on makes paid calls.
+        before = [c for c in CARDS if c.name in _upstream(card.name, classes)]
+        row["runs_after_paid"] = [c.title for c in before if c.cost == "model"]
+        row["runs_after_online"] = [c.title for c in before if c.cost == "network"]
         rows.append(row)
     return rows
 

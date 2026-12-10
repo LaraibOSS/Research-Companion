@@ -17,7 +17,9 @@
         "rebuttal"
       ],
       "depends_on": [],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "priorart",
@@ -39,7 +41,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "citation",
@@ -59,7 +63,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "statsoundness",
@@ -76,7 +82,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "results",
@@ -95,7 +103,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "overlap",
@@ -112,7 +122,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "compliance",
@@ -134,7 +146,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "reproducibility",
@@ -152,7 +166,11 @@
         "ingest",
         "citation"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": [
+        "Reference checker"
+      ]
     },
     {
       "name": "ethics",
@@ -169,7 +187,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "novelty",
@@ -189,7 +209,11 @@
       "depends_on": [
         "priorart"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": [
+        "Literature scout"
+      ]
     },
     {
       "name": "citation_polarity",
@@ -209,7 +233,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "taxonomy",
@@ -229,7 +255,11 @@
       "depends_on": [
         "priorart"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": [
+        "Literature scout"
+      ]
     },
     {
       "name": "benchmark",
@@ -250,7 +280,11 @@
         "ingest",
         "priorart"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": [
+        "Literature scout"
+      ]
     },
     {
       "name": "venuefit",
@@ -273,7 +307,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "problem",
@@ -296,7 +332,11 @@
         "ingest",
         "priorart"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": [
+        "Literature scout"
+      ]
     },
     {
       "name": "tracker",
@@ -314,7 +354,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     },
     {
       "name": "confidence",
@@ -332,7 +374,14 @@
         "citation",
         "novelty"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [
+        "Novelty assessor"
+      ],
+      "runs_after_online": [
+        "Literature scout",
+        "Reference checker"
+      ]
     },
     {
       "name": "severity",
@@ -351,7 +400,14 @@
         "novelty",
         "confidence"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [
+        "Novelty assessor"
+      ],
+      "runs_after_online": [
+        "Literature scout",
+        "Reference checker"
+      ]
     },
     {
       "name": "rebuttal",
@@ -375,7 +431,9 @@
       "depends_on": [
         "ingest"
       ],
-      "runnable_here": true
+      "runnable_here": true,
+      "runs_after_paid": [],
+      "runs_after_online": []
     }
   ]
 }
