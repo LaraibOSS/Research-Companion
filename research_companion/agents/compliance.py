@@ -13,7 +13,7 @@ class ComplianceAgent(Agent):
 
     async def run(self, ctx: AgentContext) -> AgentResult:
         from research_companion.compliance import check_compliance
-        from research_companion.refcheck.parse import references_from_extraction
+        from research_companion.refcheck.parse import references_for_paper
         from research_companion.sections import Section, build_section_tree
         from research_companion.store import (
             PaperMetadata,
@@ -51,7 +51,7 @@ class ComplianceAgent(Agent):
         meta = PaperMetadata.load(ctx.paper_id)
         abstract = meta.abstract if meta else ""
         ext = ctx.data.get("_extraction")
-        references = references_from_extraction(ext) if ext else None
+        references = references_for_paper(fulltext, ext)[0] or None
         page_count = pdf_page_count(ctx.paper_id)
 
         result = check_compliance(

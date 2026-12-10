@@ -92,7 +92,7 @@ def find_references_block(text: str, sections_payload: dict | None = None) -> st
                 lines = block.splitlines()
                 if lines and _REFS_HEADING_RE.match(lines[0]):
                     lines = lines[1:]
-                return "\n".join(lines).strip() or None
+                return "\n".join(_before_first_float(lines)).strip() or None
 
     # Raw-text fallback: LAST short line that is exactly a refs heading
     lines = text.splitlines()
@@ -107,8 +107,22 @@ def find_references_block(text: str, sections_payload: dict | None = None) -> st
         if len(lines[j]) < 40 and _AFTER_REFS_HEADING_RE.match(lines[j]):
             end_idx = j
             break
-    block = "\n".join(lines[heading_idx + 1:end_idx]).strip()
+    block = "\n".join(_before_first_float(lines[heading_idx + 1:end_idx])).strip()
     return block or None
+
+
+def _before_first_float(lines: list[str]) -> list[str]:
+    """The lines up to the first table or figure caption.
+
+    A reference list holds no tables. When the appendix that follows it has no
+    heading, its first caption ("Table 5: ...") was counted as a reference.
+    """
+    from research_companion.refcheck.parse import _FLOAT_START_RE
+
+    for i, line in enumerate(lines):
+        if _FLOAT_START_RE.match(line):
+            return lines[:i]
+    return lines
 
 
 # ---------------------------------------------------------------------------

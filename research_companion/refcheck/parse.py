@@ -75,6 +75,9 @@ _NAME_JOINERS = frozenset({"and", "et", "al", "al."})
 #: Volume/page/year debris that marks a segment as a venue line, not a title.
 _VENUE_DEBRIS_RE = re.compile(r"\d{4}|\d+\(\d+\)|:\d+")
 
+#: What only an author list has: "et al", or a bare initial ("P.", "R.-J.").
+_AUTHOR_MARK_RE = re.compile(r"\bet\s+al\b|(?:^|\s)[A-Z]\.(?:-[A-Z]\.)?(?=\s|$)")
+
 
 def probable_title(raw: str) -> str:
     """The title inside a freeform bibliography entry, for catalogue lookup.
@@ -113,10 +116,34 @@ def probable_title(raw: str) -> str:
         # With nothing else to go on, names come first: when the opening
         # segment has no lowercase word it is the authors, not the title.
         opening_names = 0.5 if index == 0 and lower_ratio == 0 else 0.0
-        return lower_ratio - namey_ratio - debris - listy - opening_names
+        # "P. Clark et al" has one name-shaped word in four, so it scored the
+        # same as a title in title case and, being first, won the tie.
+        author_marks = 1.0 if _AUTHOR_MARK_RE.search(segment) else 0.0
+        return lower_ratio - namey_ratio - debris - listy - opening_names - author_marks
 
     scored = [(score(i, s), -i, s) for i, s in enumerate(segments)]
-    return max(scored)[2]
+    return _without_venue_tail(max(scored)[2])
+
+
+#: A title that ends in "?" and is followed, in the same segment, by a short
+#: venue-and-year tail ("... Your Sentence? ACL , 2019.").
+_QUESTION_TAIL_RE = re.compile(r"^(.+\?)\s+(\S.*)$", re.DOTALL)
+
+
+def _without_venue_tail(segment: str) -> str:
+    """Drop a venue line that a "?" left attached to the title.
+
+    A "?" cannot end a segment, because it is as often mid-title ("... Question
+    Answering? Try ARC"). So only a short tail carrying a year or page debris
+    is cut; a tail of plain words is part of the title and stays.
+    """
+    m = _QUESTION_TAIL_RE.match(segment)
+    if not m:
+        return segment
+    tail = m.group(2)
+    if len(tail.split()) <= 6 and _VENUE_DEBRIS_RE.search(tail):
+        return m.group(1)
+    return segment
 
 
 def cited_title(ref: Reference) -> str:
@@ -181,6 +208,24 @@ _POST_BIB_HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 
+#: A table or figure caption, or a Markdown table row. A bibliography never
+#: holds one, so the first one after it is where the appendix starts even
+#: when the appendix has no heading of its own.
+_FLOAT_START_RE = re.compile(
+    r"^\s*(?:(?:table|figure|fig\.?)\s+\d+\s*[:.]|\|.*\|\s*$)", re.IGNORECASE)
+
+#: After this many text lines in a row with no publication year, the
+#: bibliography is over. An entry's author list can wrap over many lines, so
+#: the bound is generous; real appendices run for hundreds.
+_MAX_LINES_WITHOUT_YEAR = 30
+
+#: A line seen this often in one bibliography is a running header (the
+#: paper's own title at the top of each page), not part of any entry.
+_RUNNING_HEADER_REPEATS = 3
+
+#: A line that ends "<authors>. 2024." -- the opening of a year-first entry.
+_YEAR_FIRST_OPENING_RE = re.compile(r"\.\s+(?:19|20)\d{2}[a-z]?\.$")
+
 #: A numbered entry marker: "[12]", "(12)" or "12." at the start of a line,
 #: optionally behind a Markdown list bullet ("- [1] ..." from the parser).
 _ENTRY_MARKER_RE = re.compile(
@@ -232,10 +277,74 @@ def bibliography_section(text: str) -> str:
         return ""
     end = len(lines)
     for j in range(start, len(lines)):
-        if _POST_BIB_HEADING_RE.match(lines[j]):
+        if _POST_BIB_HEADING_RE.match(lines[j]) or _FLOAT_START_RE.match(lines[j]):
             end = j
             break
-    return "\n".join(lines[start:end]).strip()
+    body = _without_running_headers(lines[start:end])
+    return "\n".join(_without_unheaded_appendix(body)).strip()
+
+
+def _without_running_headers(lines: list[str]) -> list[str]:
+    """Drop a line that repeats down the bibliography: a page's running header."""
+    seen: dict[str, int] = {}
+    for ln in lines:
+        key = ln.strip()
+        if len(key) >= 15:
+            seen[key] = seen.get(key, 0) + 1
+    headers = {k for k, n in seen.items() if n >= _RUNNING_HEADER_REPEATS}
+    return [ln for ln in lines if ln.strip() not in headers] if headers else lines
+
+
+def _without_unheaded_appendix(lines: list[str]) -> list[str]:
+    """Cut what follows the bibliography when no heading marks where it ends.
+
+    Text read from a PDF often has no headings at all, so an appendix runs on
+    after the last reference and every line of it was parsed as a citation:
+    one real paper with about 60 references produced 812 "references". Every
+    entry carries a year, so a long run of lines with none is where the
+    bibliography stopped. The cut is made after the last entry that had one.
+    Nothing is cut until a few years have been seen, so a list with no years
+    at all is left whole.
+    """
+    years_seen, last_year_at, since = 0, -1, 0
+    for i, ln in enumerate(lines):
+        if not ln.strip() or _PAGE_ARTIFACT_RE.match(ln):
+            continue
+        if _ENTRY_YEAR_RE.search(ln):
+            years_seen, last_year_at, since = years_seen + 1, i, 0
+            continue
+        since += 1
+        if years_seen >= 3 and since > _MAX_LINES_WITHOUT_YEAR:
+            break
+    else:
+        return lines
+    # Keep the rest of the entry the last year sits in: up to the line that
+    # closes it, looking only a few lines ahead.
+    end = last_year_at + 1
+    last = lines[last_year_at].rstrip()
+    # "Authors. 2024." is how a year-first entry opens: its title is still to come.
+    if not last.endswith((".", ")", "]")) or _YEAR_FIRST_OPENING_RE.search(last):
+        ahead = [k for k in range(last_year_at + 1, len(lines)) if lines[k].strip()][:4]
+        for k in ahead:
+            end = k + 1
+            if lines[k].rstrip().endswith((".", ")", "]")):
+                break
+        else:
+            end = last_year_at + 1
+    return lines[:end]
+
+
+def _is_double_spaced(section: str) -> bool:
+    """True when a blank line follows nearly every line of the bibliography.
+
+    Some PDF readers put a blank line after each physical line. Read as "one
+    entry per paragraph", that makes every wrapped line its own reference.
+    """
+    paragraphs = [p for p in re.split(r"\n\s*\n", section) if p.strip()]
+    if len(paragraphs) < 6:
+        return False
+    single = sum(1 for p in paragraphs if len([ln for ln in p.splitlines() if ln.strip()]) == 1)
+    return single / len(paragraphs) >= 0.8
 
 
 def _split_on_marker(lines: list[str], marker: re.Pattern) -> list[str]:
@@ -346,6 +455,10 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
         if current:
             blocks.append(" ".join(current))
         blocks.extend(strays)
+    elif _is_double_spaced(section):
+        # Blank lines here separate physical lines, not entries.
+        blocks = _split_unnumbered_block(
+            "\n".join(ln for ln in lines if ln.strip()))
     else:
         blocks = []
         for para in re.split(r"\n\s*\n", section):
@@ -372,6 +485,36 @@ def references_from_text(text: str) -> tuple[list[Reference], list[str]]:
     """
     entries, unparsed = split_reference_entries(bibliography_section(text))
     return [parse_reference_string(e) for e in entries], unparsed
+
+
+#: Fewer entries than this under a "References" heading is more likely a
+#: stray match than a bibliography.
+MIN_BIBLIOGRAPHY_ENTRIES = 3
+
+
+def references_for_paper(text: str | None,
+                         extraction: dict | None) -> tuple[list[Reference], list[str], str]:
+    """The references to check for a paper, and where they came from.
+
+    Returns ``(references, unparsed, source)``. ``source`` is "bibliography"
+    when they were read from the paper's own reference list, "summary" when
+    that list could not be read and the works named in the model's summary of
+    the paper were used instead, and "none" when there is neither.
+
+    The bibliography comes first. The summary names the handful of works the
+    paper discusses most ("Geiping et al. 2025"), not its reference list: on a
+    real draft with 19 references it held 9, none with a title, and 6 of them
+    were then reported as not found in any catalogue.
+    """
+    refs, unparsed = references_from_text(text or "")
+    if len(refs) >= MIN_BIBLIOGRAPHY_ENTRIES:
+        return refs, unparsed, "bibliography"
+    from_summary = references_from_extraction(extraction or {})
+    if from_summary:
+        return from_summary, [], "summary"
+    if refs:
+        return refs, unparsed, "bibliography"
+    return [], unparsed, "none"
 
 
 def references_from_extraction(extraction: dict) -> list[Reference]:

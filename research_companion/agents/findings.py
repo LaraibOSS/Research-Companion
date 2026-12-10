@@ -102,6 +102,15 @@ def _citation(d: dict, _titles: dict) -> dict:
     notes = []
     if not rows:
         notes.append("No references were found in the paper, so nothing was checked.")
+    elif d.get("source") == "summary":
+        notes.append("The paper's reference list could not be read. Only the works named "
+                     "in the model's summary of the paper were looked up, which is not "
+                     "the full bibliography.")
+    n_unparsed = d.get("n_unparsed")
+    if isinstance(n_unparsed, int) and n_unparsed > 0:
+        notes.append(f"{n_unparsed} {'line' if n_unparsed == 1 else 'lines'} of the "
+                     "reference list could not be read as a reference and "
+                     f"{'was' if n_unparsed == 1 else 'were'} not looked up.")
     if buckets["not_found"]:
         notes.append("Not found does not mean invented: a real work can be missing from "
                      "every catalogue, or cited in a form the lookup did not match.")

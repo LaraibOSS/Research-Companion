@@ -479,3 +479,85 @@ def test_a_title_only_line_is_not_asked_for_authors():
     for line in ("Attention Is All You Need. arXiv:1706.03762", "Attention is all you need"):
         assert not _m.names_people(line, _pt(line))
         assert _validate(_Ref(title=line, raw=line), lambda r: record).status == "verified"
+
+
+# -- text read from a PDF with no headings and a blank line after every line ----
+#
+# The lines below are how the default PDF reader returns the bibliography of
+# arXiv:2502.05171: one blank line after each physical line, the paper's title
+# as a running header on each page, a bare page number, and then the appendix
+# with no heading. The checker made 812 "references" of about 60.
+
+_DOUBLE_SPACED = "\n\n".join([
+    "References",
+    "Samira Abnar, Omid Saremi, Laurent Dinh, Shantel Wilson,",
+    "Miguel Angel Bautista, Chen Huang, Vimal Thilak, Etai Littwin, Jiatao Gu, "
+    "Josh Susskind, and Samy Bengio. 2023. Adaptivity and Modularity for "
+    "Efficient Generalization Over Task",
+    "Complexity. arxiv:2310.08866[cs].",
+    "AI2. 2024. OLMo 1.7-7B: A 24 point improvement on MMLU.",
+    "Zeyuan Allen-Zhu and Yuanzhi Li. 2024. Physics of language",
+    "models: Part 3.1, knowledge storage and extraction. In Proceedings of the "
+    "41st International Conference on Machine Learning,",
+    "volume 235 of ICML'24, pages 1067-1077, Vienna, Austria.",
+    "JMLR.org.",
+    "S.-I. Amari. 1972. Learning Patterns and Pattern Sequences by",
+    "Self-Organizing Nets of Threshold Elements. IEEE Transactions on Computers, "
+    "C-21(11):1197-1206.",
+    "14",
+    "Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach",
+    "Jean Kaddour, Ming Xu, Zhihan Zhang, and 14 others. 2024.",
+    "BigCodeBench: Benchmarking Code Generation with Diverse",
+    "Function Calls and Complex Instructions.",
+    "21",
+    "Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach",
+    *[f"{i * 10} {i * 10 + 10} plotted value on the axis of a figure" for i in range(40)],
+    "22",
+    "Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach",
+    "We trained the model in 2024 on a single node.",
+])
+
+
+def test_a_blank_line_after_every_line_does_not_make_each_line_a_reference():
+    refs, _unparsed = references_from_text(_DOUBLE_SPACED)
+    starts = [r.raw.split(".")[0][:20] for r in refs]
+    assert len(refs) == 5, starts
+    assert refs[0].raw.startswith("Samira Abnar") and refs[0].arxiv_id == "2310.08866"
+    assert refs[2].raw.startswith("Zeyuan Allen-Zhu") and refs[2].raw.endswith("JMLR.org.")
+    assert refs[4].raw.endswith("Function Calls and Complex Instructions.")
+
+
+def test_an_appendix_with_no_heading_is_not_parsed_as_citations():
+    section = bibliography_section(_DOUBLE_SPACED)
+    assert "plotted value" not in section
+    assert "single node" not in section
+    assert "Function Calls and Complex Instructions." in section
+
+
+def test_a_running_header_is_not_part_of_an_entry():
+    assert "A Recurrent Depth Approach" not in bibliography_section(_DOUBLE_SPACED)
+
+
+def test_page_numbers_are_still_reported_not_dropped():
+    _refs, unparsed = references_from_text(_DOUBLE_SPACED)
+    assert "14" in unparsed
+
+
+def test_a_bibliography_with_no_years_is_left_whole():
+    lines = [f"Author Number{i}, A. A title about topic number {i} with enough words."
+             for i in range(60)]
+    section = bibliography_section("References\n" + "\n".join(lines))
+    assert len(section.splitlines()) == 60
+
+
+def test_a_table_caption_after_the_references_ends_them():
+    text = ("References\n"
+            "A. Graves. Adaptive Computation Time for Recurrent Neural Networks. "
+            "arXiv:1603.08983 , 2016.\n"
+            "C. Clark et al. BoolQ: Exploring the Surprising Difficulty of Natural Yes/No "
+            "Questions. NAACL , 2019.\n"
+            "Table 5: Per-seed accuracy (%) for every configuration.\n"
+            "| Seed | Bench | A | B |\n"
+            "|---|---|---|---|\n")
+    refs, unparsed = references_from_text(text)
+    assert len(refs) == 2 and unparsed == []

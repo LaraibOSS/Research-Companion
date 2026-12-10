@@ -1616,7 +1616,6 @@ _NOTICE_LABELS = {
 
 def _cmd_refcheck(args: argparse.Namespace) -> int:
     from research_companion.prompts import extraction_prompt_sha256
-    from research_companion.refcheck.parse import references_from_extraction
     from research_companion.refcheck.retrieval import default_lookup
     from research_companion.refcheck.validate import validate_bibliography
     from research_companion.store import load_extraction
@@ -1628,7 +1627,13 @@ def _cmd_refcheck(args: argparse.Namespace) -> int:
     ext = load_extraction(args.paper_id, prompt_sha=extraction_prompt_sha256())
     source, unparsed = "extraction", []
     if ext is not None:
-        refs = references_from_extraction(ext)
+        # The paper's own reference list comes first. The extraction names
+        # only the few works the paper discusses most, usually without titles.
+        from research_companion.refcheck.parse import references_for_paper
+        from research_companion.store import load_text
+
+        refs, unparsed, where = references_for_paper(load_text(args.paper_id), ext)
+        source = "text" if where == "bibliography" else "extraction"
     else:
         from research_companion.extract import ensure_text
         from research_companion.refcheck.parse import references_from_text
@@ -2072,7 +2077,7 @@ def _cmd_check_overlap(args: argparse.Namespace) -> int:
 def _cmd_check_compliance(args: argparse.Namespace) -> int:
     from research_companion.compliance import check_compliance
     from research_companion.prompts import extraction_prompt_sha256
-    from research_companion.refcheck.parse import references_from_extraction
+    from research_companion.refcheck.parse import references_for_paper
     from research_companion.sections import Section, build_section_tree
     from research_companion.store import (
         PaperMetadata,
@@ -2114,7 +2119,7 @@ def _cmd_check_compliance(args: argparse.Namespace) -> int:
     meta = PaperMetadata.load(args.paper_id)
     abstract = meta.abstract if meta else ""
     ext = load_extraction(args.paper_id, prompt_sha=extraction_prompt_sha256())
-    references = references_from_extraction(ext) if ext else None
+    references = references_for_paper(fulltext, ext)[0] or None
     page_count = pdf_page_count(args.paper_id)
 
     result = check_compliance(

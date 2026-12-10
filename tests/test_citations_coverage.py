@@ -729,3 +729,33 @@ def test_match_by_pmcid():
     papers = [store.PaperMetadata(paper_id="pmcid:PMC6289601", title="CRISPR", authors=[], year=2018)]
     m = cc.match_reference_to_library(Reference(title="x", pmcid="PMC6289601"), papers)
     assert m == ("pmcid:PMC6289601", "pmcid")
+
+
+# -- a table after the references is not a reference --------------------------------
+#
+# On a real draft the appendix followed the bibliography with no heading, and
+# its first caption was listed as the 20th of 19 references.
+
+_REFS_THEN_TABLE = (
+    "Body text.\n\nReferences\n"
+    "A. Graves. Adaptive Computation Time for Recurrent Neural Networks. arXiv:1603.08983 , 2016.\n"
+    "M. Dehghani, S. Gouws, O. Vinyals. Universal Transformers. ICLR , 2019.\n"
+    "C. Clark et al. BoolQ: Exploring the Surprising Difficulty of Natural Yes/No Questions. "
+    "NAACL , 2019.\n"
+    "Table 5: Per-seed accuracy (%) for every configuration of Table 2.\n"
+    "| Seed | Bench | A | B |\n"
+)
+
+
+def test_a_table_caption_after_the_references_is_not_counted_as_one():
+    block = cc.find_references_block(_REFS_THEN_TABLE)
+    assert "Table 5" not in block and "| Seed" not in block
+    assert len(cc.split_bibliography(block)) == 3
+
+
+def test_the_caption_is_cut_when_the_block_comes_from_the_sections_too():
+    start = _REFS_THEN_TABLE.index("References")
+    payload = {"sections": [{"title": "References", "char_start": start,
+                             "char_end": len(_REFS_THEN_TABLE)}]}
+    block = cc.find_references_block(_REFS_THEN_TABLE, payload)
+    assert block.endswith("NAACL , 2019.")
