@@ -396,3 +396,36 @@ def test_merged_overlap_result_keeps_the_passage_count(monkeypatch):
     merged = semoverlap.merge_overlap_results(lexical, {"findings": [], "summary": {}})
     assert merged["summary"]["n_examined"] == lexical["summary"]["n_examined"]
     assert merged["summary"]["n_too_short"] == lexical["summary"]["n_too_short"]
+
+
+# -- references: which list was checked ---------------------------------------------
+
+def test_a_check_of_the_summary_says_it_is_not_the_full_bibliography():
+    data = dict(_citation_data(_TITLES), source="summary", n_unparsed=0)
+    notes = lane_detail("citation", _lane(data))["notes"]
+    assert any("not the full bibliography" in n for n in notes)
+
+
+def test_a_check_of_the_reference_list_does_not_carry_that_warning():
+    data = dict(_citation_data(_TITLES), source="bibliography", n_unparsed=0)
+    notes = lane_detail("citation", _lane(data))["notes"]
+    assert not any("full bibliography" in n for n in notes)
+    assert not any("could not be read as a reference" in n for n in notes)
+
+
+def test_unread_lines_of_the_reference_list_are_stated_with_their_count():
+    data = dict(_citation_data(_TITLES), source="bibliography", n_unparsed=3)
+    notes = lane_detail("citation", _lane(data))["notes"]
+    assert ("3 lines of the reference list could not be read as a reference and "
+            "were not looked up.") in notes
+    one = dict(data, n_unparsed=1)
+    assert ("1 line of the reference list could not be read as a reference and "
+            "was not looked up.") in lane_detail("citation", _lane(one))["notes"]
+
+
+def test_a_result_saved_before_the_source_was_recorded_claims_nothing_about_it():
+    data = _citation_data(_TITLES)
+    data.pop("source", None)
+    data.pop("n_unparsed", None)
+    notes = lane_detail("citation", _lane(data))["notes"]
+    assert not any("bibliography" in n or "reference list" in n for n in notes)

@@ -487,6 +487,36 @@ def references_from_text(text: str) -> tuple[list[Reference], list[str]]:
     return [parse_reference_string(e) for e in entries], unparsed
 
 
+#: Fewer entries than this under a "References" heading is more likely a
+#: stray match than a bibliography.
+MIN_BIBLIOGRAPHY_ENTRIES = 3
+
+
+def references_for_paper(text: str | None,
+                         extraction: dict | None) -> tuple[list[Reference], list[str], str]:
+    """The references to check for a paper, and where they came from.
+
+    Returns ``(references, unparsed, source)``. ``source`` is "bibliography"
+    when they were read from the paper's own reference list, "summary" when
+    that list could not be read and the works named in the model's summary of
+    the paper were used instead, and "none" when there is neither.
+
+    The bibliography comes first. The summary names the handful of works the
+    paper discusses most ("Geiping et al. 2025"), not its reference list: on a
+    real draft with 19 references it held 9, none with a title, and 6 of them
+    were then reported as not found in any catalogue.
+    """
+    refs, unparsed = references_from_text(text or "")
+    if len(refs) >= MIN_BIBLIOGRAPHY_ENTRIES:
+        return refs, unparsed, "bibliography"
+    from_summary = references_from_extraction(extraction or {})
+    if from_summary:
+        return from_summary, [], "summary"
+    if refs:
+        return refs, unparsed, "bibliography"
+    return [], unparsed, "none"
+
+
 def references_from_extraction(extraction: dict) -> list[Reference]:
     """Build References from a research-companion extraction's `related_work` strings."""
     return [
