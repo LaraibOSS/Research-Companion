@@ -50,6 +50,8 @@ def _norm(name: str) -> str:
     'BM25' / 'bm25' -> 'bm25'
     """
     s = name.lower().strip()
+    # "HumanEval+" is a different benchmark from "HumanEval".
+    s = s.replace("+", "plus")
     s = re.sub(r"[\s\-_]+", "", s)
     s = re.sub(r"[^a-z0-9]", "", s)
     return s
@@ -57,6 +59,112 @@ def _norm(name: str) -> str:
 
 def _node_id(kind: str, norm_key: str) -> str:
     return f"{kind}::{norm_key}"
+
+
+# ---------------------------------------------------------------------------
+# Entity resolution: one node for one thing
+# ---------------------------------------------------------------------------
+#
+# Papers write the same thing differently: "adaptive computation time (ACT)"
+# and "ACT", "looped language model" and "looped language models", "ARC" and
+# "arc dataset". Keyed on the raw name, each became its own node, so papers
+# that share a method or dataset were not connected through it.
+#
+# The rules below only fold spellings of one name together. Two different
+# names for related ideas ("adaptive computation" / "adaptive compute") are
+# never merged: nothing here can tell that they mean the same thing.
+
+#: Names a model writes when a field has no value. Not entities.
+_PLACEHOLDER_KEYS = frozenset({
+    "na", "none", "null", "nil", "unknown", "unspecified", "notspecified",
+    "notapplicable", "notreported", "notmentioned", "notstated", "various", "tbd",
+})
+
+#: "long name (SHORT)" or "SHORT (long name)".
+_PAREN_RE = re.compile(r"^(.*\S)\s*\(([^()]{1,80})\)\s*$")
+
+#: Words that say what kind of thing a dataset is, not which one.
+_DATASET_SUFFIXES = ("dataset", "datasets", "benchmark", "benchmarks")
+
+
+def _is_short_form(s: str) -> bool:
+    """An acronym or code name: one token, short ("ACT", "MoR", "bidaf")."""
+    s = s.strip()
+    return bool(s) and " " not in s and len(s) <= 12
+
+
+def _word_count(s: str) -> int:
+    """Words in a name; "mixture-of-recursions" is three."""
+    return len([w for w in re.split(r"[\s\-]+", s) if w])
+
+
+def _split_alias(name: str) -> tuple[str, str]:
+    """Split "long name (SHORT)" into (long name, SHORT). No alias -> (name, "")."""
+    m = _PAREN_RE.match(name.strip())
+    if not m:
+        return name.strip(), ""
+    outside, inside = m.group(1).strip(), m.group(2).strip()
+    if _is_short_form(inside) and _word_count(outside) >= 2:
+        return outside, inside
+    if _is_short_form(outside) and _word_count(inside) >= 2:
+        return inside, outside
+    return name.strip(), ""
+
+
+def _singular(base: str) -> str:
+    """Drop a plural "s" from the last word, when that word is plain lowercase.
+
+    "looped language models" -> "looped language model". Code names and
+    acronyms ("MAWPS", "ASDiv") are left alone: their last letter is part of
+    the name.
+    """
+    words = base.split()
+    if not words:
+        return base
+    last = words[-1]
+    if (len(last) >= 5 and last.islower() and last.isalpha() and last.endswith("s")
+            and not last.endswith(("ss", "us", "is"))):
+        words[-1] = last[:-1]
+    return " ".join(words)
+
+
+def entity_key(kind: str, name: str) -> tuple[str, str]:
+    """The key an entity name is merged on, and its short form if it gave one.
+
+    Returns ``("", "")`` for a name that is not an entity (empty, or a
+    placeholder such as "n/a").
+    """
+    base, alias = _split_alias(name)
+    if kind == "dataset":
+        words = base.split()
+        if len(words) >= 2 and words[-1].lower() in _DATASET_SUFFIXES:
+            base = " ".join(words[:-1])
+    key = _norm(_singular(base))
+    if not key or key in _PLACEHOLDER_KEYS:
+        return "", ""
+    alias_key = _norm(alias) if len(alias) >= 2 else ""
+    return key, ("" if alias_key == key else alias_key)
+
+
+def _short_form_index(extractions: list[dict]) -> dict[tuple[str, str], str]:
+    """Map (kind, short form) to the long name it stands for.
+
+    Only a short form that was written next to exactly one long name is
+    listed. "ACT" introduced as "adaptive computation time (ACT)" in one paper
+    then lets a bare "ACT" in another join the same node. A short form seen
+    with two different long names is ambiguous and is left out.
+    """
+    seen: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for ext in extractions:
+        for kind, field in (("concept", "concepts"), ("method", "methods"),
+                            ("dataset", "datasets")):
+            for item in ext.get(field, []) or []:
+                if not isinstance(item, dict):
+                    continue
+                key, alias = entity_key(kind, _safe_str(item.get("name")))
+                if key and alias:
+                    seen[(kind, alias)].add(key)
+    return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
 
 
 def _safe_str(v: Any) -> str:
@@ -78,21 +186,38 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
     papers = papers if papers is not None else list_papers()
     prompt_sha = extraction_prompt_sha256()
 
-    # Track entity-name aliases: norm_key -> canonical display name.
-    # Canonical name = the first non-normalised name we saw.
+    # Canonical display name per (kind, key): the first spelling seen.
     canonical: dict[tuple[str, str], str] = {}
+    # Every spelling seen for a node, so the others can be shown as aliases.
+    spellings: dict[str, set[str]] = defaultdict(set)
 
     # Track which papers mention which concept (for co_mentioned edges).
     concept_to_papers: dict[str, set[str]] = defaultdict(set)
 
     skipped: list[str] = []
-
+    loaded: list[tuple[PaperMetadata, dict]] = []
     for meta in papers:
         ext = load_extraction(meta.paper_id, prompt_sha=prompt_sha)
         if ext is None:
             skipped.append(meta.paper_id)
-            continue
+        else:
+            loaded.append((meta, ext))
 
+    short_forms = _short_form_index([ext for _meta, ext in loaded])
+
+    def resolve(kind: str, name: str) -> str | None:
+        """The node id for an entity name, or None when it names nothing."""
+        key, _alias = entity_key(kind, name)
+        if not key:
+            return None
+        # A bare short form joins the long name it was introduced with.
+        key = short_forms.get((kind, key), key)
+        nid = _node_id(kind, key)
+        canonical.setdefault((kind, key), name.strip())
+        spellings[nid].add(name.strip())
+        return nid
+
+    for meta, ext in loaded:
         # Paper node.
         paper_attrs: dict[str, Any] = dict(
             kind="paper",
@@ -115,63 +240,28 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
             paper_attrs["strength_color"] = strength_payload.get("color", "")
         G.add_node(meta.paper_id, **paper_attrs)
 
-        # Concepts.
-        for c in ext.get("concepts", []):
-            name = _safe_str(c.get("name"))
-            if not name:
-                continue
-            key = _norm(name)
-            if not key:
-                continue
-            nid = _node_id("concept", key)
-            canonical.setdefault(("concept", key), name)
-            G.add_node(
-                nid,
-                kind="concept",
-                label=canonical[("concept", key)],
-                definition=_safe_str(c.get("definition")),
-            )
-            G.add_edge(meta.paper_id, nid, relation="contains",
-                       section=c.get("section", None))
-            concept_to_papers[nid].add(meta.paper_id)
-
-        # Methods.
-        for m in ext.get("methods", []):
-            name = _safe_str(m.get("name"))
-            if not name:
-                continue
-            key = _norm(name)
-            if not key:
-                continue
-            nid = _node_id("method", key)
-            canonical.setdefault(("method", key), name)
-            G.add_node(
-                nid,
-                kind="method",
-                label=canonical[("method", key)],
-                description=_safe_str(m.get("description")),
-            )
-            G.add_edge(meta.paper_id, nid, relation="contains",
-                       section=m.get("section", None))
-
-        # Datasets.
-        for d in ext.get("datasets", []):
-            name = _safe_str(d.get("name"))
-            if not name:
-                continue
-            key = _norm(name)
-            if not key:
-                continue
-            nid = _node_id("dataset", key)
-            canonical.setdefault(("dataset", key), name)
-            G.add_node(
-                nid,
-                kind="dataset",
-                label=canonical[("dataset", key)],
-                description=_safe_str(d.get("description")),
-            )
-            G.add_edge(meta.paper_id, nid, relation="contains",
-                       section=d.get("section", None))
+        # Concepts, methods, datasets: one node per thing, however it is spelled.
+        for kind, field, text_attr in (("concept", "concepts", "definition"),
+                                       ("method", "methods", "description"),
+                                       ("dataset", "datasets", "description")):
+            for item in ext.get(field, []):
+                name = _safe_str(item.get("name"))
+                nid = resolve(kind, name) if name else None
+                if nid is None:
+                    continue
+                text = _safe_str(item.get(text_attr))
+                if G.has_node(nid):
+                    # Keep the first description that says something.
+                    if text and not G.nodes[nid].get(text_attr):
+                        G.nodes[nid][text_attr] = text
+                else:
+                    G.add_node(nid, kind=kind,
+                               label=canonical[(kind, nid.split("::", 1)[1])],
+                               **{text_attr: text})
+                G.add_edge(meta.paper_id, nid, relation="contains",
+                           section=item.get("section", None))
+                if kind == "concept":
+                    concept_to_papers[nid].add(meta.paper_id)
 
         # Claims (rarely shared across papers; we still merge by exact text).
         for cl in ext.get("claims", []):
@@ -193,12 +283,15 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
             dataset = _safe_str(r.get("dataset"))
             if not (metric and value):
                 continue
-            ds_key = _norm(dataset)
-            ds_nid = _node_id("dataset", ds_key) if ds_key else None
-            if ds_nid and not G.has_node(ds_nid):
+            # A result "on n/a" is a result with no dataset, not a dataset.
+            ds_nid = resolve("dataset", dataset) if dataset else None
+            if ds_nid is None:
+                dataset = ""
+            elif not G.has_node(ds_nid):
                 # Result references a dataset not in the datasets list — add as a stub.
-                canonical.setdefault(("dataset", ds_key), dataset)
-                G.add_node(ds_nid, kind="dataset", label=dataset, description="")
+                G.add_node(ds_nid, kind="dataset",
+                           label=canonical[("dataset", ds_nid.split("::", 1)[1])],
+                           description="")
             result_nid = _node_id("result", _norm(f"{metric}-{value}-{dataset}"))
             G.add_node(
                 result_nid,
@@ -237,7 +330,9 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
     # Node ids and existing attrs/edges are untouched.
     entity_papers: dict[str, set[str]] = defaultdict(set)
     for u, v, d in G.edges(data=True):
-        if d.get("relation") != "contains":
+        # A dataset known only from a result has an evaluates_on edge and no
+        # contains edge. It still came from that paper.
+        if d.get("relation") not in ("contains", "evaluates_on"):
             continue
         # contains edges run paper -> entity; find the paper endpoint.
         if G.nodes[u].get("kind") == "paper":
@@ -250,6 +345,14 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
     for nid, pids in entity_papers.items():
         G.nodes[nid]["papers"] = sorted(pids)
         G.nodes[nid]["paper_count"] = len(pids)
+
+    # Other spellings folded into each node, so a merge is visible, not silent.
+    for nid, names in spellings.items():
+        if not G.has_node(nid):
+            continue
+        others = sorted(names - {G.nodes[nid].get("label")}, key=str.lower)
+        if others:
+            G.nodes[nid]["aliases"] = others
 
     # co_mentioned edges: when 2 concepts share >= 2 papers.
     concept_ids = list(concept_to_papers.keys())
