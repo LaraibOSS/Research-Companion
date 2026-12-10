@@ -217,7 +217,10 @@ test('resolutionCoverageLine flags failed checks and nothing-to-say cases', asyn
   const failed = resolutionCoverageLine({ judged: 0, failed: 2, not_run: 1, unknown: 1 });
   assert.equal(failed.tone, 'warn');
   assert.match(failed.text, /^0 of 4 gaps/);
-  assert.match(failed.text, /2 were not compared/);
+  // "unknown" used to be added into "not compared". It is a result saved
+  // before the reason was kept, so whether a comparison was made is not known.
+  assert.match(failed.text, /1 were not compared/);
+  assert.match(failed.text, /for 1 it was not recorded whether a comparison was made \(Refresh to recount\)/);
   assert.match(failed.text, /2 could not be checked \(try Refresh\)/);
   assert.equal(resolutionCoverageLine(null), null);
   assert.equal(resolutionCoverageLine({}), null);

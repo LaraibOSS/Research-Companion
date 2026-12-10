@@ -162,7 +162,12 @@ export function resolutionCoverageLine(checks) {
   const parts = [];
   if (n('no_candidates')) parts.push(`${n('no_candidates')} had no later paper to compare with`);
   if (n('no_similar')) parts.push(`${n('no_similar')} had no similar later work`);
-  if (n('not_run') || n('unknown')) parts.push(`${n('not_run') + n('unknown')} were not compared`);
+  if (n('not_run')) parts.push(`${n('not_run')} were not compared`);
+  // Saved before the reason was kept: "open", but not known whether that was
+  // a judgement. Said as that, not folded into "not compared".
+  if (n('unknown')) {
+    parts.push(`for ${n('unknown')} it was not recorded whether a comparison was made (Refresh to recount)`);
+  }
   if (n('failed')) parts.push(`${n('failed')} could not be checked (try Refresh)`);
   const head = `${n('judged')} of ${total} gaps were compared with later papers in your library`;
   return {

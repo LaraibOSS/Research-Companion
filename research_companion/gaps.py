@@ -510,8 +510,13 @@ def resolution_check_counts(resolutions) -> dict[str, int]:
         if check not in counts:
             # The {"status": "open"} placeholder for a gap never resolved has
             # no rationale. A stored result from before this field existed
-            # does, but which of the four cases it was is not recoverable.
-            check = "unknown" if "rationale" in res else CHECK_NOT_RUN
+            # does. If it says the gap was addressed, even partly, it can only
+            # have come from a comparison, so it is counted as one. If it says
+            # "open", which of the four cases it was is not recoverable.
+            if res.get("status") in ("addressed", "partially"):
+                check = CHECK_JUDGED
+            else:
+                check = "unknown" if "rationale" in res else CHECK_NOT_RUN
         counts[check] += 1
     return counts
 
