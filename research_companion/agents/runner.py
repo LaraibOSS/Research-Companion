@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from research_companion.agents.catalog import CARDS, STAGES, agent_classes, card_for
+from research_companion.rebuttal.models import concerns_from_edited
 
 #: What a person can supply when starting agents from the Lab, mapped to the
 #: card's plain "needs" wording. An agent whose needs fall outside this set
@@ -108,6 +109,14 @@ def plan_run(selected: list[str], *, inputs: dict | None = None) -> RunPlan:
             if key is None:
                 plan.problems.append(
                     f"{card.title} needs {need}, which can only be given from the command line.")
+            elif need == "reviewer comments" and inputs.get("concerns") is not None:
+                # A split the person corrected stands in for the raw comments.
+                try:
+                    if not concerns_from_edited(inputs["concerns"]):
+                        plan.problems.append(
+                            f"{card.title} needs at least one concern to reply to.")
+                except ValueError as exc:
+                    plan.problems.append(str(exc))
             elif not str(inputs.get(key) or "").strip():
                 plan.problems.append(f"{card.title} needs {need_phrase(need)}.")
     return plan
@@ -128,6 +137,8 @@ def context_data(plan: RunPlan, *, inputs: dict | None = None, llm=None,
         data["_problem_statement"] = str(inputs["problem_statement"]).strip()
     if str(inputs.get("reviews_text") or "").strip():
         data["_reviews_text"] = str(inputs["reviews_text"])
+    if inputs.get("concerns") is not None:
+        data["_concerns"] = concerns_from_edited(inputs["concerns"])
     if str(inputs.get("results_folder") or "").strip():
         data["_results_folder"] = str(inputs["results_folder"]).strip()
     if llm is not None and plan.uses_model:

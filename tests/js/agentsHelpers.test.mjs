@@ -151,3 +151,56 @@ test('the results checker asks for a results folder and is free', () => {
   assert.equal(ready.usesModel, false);
   assert.equal(ready.usesNetwork, false);
 });
+
+// ---------------------------------------------------------------------------
+// Correcting the split of reviewer comments before a paid run
+// ---------------------------------------------------------------------------
+
+const {
+  concernsFromSplit, setConcernText, removeConcern, mergeConcernUp,
+  addConcernAfter, sendableConcerns, concernsLine,
+} = await import('../../research_companion/lab/static/js/agentsHelpers.js');
+
+const SPLIT = [
+  { reviewer: 'R1', text: 'The baselines are weak.' },
+  { reviewer: 'R1', text: 'In particular no tuned transformer is compared.' },
+  { reviewer: 'R2', text: 'Figure 3 has no error bars.' },
+];
+
+test('concernsFromSplit keeps reviewer and text and drops anything unreadable', () => {
+  assert.deepEqual(concernsFromSplit([...SPLIT, null, 'x']), SPLIT);
+  assert.deepEqual(concernsFromSplit(undefined), []);
+  assert.deepEqual(concernsFromSplit([{ text: 'No reviewer given.' }]),
+    [{ reviewer: 'R1', text: 'No reviewer given.' }]);
+});
+
+test('mergeConcernUp joins a concern onto the one above and keeps its reviewer', () => {
+  assert.deepEqual(mergeConcernUp(SPLIT, 1), [
+    { reviewer: 'R1', text: 'The baselines are weak. In particular no tuned transformer is compared.' },
+    { reviewer: 'R2', text: 'Figure 3 has no error bars.' },
+  ]);
+  assert.deepEqual(mergeConcernUp(SPLIT, 0), SPLIT, 'the first concern has nothing above it');
+  assert.equal(SPLIT.length, 3, 'the list given is not changed');
+});
+
+test('removeConcern, setConcernText and addConcernAfter return new lists', () => {
+  assert.deepEqual(removeConcern(SPLIT, 0).map((c) => c.reviewer), ['R1', 'R2']);
+  assert.equal(setConcernText(SPLIT, 2, 'Edited.')[2].text, 'Edited.');
+  assert.equal(SPLIT[2].text, 'Figure 3 has no error bars.');
+  const added = addConcernAfter(SPLIT, 2);
+  assert.deepEqual(added[3], { reviewer: 'R2', text: '' });
+});
+
+test('sendableConcerns trims and leaves blank concerns out', () => {
+  const list = [...SPLIT, { reviewer: 'R2', text: '   ' }, { reviewer: 'R3', text: '  Typo on page 2. ' }];
+  assert.deepEqual(sendableConcerns(list).map((c) => c.text),
+    ['The baselines are weak.', 'In particular no tuned transformer is compared.',
+     'Figure 3 has no error bars.', 'Typo on page 2.']);
+});
+
+test('concernsLine states the count and the model calls it costs', () => {
+  assert.equal(concernsLine(SPLIT), '3 concerns will each get a reply: 6 model calls.');
+  assert.equal(concernsLine([SPLIT[0]]), '1 concern will each get a reply: 2 model calls.');
+  assert.equal(concernsLine([{ reviewer: 'R1', text: ' ' }]),
+    'No concerns left, so there is nothing to reply to.');
+});

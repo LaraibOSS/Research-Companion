@@ -428,3 +428,99 @@ def test_a_reply_with_no_quotes_is_not_shown_as_verified():
     assert detail["groups"][0]["tone"] == "muted"
     assert result_tone("rebuttal", lane) == "info"
     assert any("not a pass" in n for n in detail["notes"])
+
+
+# -- a corrected split of the reviewer comments ---------------------------------------------
+
+_EDITED = [{"reviewer": "R1", "text": "The baselines are weak and no tuned model is compared."},
+           {"reviewer": "R1", "text": "   "},
+           {"reviewer": "R2", "text": "Figure 3 has no error bars."},
+           {"reviewer": "R1", "text": "The related work misses recent recurrent models."}]
+
+
+def test_edited_concerns_get_ids_assigned_here_and_blanks_dropped():
+    from research_companion.rebuttal.models import concerns_from_edited
+
+    got = concerns_from_edited(_EDITED)
+    assert [(c.concern_id, c.reviewer) for c in got] == [
+        ("R1.1", "R1"), ("R2.1", "R2"), ("R1.2", "R1")]
+    assert got[0].text == "The baselines are weak and no tuned model is compared."
+
+
+def test_edited_concerns_are_refused_when_too_long_or_too_many():
+    from research_companion.rebuttal import models
+
+    with pytest.raises(ValueError, match="longer than 5,000 characters"):
+        models.concerns_from_edited([{"reviewer": "R1", "text": "x" * 5001}])
+    many = [{"reviewer": "R1", "text": f"Concern number {i} is long enough."}
+            for i in range(models.MAX_CONCERNS + 1)]
+    with pytest.raises(ValueError, match="at most 200"):
+        models.concerns_from_edited(many)
+    with pytest.raises(ValueError):
+        models.concerns_from_edited("not a list")
+
+
+def test_a_corrected_split_stands_in_for_the_pasted_comments():
+    from research_companion.agents.runner import context_data
+
+    plan = plan_run(["rebuttal"], inputs={"concerns": _EDITED})
+    assert plan.problems == []
+    data = context_data(plan, inputs={"concerns": _EDITED})
+    assert [c.concern_id for c in data["_concerns"]] == ["R1.1", "R2.1", "R1.2"]
+
+
+def test_a_split_with_every_concern_removed_is_refused_before_anything_is_spent():
+    plan = plan_run(["rebuttal"], inputs={"reviews_text": "R1: something long enough here.",
+                                          "concerns": [{"reviewer": "R1", "text": " "}]})
+    assert plan.problems == ["Rebuttal drafter needs at least one concern to reply to."]
+
+
+def test_split_reviews_endpoint_is_free_and_returns_the_real_split(isolated_papergraph_dir):
+    from fastapi.testclient import TestClient
+
+    from research_companion.agents.bus import Bus
+    from research_companion.lab_api import create_lab_app
+    from research_companion.rebuttal.segment import segment_reviews
+
+    text = ("Reviewer 1\n1. The baselines are weak and no tuned model is compared.\n"
+            "2. Figure 3 has no error bars at all.\n\nReviewer 2\n"
+            "- The related work misses recent recurrent models.\n")
+    app = create_lab_app(Bus())
+
+    def boom(*a, **kw):
+        raise AssertionError("the split must not call a model")
+
+    app.state.llm = boom
+    with TestClient(app) as c:
+        got = c.post("/api/agents/split-reviews", json={"reviews_text": text}).json()
+        empty = c.post("/api/agents/split-reviews", json={"reviews_text": "  "}).json()
+    real = segment_reviews(text)
+    assert got["n"] == len(real) == 3
+    assert got["concerns"] == [{"reviewer": c.reviewer, "text": c.text} for c in real]
+    assert empty == {"concerns": [], "n": 0}
+
+
+def test_run_endpoint_uses_the_corrected_split_and_does_not_split_again(
+        isolated_papergraph_dir, monkeypatch):
+    def no_split(text):
+        raise AssertionError("a corrected split must not be split again")
+
+    monkeypatch.setattr("research_companion.rebuttal.segment.segment_reviews", no_split)
+    pid = _seed()
+    _app, c = _client(llm=_rebuttal_llm)
+    with c:
+        r = c.post("/api/agents/run", json={"paper_id": pid, "agents": ["rebuttal"],
+                                            "concerns": _EDITED})
+        assert r.status_code == 202, r.text
+        assert _wait_job(c, r.json()["job_id"])["status"] == "done"
+        detail = c.get("/api/agents/result",
+                       params={"paper_id": pid, "agent": "rebuttal"}).json()
+        assert detail["state"] == "done", detail
+        # three concerns were sent (the blank one dropped), so three replies
+        assert detail["total"] == {"label": "drafted replies", "n": 3}
+
+        none = c.post("/api/agents/run", json={
+            "paper_id": pid, "agents": ["rebuttal"],
+            "concerns": [{"reviewer": "R1", "text": ""}]})
+        assert none.status_code == 400
+        assert "needs at least one concern to reply to" in str(none.json())

@@ -142,6 +142,10 @@ try:
         paper_a: str = ""
         paper_b: str = ""
 
+    class _ConcernBody(_BaseModel):
+        reviewer: str = ""
+        text: str = ""
+
     class _RunAgentsBody(_BaseModel):
         paper_id: str
         agents: list[str]
@@ -149,6 +153,13 @@ try:
         problem_statement: str | None = None
         results_folder: str | None = None
         reviews_text: str | None = None
+        # The reviewer comments already split into concerns and corrected by
+        # the researcher. When given, it is used in place of splitting
+        # reviews_text again.
+        concerns: list[_ConcernBody] | None = None
+
+    class _SplitReviewsBody(_BaseModel):
+        reviews_text: str = ""
 
     class _AddPaperBody(_BaseModel):
         target: str = ""
@@ -590,6 +601,9 @@ def _alignment_note(alignment: dict | None) -> dict | None:
 # (interop/bibimport.py, interop/zotero.py). Reading a PDF replaces it with
 # the parser's name.
 _DETAILS_ONLY_SOURCES = frozenset({"bibtex", "zotero"})
+
+# The most pasted reviewer text the free split will take in one request.
+_MAX_REVIEWS_CHARS = 500_000
 
 
 def _build_paper_summary(meta, *, failures: dict, draft_id, prompt_sha: str) -> dict:
@@ -3759,6 +3773,25 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
         detail["paper_id"] = paper_id
         return detail
 
+    @app.post("/api/agents/split-reviews")
+    async def split_reviews_endpoint(body: _SplitReviewsBody) -> dict:
+        """Split pasted reviewer comments into separate concerns.
+
+        Free: the split is done by fixed rules on this machine, no model is
+        called and nothing is saved. It exists so the split can be read and
+        corrected before a paid run replies to each concern.
+        """
+        from research_companion.rebuttal.segment import segment_reviews
+
+        text = body.reviews_text or ""
+        if len(text) > _MAX_REVIEWS_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"The reviews are longer than {_MAX_REVIEWS_CHARS:,} characters.")
+        concerns = segment_reviews(text) if text.strip() else []
+        return {"concerns": [{"reviewer": c.reviewer, "text": c.text} for c in concerns],
+                "n": len(concerns)}
+
     @app.post("/api/agents/run", status_code=202,
               dependencies=[Depends(require_active_workspace)])
     async def run_agents_endpoint(body: _RunAgentsBody) -> dict:
@@ -3775,6 +3808,9 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
         inputs = {"venue": body.venue, "problem_statement": body.problem_statement,
                   "results_folder": body.results_folder,
                   "reviews_text": body.reviews_text}
+        if body.concerns is not None:
+            inputs["concerns"] = [{"reviewer": c.reviewer, "text": c.text}
+                                  for c in body.concerns]
         plan = plan_run(list(body.agents), inputs=inputs)
         problems = list(plan.problems)
         if store.PaperMetadata.load(body.paper_id) is None:
