@@ -75,6 +75,9 @@ _NAME_JOINERS = frozenset({"and", "et", "al", "al."})
 #: Volume/page/year debris that marks a segment as a venue line, not a title.
 _VENUE_DEBRIS_RE = re.compile(r"\d{4}|\d+\(\d+\)|:\d+")
 
+#: What only an author list has: "et al", or a bare initial ("P.", "R.-J.").
+_AUTHOR_MARK_RE = re.compile(r"\bet\s+al\b|(?:^|\s)[A-Z]\.(?:-[A-Z]\.)?(?=\s|$)")
+
 
 def probable_title(raw: str) -> str:
     """The title inside a freeform bibliography entry, for catalogue lookup.
@@ -113,10 +116,34 @@ def probable_title(raw: str) -> str:
         # With nothing else to go on, names come first: when the opening
         # segment has no lowercase word it is the authors, not the title.
         opening_names = 0.5 if index == 0 and lower_ratio == 0 else 0.0
-        return lower_ratio - namey_ratio - debris - listy - opening_names
+        # "P. Clark et al" has one name-shaped word in four, so it scored the
+        # same as a title in title case and, being first, won the tie.
+        author_marks = 1.0 if _AUTHOR_MARK_RE.search(segment) else 0.0
+        return lower_ratio - namey_ratio - debris - listy - opening_names - author_marks
 
     scored = [(score(i, s), -i, s) for i, s in enumerate(segments)]
-    return max(scored)[2]
+    return _without_venue_tail(max(scored)[2])
+
+
+#: A title that ends in "?" and is followed, in the same segment, by a short
+#: venue-and-year tail ("... Your Sentence? ACL , 2019.").
+_QUESTION_TAIL_RE = re.compile(r"^(.+\?)\s+(\S.*)$", re.DOTALL)
+
+
+def _without_venue_tail(segment: str) -> str:
+    """Drop a venue line that a "?" left attached to the title.
+
+    A "?" cannot end a segment, because it is as often mid-title ("... Question
+    Answering? Try ARC"). So only a short tail carrying a year or page debris
+    is cut; a tail of plain words is part of the title and stays.
+    """
+    m = _QUESTION_TAIL_RE.match(segment)
+    if not m:
+        return segment
+    tail = m.group(2)
+    if len(tail.split()) <= 6 and _VENUE_DEBRIS_RE.search(tail):
+        return m.group(1)
+    return segment
 
 
 def cited_title(ref: Reference) -> str:
