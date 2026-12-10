@@ -429,3 +429,90 @@ def test_a_result_saved_before_the_source_was_recorded_claims_nothing_about_it()
     data.pop("n_unparsed", None)
     notes = lane_detail("citation", _lane(data))["notes"]
     assert not any("bibliography" in n or "reference list" in n for n in notes)
+
+
+# -- the three agents that had a headline and nothing behind it ----------------------
+#
+# "Found 15 related papers", "Found 10 recent papers" and "Suggested 44
+# benchmarks" were shown with no way to see which. The rows below are the
+# shapes the agents return.
+
+def test_related_papers_are_listed_and_said_to_be_unchecked_for_relevance():
+    data = {"count": 2, "found": 3, "excluded_self": 1, "excluded_later": 0,
+            "cutoff_year": 2025, "query": "recurrent depth looped models",
+            "papers": [{"title": "Universal Transformers", "year": 2019, "id": "1807.03819"},
+                       {"title": "Looped Transformers", "year": 2023, "id": ""}]}
+    detail = lane_detail("priorart", _lane(data))
+    assert detail["counts"] == [{"label": "related papers found", "n": 2}]
+    assert detail["total"] == {"label": "results from the search", "n": 3}
+    items = detail["groups"][0]["items"]
+    assert items[0] == {"title": "Universal Transformers", "lines": ["2019 · 1807.03819"]}
+    assert items[1]["lines"] == ["2023"]
+    assert detail["groups"][0]["tone"] == "muted"
+    assert any("None was checked for relevance" in n for n in detail["notes"])
+    assert "Searched for: recurrent depth looped models" in detail["notes"]
+    assert any("paper itself" in n for n in detail["notes"])
+
+
+def test_an_empty_search_is_not_read_as_no_related_work():
+    detail = lane_detail("priorart", _lane({"count": 0, "papers": [], "found": 0}))
+    assert detail["groups"] == []
+    assert detail["notes"][0] == ("The search returned nothing, which does not show there "
+                                  "is no related work.")
+
+
+def test_recent_papers_are_listed():
+    data = {"count": 1, "new_papers": [{"title": "A New Paper", "year": 2026, "id": "2601.00001"}]}
+    detail = lane_detail("tracker", _lane(data))
+    assert detail["groups"][0]["items"][0]["title"] == "A New Paper"
+    assert detail["counts"] == [{"label": "recent papers found", "n": 1}]
+
+
+def _benchmarks() -> dict:
+    return {"suggestions": [
+        {"name": "MMLU", "graph_degree": 3, "prior_art_mentions": 2, "in_paper": False,
+         "library_papers": 4},
+        {"name": "GSM8K", "graph_degree": 5, "prior_art_mentions": 1, "in_paper": True,
+         "library_papers": 7},
+        {"name": "Maze-Hard", "graph_degree": 1, "prior_art_mentions": 0, "in_paper": False,
+         "library_papers": 1},
+        {"name": "my private set", "graph_degree": 1, "prior_art_mentions": 0,
+         "in_paper": False, "library_papers": 0},
+    ]}
+
+
+def test_benchmarks_separate_what_the_paper_lacks_from_what_it_already_uses():
+    detail = lane_detail("benchmark", _lane(_benchmarks()))
+    groups = {g["key"]: g for g in detail["groups"]}
+    assert [i["title"] for i in groups["new"]["items"]] == ["MMLU", "Maze-Hard"]
+    assert [i["title"] for i in groups["already"]["items"]] == ["GSM8K"]
+    assert groups["new"]["items"][0]["lines"] == [
+        "Named in 2 related papers found online", "Used by 4 other papers in your library"]
+    assert detail["total"] == {"label": "datasets looked at", "n": 4}
+    assert any(n.startswith("1 more dataset is in your library's graph") for n in detail["notes"])
+
+
+def test_the_benchmark_headline_counts_only_what_the_paper_lacks():
+    assert headline("benchmark", _benchmarks()) == (
+        "2 benchmarks used by other papers are not in this paper.")
+    only_own = {"suggestions": [{"name": "GSM8K", "prior_art_mentions": 3, "in_paper": True,
+                                 "library_papers": 2}]}
+    assert headline("benchmark", only_own) == (
+        "Other papers use no benchmark that this paper does not already use.")
+
+
+def test_a_benchmark_result_saved_before_it_named_the_papers_own_is_not_over_read():
+    old = {"suggestions": [{"name": "ARC", "graph_degree": 2, "prior_art_mentions": 12}]}
+    assert headline("benchmark", old) == "Listed 1 dataset from your library's graph."
+    detail = lane_detail("benchmark", _lane(old))
+    assert [g["key"] for g in detail["groups"]] == ["all"]
+    assert any("Run the check again" in n for n in detail["notes"])
+
+
+def test_lists_of_papers_and_benchmarks_are_never_coloured_as_a_pass():
+    from research_companion.agents.findings import result_tone
+
+    for agent, data in (("priorart", {"count": 1, "papers": [{"title": "X", "year": 2020}]}),
+                        ("tracker", {"count": 1, "new_papers": [{"title": "X"}]}),
+                        ("benchmark", _benchmarks())):
+        assert result_tone(agent, _lane(data)) == "info", agent

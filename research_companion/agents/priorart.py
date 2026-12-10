@@ -83,6 +83,8 @@ class PriorArtAgent(Agent):
         ))
         return AgentResult(agent=self.name, ok=True, data={
             "count": len(papers), "papers": papers,
+            # The words that were searched for, so an off-topic list can be traced.
+            "query": query,
             # What the search returned, and what was set aside from it.
             "found": len(results), "excluded_self": n_self,
             "excluded_later": n_later, "cutoff_year": year})

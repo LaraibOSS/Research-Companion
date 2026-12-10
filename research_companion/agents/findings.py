@@ -429,8 +429,109 @@ def _rebuttal(d: dict, _titles: dict) -> dict:
     }
 
 
+# -- papers found by a search --------------------------------------------------------
+
+def _found_paper(row: dict) -> dict:
+    where = str(row.get("id") or "").strip()
+    line = " · ".join(str(x) for x in (row.get("year"), where) if x)
+    return _item(row.get("title"), [line])
+
+
+_NOT_CHECKED_FOR_RELEVANCE = ("These came from a catalogue search on the paper's title and "
+                              "main concepts. None was checked for relevance.")
+
+
+def _priorart(d: dict, _titles: dict) -> dict:
+    rows = _dicts(d.get("papers"))
+    notes = []
+    if rows:
+        notes.append(_NOT_CHECKED_FOR_RELEVANCE)
+    else:
+        notes.append("The search returned nothing, which does not show there is no related work.")
+    if d.get("query"):
+        notes.append(f"Searched for: {d['query']}")
+    if _n(d.get("excluded_self")):
+        notes.append("The paper itself was among the results and was left out.")
+    if _n(d.get("excluded_later")):
+        notes.append(f"{_n(d.get('excluded_later'))} published after {d.get('cutoff_year')} "
+                     "were left out: they are not prior work.")
+    return {
+        "counts": [{"label": "related papers found", "n": len(rows)}],
+        "total": ({"label": "results from the search", "n": _n(d.get("found"))}
+                  if d.get("found") is not None else None),
+        "groups": _nonempty([_group("related", "Related papers found", "muted",
+                                    [_found_paper(r) for r in rows])]),
+        "notes": notes,
+    }
+
+
+def _tracker(d: dict, _titles: dict) -> dict:
+    rows = _dicts(d.get("new_papers"))
+    return {
+        "counts": [{"label": "recent papers found", "n": len(rows)}],
+        "total": None,
+        "groups": _nonempty([_group("recent", "Recent papers on this topic", "muted",
+                                    [_found_paper(r) for r in rows])]),
+        "notes": ([_NOT_CHECKED_FOR_RELEVANCE] if rows else
+                  ["The search returned nothing, which does not show nothing new was published."]),
+    }
+
+
+# -- benchmarks ----------------------------------------------------------------------
+
+def _benchmark_lines(row: dict) -> list[str]:
+    lines = []
+    if _n(row.get("prior_art_mentions")):
+        n = _n(row["prior_art_mentions"])
+        lines.append(f"Named in {n} related {'paper' if n == 1 else 'papers'} found online")
+    if _n(row.get("library_papers")):
+        n = _n(row["library_papers"])
+        lines.append(f"Used by {n} other {'paper' if n == 1 else 'papers'} in your library")
+    return lines
+
+
+def _benchmark(d: dict, _titles: dict) -> dict:
+    rows = _dicts(d.get("suggestions"))
+    if rows and not any("in_paper" in r for r in rows):
+        # Saved before each row said whether the paper already uses it.
+        return {
+            "counts": [{"label": "datasets in your library's graph", "n": len(rows)}],
+            "total": None,
+            "groups": [_group("all", "Datasets in your library's graph", "muted",
+                              [_item(r.get("name"), _benchmark_lines(r)) for r in rows])],
+            "notes": ["This result does not say which of these the paper already uses. "
+                      "Run the check again to see that."],
+        }
+    used_elsewhere = [r for r in rows if _n(r.get("prior_art_mentions"))
+                      or _n(r.get("library_papers"))]
+    new = [r for r in used_elsewhere if not r.get("in_paper")]
+    already = [r for r in rows if r.get("in_paper")]
+    unused = len(rows) - len(new) - len(already)
+    notes = ["A benchmark is listed because other papers use it. Whether it suits this "
+             "paper's question was not judged."]
+    if unused > 0:
+        notes.append(f"{unused} more {'dataset is' if unused == 1 else 'datasets are'} in "
+                     "your library's graph but used by no other paper found, and "
+                     f"{'is' if unused == 1 else 'are'} not listed.")
+    return {
+        "counts": [{"label": "used by other papers, not in this one", "n": len(new)},
+                   {"label": "already in this paper", "n": len(already)}],
+        "total": {"label": "datasets looked at", "n": len(rows)},
+        "groups": _nonempty([
+            _group("new", "Used by other papers, not in this one", "muted",
+                   [_item(r.get("name"), _benchmark_lines(r)) for r in new]),
+            _group("already", "Already in this paper", "muted",
+                   [_item(r.get("name"), _benchmark_lines(r)) for r in already]),
+        ]),
+        "notes": notes,
+    }
+
+
 _DETAILS: dict[str, Callable[[dict, dict], dict]] = {
     "rebuttal": _rebuttal,
+    "priorart": _priorart,
+    "tracker": _tracker,
+    "benchmark": _benchmark,
     "citation": _citation,
     "statsoundness": _statsoundness,
     "results": _results,
