@@ -4244,3 +4244,26 @@ def test_the_reviewer_comment_split_can_be_corrected_before_a_paid_run():
     assert "_inputs.reviews_text = reviews.value; _concerns = null" in view
     api = (js / "api.js").read_text(encoding="utf-8")
     assert "post('/api/agents/split-reviews'" in api
+
+
+def test_graph_search_and_legend_come_before_the_section_list():
+    """Search and the legend sat below a section list of dozens of rows, off screen."""
+    js = (STATIC_DIR / "js" / "views" / "graph.js").read_text(encoding="utf-8")
+    panel = js[js.index("_leftPanel.innerHTML = `"):js.index("canvas.appendChild(_leftPanel)")]
+    assert panel.index('id="graph-search"') < panel.index('id="graph-section-list"')
+    assert panel.index('id="graph-legend"') < panel.index('id="graph-section-list"')
+    assert 'for="graph-search"' in panel, "the search box needs a visible label"
+
+
+def test_graph_section_list_scrolls_on_its_own():
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    rule = css[css.index(".graph-section-list {"):]
+    rule = rule[:rule.index("}")]
+    assert "max-height" in rule and "overflow-y: auto" in rule
+
+
+def test_graph_link_detail_shows_names_not_node_ids():
+    js = (STATIC_DIR / "js" / "views" / "graph.js").read_text(encoding="utf-8")
+    detail = js[js.index("function _showEdgeDetail"):js.index("// Canvas visibility helpers")]
+    assert "edgeDetail(edge, labelOf)" in detail
+    assert "String(edge.from" not in detail and "String(edge.to" not in detail

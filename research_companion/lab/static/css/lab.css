@@ -1056,6 +1056,10 @@ body:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-ba
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* A library of any size has dozens of sections. The list scrolls on its
+     own so it cannot push the rest of the panel off screen. */
+  max-height: 260px;
+  overflow-y: auto;
 }
 
 .graph-section-row {
@@ -1126,6 +1130,27 @@ body:has(#no-key-banner.visible):has(#citations-banner.visible):has(#metadata-ba
   height: 12px;
   border-radius: 3px;
   flex-shrink: 0;
+}
+
+/* A link type in the legend: a short line drawn the way the edge is. */
+.graph-legend-line {
+  width: 18px;
+  height: 0;
+  flex-shrink: 0;
+}
+
+.graph-legend-link { cursor: default; }
+
+.graph-detail-sentence {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-fg);
+  overflow-wrap: anywhere;
+}
+
+.graph-detail-note {
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .graph-legend-kind {

@@ -133,7 +133,8 @@ test('edgeToVis maps edge with relation on title, never a text label', () => {
   const vis = edgeToVis(edge);
   assert.equal(vis.from, 'p1');
   assert.equal(vis.to, 'c1');
-  assert.equal(vis.title, 'contains');
+  // The hover text is in plain words; the raw relation stays on the edge.
+  assert.equal(vis.title, 'mentions');
   assert.equal(vis.relation, 'contains');
   assert.equal(vis.label, undefined);
 });
@@ -149,4 +150,90 @@ test('edgeToVis handles missing relation gracefully', () => {
   assert.equal(vis.from, 'a');
   assert.equal(vis.to, 'b');
   assert.equal(vis.title, '');
+});
+
+// --- links between papers, and near-duplicate names ---------------------------------
+//
+// These shapes are what graph.serialize_graph sends for the three link types.
+
+const { LINK_STYLES, LINK_LEGEND, edgeDetail, relationWords } = await import(
+  '../../research_companion/lab/static/js/graph/mapping.js'
+);
+
+test('a citation is drawn from the citing paper, whichever way round it was stored', () => {
+  const stored = { from: 'arxiv:cited', to: 'local:draft', relation: 'cites', citing: 'local:draft' };
+  const vis = edgeToVis(stored);
+  assert.equal(vis.from, 'local:draft');
+  assert.equal(vis.to, 'arxiv:cited');
+  assert.equal(vis.arrows.to.enabled, true);
+  const asIs = edgeToVis({ from: 'local:draft', to: 'arxiv:cited', relation: 'cites', citing: 'local:draft' });
+  assert.equal(asIs.from, 'local:draft');
+});
+
+test('a citation with no stance is drawn in the citation colour, not the grey of a mention', () => {
+  const vis = edgeToVis({ from: 'a', to: 'b', relation: 'cites', citing: 'a' });
+  assert.equal(vis.color.color, LINK_STYLES.cites.color);
+  const mention = edgeToVis({ from: 'a', to: 'concept::x', relation: 'contains' });
+  assert.notEqual(mention.color.color, LINK_STYLES.cites.color);
+});
+
+test('a link with no direction has no arrowhead', () => {
+  for (const relation of ['shares', 'similar_name', 'co_mentioned']) {
+    assert.equal(edgeToVis({ from: 'a', to: 'b', relation }).arrows.to.enabled, false, relation);
+  }
+  assert.equal(edgeToVis({ from: 'a', to: 'b', relation: 'contains' }).arrows.to.enabled, true);
+});
+
+test('a shared-entity link is dashed, carries the names, and says how many on hover', () => {
+  const vis = edgeToVis({ from: 'a', to: 'b', relation: 'shares', weight: 3,
+                          shared: ['GSM8K', 'MMLU'], shared_count: 3 });
+  assert.deepEqual(vis.dashes, LINK_STYLES.shares.dashes);
+  assert.deepEqual(vis.shared, ['GSM8K', 'MMLU']);
+  assert.equal(vis.sharedCount, 3);
+  assert.equal(vis.title, '2 in common');
+});
+
+test('a similarity score does not thicken the line', () => {
+  const vis = edgeToVis({ from: 'a', to: 'b', relation: 'similar_name', weight: 0.67 });
+  assert.equal(vis.width, LINK_STYLES.similar_name.width);
+});
+
+test('every legend row has a style to draw it with', () => {
+  for (const row of LINK_LEGEND) assert.ok(LINK_STYLES[row.relation], row.relation);
+});
+
+test('a clicked citation is described with names, not ids', () => {
+  const vis = edgeToVis({ from: 'local:draft', to: 'arxiv:1603.08983', relation: 'cites',
+                          citing: 'local:draft', matched_by: 'arxiv_id', polarity: 'based_on' });
+  const names = { 'local:draft': 'My Draft', 'arxiv:1603.08983': 'Adaptive Computation Time' };
+  const d = edgeDetail(vis, (id) => names[id]);
+  assert.equal(d.sentence, 'My Draft cites Adaptive Computation Time');
+  assert.deepEqual(d.rows, [
+    { key: 'stance', val: 'based on' },
+    { key: 'found by', val: 'the arXiv id in its reference list' },
+  ]);
+  assert.equal(d.note, '');
+});
+
+test('a clicked shared-entity link lists what is shared and says it is not a citation', () => {
+  const vis = edgeToVis({ from: 'a', to: 'b', relation: 'shares',
+                          shared: ['GSM8K', 'MMLU'], shared_count: 5 });
+  const d = edgeDetail(vis, () => '');
+  assert.deepEqual(d.shared, ['GSM8K', 'MMLU']);
+  assert.equal(d.sharedMore, 3);
+  assert.match(d.note, /does not mean either paper cites the other/);
+  assert.equal(d.sentence, 'a shares entities with b');
+});
+
+test('a clicked similar-name link says the two were not merged', () => {
+  const d = edgeDetail(edgeToVis({ from: 'concept::x', to: 'method::x', relation: 'similar_name' }),
+                       (id) => (id === 'concept::x' ? 'CoTFormer' : 'cotformer'));
+  assert.equal(d.sentence, 'CoTFormer has a similar name to cotformer');
+  assert.match(d.note, /not merged/);
+});
+
+test('a relation with no wording of its own is shown without underscores', () => {
+  assert.equal(relationWords('contains'), 'mentions');
+  assert.equal(relationWords('some_new_relation'), 'some new relation');
+  assert.equal(edgeDetail(null, null).badge, 'link');
 });
