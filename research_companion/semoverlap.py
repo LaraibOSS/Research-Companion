@@ -181,8 +181,9 @@ def merge_overlap_results(lexical: dict, semantic: dict) -> dict:
     }
     # The denominator. It was dropped here, so a merged result read as
     # "compared with no papers" to anything that reports how many were checked.
-    if "n_compared" in (lexical.get("summary") or {}):
-        summary["n_compared"] = lexical["summary"]["n_compared"]
+    for key in ("n_compared", "n_examined", "n_too_short"):
+        if key in (lexical.get("summary") or {}):
+            summary[key] = lexical["summary"][key]
     return {"findings": findings, "summary": summary}
 
 
