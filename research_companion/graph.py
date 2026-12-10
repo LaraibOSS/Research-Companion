@@ -317,7 +317,7 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
                 continue
             target = _resolve_citation(ref_str, papers)
             if target is not None and target != meta.paper_id:
-                attrs = {"relation": "cites"}
+                attrs = {"relation": "cites", "citing": meta.paper_id}
                 pol = polarity_map.get(ref_str)
                 if isinstance(pol, dict) and pol.get("polarity"):
                     attrs["polarity"] = pol["polarity"]
@@ -354,6 +354,10 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
         if others:
             G.nodes[nid]["aliases"] = others
 
+    _add_bibliography_citations(G, [meta for meta, _ext in loaded])
+    _add_shared_entity_links(G)
+    _add_similar_name_links(G)
+
     # co_mentioned edges: when 2 concepts share >= 2 papers.
     concept_ids = list(concept_to_papers.keys())
     for i, a in enumerate(concept_ids):
@@ -367,6 +371,140 @@ def build_graph(papers: list[PaperMetadata] | None = None) -> nx.Graph:
               f"(run `research-companion build` after `research-companion add` to extract first)")
 
     return G
+
+
+# ---------------------------------------------------------------------------
+# Links between papers
+# ---------------------------------------------------------------------------
+
+_ENTITY_KINDS = ("concept", "method", "dataset")
+
+#: Two papers are linked when they have at least this many entities in common.
+#: One shared benchmark is too common to mean much.
+_MIN_SHARED_ENTITIES = 2
+
+#: How many shared names an edge carries for display.
+_MAX_SHARED_SHOWN = 8
+
+
+def _add_bibliography_citations(G: nx.Graph, papers: list[PaperMetadata]) -> None:
+    """Add a ``cites`` edge wherever one library paper's reference list names another.
+
+    The extraction's related-work strings are author-year labels ("Graves
+    2016") that rarely resolve to a title, so a library whose papers cite each
+    other heavily showed no paper-to-paper edge at all. The reference list in
+    the paper's text has identifiers and full titles.
+
+    A match needs an identifier (arXiv id, DOI) or the library paper's whole
+    title inside the entry. Nothing looser: an edge here says "A cites B".
+    """
+    from research_companion.citations_coverage import _MIN_CONTAINMENT_TITLE
+    from research_companion.refcheck.matching import normalize_title
+    from research_companion.refcheck.parse import references_from_text
+    from research_companion.store import load_text, make_arxiv_id
+
+    by_id = {p.paper_id.lower(): p.paper_id for p in papers}
+    titles = [(normalize_title(p.title or ""), p.paper_id) for p in papers]
+    titles = [(t, pid) for t, pid in titles if len(t) >= _MIN_CONTAINMENT_TITLE]
+
+    for meta in papers:
+        try:
+            refs, _unparsed = references_from_text(load_text(meta.paper_id) or "")
+        except Exception:  # noqa: BLE001 - one unreadable paper must not stop the build
+            continue
+        for ref in refs:
+            target, how = None, ""
+            if ref.arxiv_id:
+                target, how = by_id.get(make_arxiv_id(ref.arxiv_id).lower()), "arxiv_id"
+            if target is None and ref.doi:
+                target, how = by_id.get(f"doi:{ref.doi}".lower()), "doi"
+            if target is None:
+                raw = normalize_title(ref.raw or "")
+                target, how = next(((pid, "title") for t, pid in titles if t in raw),
+                                   (None, ""))
+            if target is None or target == meta.paper_id or not G.has_node(target):
+                continue
+            G.add_edge(meta.paper_id, target, relation="cites",
+                       citing=meta.paper_id, matched_by=how)
+
+
+def _add_shared_entity_links(G: nx.Graph) -> None:
+    """Link two papers that have several concepts, methods or datasets in common.
+
+    The names they share are kept on the edge, so the link can say why it is
+    there. Two papers that already have a ``cites`` edge keep it and gain the
+    shared names.
+    """
+    shared: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for _nid, data in G.nodes(data=True):
+        if data.get("kind") not in _ENTITY_KINDS:
+            continue
+        pids = data.get("papers") or []
+        for i, a in enumerate(pids):
+            for b in pids[i + 1:]:
+                shared[(a, b)].append(_safe_str(data.get("label")))
+    for (a, b), labels in shared.items():
+        if len(labels) < _MIN_SHARED_ENTITIES:
+            continue
+        labels = sorted(labels, key=str.lower)
+        attrs = {"shared": labels[:_MAX_SHARED_SHOWN], "shared_count": len(labels)}
+        if G.has_edge(a, b):
+            G.edges[a, b].update(attrs)
+        else:
+            G.add_edge(a, b, relation="shares", weight=len(labels), **attrs)
+
+
+#: Words that carry no meaning when two names are compared.
+_NAME_STOPWORDS = frozenset({
+    "of", "the", "a", "an", "and", "for", "in", "on", "with", "to", "by",
+    "based", "level", "wise",
+})
+
+#: Names are compared on the first letters of each word, so "recurrence" and
+#: "recurrent", "computation" and "compute" count as the same word.
+_STEM_LENGTH = 6
+
+#: Share of words two names must have in common to be linked.
+_SIMILAR_NAME_THRESHOLD = 0.6
+
+
+def _name_stems(label: str) -> frozenset[str]:
+    base, _alias = _split_alias(label)
+    words = [w for w in re.split(r"[^a-z0-9]+", base.lower())
+             if w and w not in _NAME_STOPWORDS]
+    return frozenset(w[:_STEM_LENGTH] for w in words)
+
+
+def _add_similar_name_links(G: nx.Graph) -> None:
+    """Link entities whose names are nearly the same, without merging them.
+
+    "adaptive computation" in one paper and "adaptive compute" in another are
+    probably one idea, and a concept and a method can carry the same name.
+    Nothing here can confirm that, so the two stay separate nodes and get a
+    ``similar_name`` edge: a hint to look, not a claim that they are the same.
+    """
+    stems = {nid: _name_stems(_safe_str(d.get("label")))
+             for nid, d in G.nodes(data=True) if d.get("kind") in _ENTITY_KINDS}
+    by_stem: dict[str, list[str]] = defaultdict(list)
+    for nid, st in stems.items():
+        for s in st:
+            by_stem[s].append(nid)
+    seen: set[tuple[str, str]] = set()
+    for nids in by_stem.values():
+        for i, a in enumerate(nids):
+            for b in nids[i + 1:]:
+                pair = (a, b) if a < b else (b, a)
+                if pair in seen:
+                    continue
+                seen.add(pair)
+                sa, sb = stems[a], stems[b]
+                common = len(sa & sb)
+                score = common / len(sa | sb)
+                same = sa == sb
+                if not same and (common < 2 or score < _SIMILAR_NAME_THRESHOLD):
+                    continue
+                if not G.has_edge(a, b):
+                    G.add_edge(a, b, relation="similar_name", weight=round(score, 2))
 
 
 def _resolve_citation(ref: str, papers: list[PaperMetadata]) -> str | None:
@@ -462,6 +600,10 @@ def serialize_graph(G: nx.Graph, *, seq: int = 0) -> dict:
             "relation": edata.get("relation", ""),
             "weight": edata.get("weight", 1),
         }
+        # Why two papers are linked: who cites whom, and what they share.
+        for key in ("citing", "matched_by", "shared", "shared_count"):
+            if edata.get(key):
+                edge[key] = edata[key]
         if edata.get("polarity"):
             edge["polarity"] = edata["polarity"]
         if edata.get("evidence"):

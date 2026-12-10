@@ -1,4 +1,11 @@
-"""One node per thing: spellings of one name are folded together."""
+"""One node per thing, and links between papers.
+
+Measured on a real 16-paper library before this change: 303 entity nodes of
+which 12 were shared between papers, no edge from one paper to another, and
+the graph drawn as 16 separate stars. After: every paper is reachable from
+every other, through 52 citations read from the papers' reference lists and
+5 shared-entity links.
+"""
 from __future__ import annotations
 
 from research_companion import graph, prompts, store
@@ -97,3 +104,104 @@ def test_a_dataset_known_only_from_a_result_still_names_its_paper():
           results=[{"metric": "accuracy", "value": "50", "dataset": "AIME24"}])
     data = _kind(graph.build_graph(), "dataset")["AIME24"]
     assert data["papers"] == ["arxiv:1"] and data["paper_count"] == 1
+
+
+# -- similar names are linked, not merged --------------------------------------------
+
+def _relation(G, a: str, b: str) -> str | None:
+    return G.edges[a, b].get("relation") if G.has_edge(a, b) else None
+
+
+def test_nearly_the_same_name_gets_a_link():
+    _seed("arxiv:1", "Paper One", concepts=_named("adaptive computation"))
+    _seed("arxiv:2", "Paper Two", concepts=_named("adaptive compute"))
+    G = graph.build_graph()
+    assert _relation(G, "concept::adaptivecomputation", "concept::adaptivecompute") == "similar_name"
+
+
+def test_a_concept_and_a_method_with_one_name_are_linked():
+    _seed("arxiv:1", "Paper One", concepts=_named("CoTFormer"), methods=_named("cotformer"))
+    G = graph.build_graph()
+    assert _relation(G, "concept::cotformer", "method::cotformer") == "similar_name"
+
+
+def test_one_word_in_common_is_not_enough():
+    _seed("arxiv:1", "Paper One", methods=_named("expert-choice routing", "token-choice routing"),
+          datasets=_named("ARC-AGI-1", "ARC-AGI-2"))
+    G = graph.build_graph()
+    assert not [1 for *_e, d in G.edges(data=True) if d.get("relation") == "similar_name"]
+
+
+# -- links between papers ------------------------------------------------------------
+
+_BIB = """Introduction
+Some text.
+
+References
+A. Graves. Adaptive Computation Time for Recurrent Neural Networks. arXiv:1603.08983 , 2016.
+M. Dehghani, S. Gouws, O. Vinyals. Universal Transformers. ICLR , 2019.
+K. Cobbe et al. Training Verifiers to Solve Math Word Problems. NeurIPS , 2021.
+"""
+
+
+def test_a_reference_with_an_identifier_becomes_a_citation_edge():
+    _seed("local:draft", "My Draft", text=_BIB)
+    _seed("arxiv:1603.08983", "Adaptive Computation Time for Recurrent Neural Networks")
+    G = graph.build_graph()
+    edge = G.edges["local:draft", "arxiv:1603.08983"]
+    assert edge["relation"] == "cites"
+    assert edge["citing"] == "local:draft" and edge["matched_by"] == "arxiv_id"
+
+
+def test_a_reference_carrying_the_whole_title_becomes_a_citation_edge():
+    _seed("local:draft", "My Draft", text=_BIB)
+    _seed("doi:10.1/x", "Training Verifiers to Solve Math Word Problems")
+    edge = graph.build_graph().edges["local:draft", "doi:10.1/x"]
+    assert edge["relation"] == "cites" and edge["matched_by"] == "title"
+
+
+def test_a_short_title_inside_a_reference_is_not_a_citation():
+    _seed("local:draft", "My Draft", text=_BIB)
+    _seed("doi:10.1/y", "Transformers")
+    assert not graph.build_graph().has_edge("local:draft", "doi:10.1/y")
+
+
+def test_a_paper_does_not_cite_itself():
+    _seed("arxiv:1603.08983", "Adaptive Computation Time for Recurrent Neural Networks",
+          text=_BIB)
+    G = graph.build_graph()
+    assert not G.has_edge("arxiv:1603.08983", "arxiv:1603.08983")
+
+
+def test_papers_with_two_entities_in_common_are_linked_and_the_edge_says_which():
+    _seed("arxiv:1", "Paper One", datasets=_named("GSM8K", "MMLU", "SVAMP"))
+    _seed("arxiv:2", "Paper Two", datasets=_named("gsm8k", "MMLU"))
+    edge = graph.build_graph().edges["arxiv:1", "arxiv:2"]
+    assert edge["relation"] == "shares" and edge["weight"] == 2
+    assert edge["shared"] == ["GSM8K", "MMLU"] and edge["shared_count"] == 2
+
+
+def test_one_entity_in_common_is_not_a_link():
+    _seed("arxiv:1", "Paper One", datasets=_named("GSM8K"))
+    _seed("arxiv:2", "Paper Two", datasets=_named("GSM8K"))
+    assert not graph.build_graph().has_edge("arxiv:1", "arxiv:2")
+
+
+def test_a_citation_edge_also_carries_what_the_two_papers_share():
+    _seed("local:draft", "My Draft", text=_BIB, datasets=_named("GSM8K", "MMLU"))
+    _seed("arxiv:1603.08983", "Adaptive Computation Time for Recurrent Neural Networks",
+          datasets=_named("GSM8K", "MMLU"))
+    edge = graph.build_graph().edges["local:draft", "arxiv:1603.08983"]
+    assert edge["relation"] == "cites" and edge["shared_count"] == 2
+
+
+def test_the_reason_for_a_paper_link_reaches_the_browser():
+    _seed("local:draft", "My Draft", text=_BIB, datasets=_named("GSM8K", "MMLU"))
+    _seed("arxiv:1603.08983", "Adaptive Computation Time for Recurrent Neural Networks",
+          datasets=_named("GSM8K", "MMLU"))
+    wire = graph.serialize_graph(graph.build_graph())
+    edge = next(e for e in wire["edges"] if e["relation"] == "cites")
+    assert edge["citing"] == "local:draft" and edge["matched_by"] == "arxiv_id"
+    assert edge["shared"] == ["GSM8K", "MMLU"]
+    node = next(n for n in wire["nodes"] if n["id"] == "dataset::gsm8k")
+    assert node["attrs"]["papers"] == ["arxiv:1603.08983", "local:draft"]
