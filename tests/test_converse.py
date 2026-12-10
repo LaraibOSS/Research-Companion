@@ -96,9 +96,54 @@ class TestContextBuilderReview:
         }
         store.save_review_report(paper_id, report)
         rendered, texts = _context_block_review({"type": "review", "id": paper_id})
-        assert paper_id in rendered
+        # The block used to open with the paper's id. It now opens with what
+        # the paper is, by title: the assistant needs the paper, not its key.
+        assert "Review Paper" in rendered
         assert "Missing related work" in rendered
         assert len(texts) >= 1
+
+    def test_a_check_that_ran_is_not_reported_as_ok(self):
+        # "Lane citation: ok" was printed for every check that ran, whatever it
+        # found. The assistant read that as "passed".
+        from research_companion.converse import _context_block_review
+
+        paper_id = "arxiv:r002"
+        _make_paper(paper_id, "Review Paper", "text")
+        store.save_review_report(paper_id, {"lanes": {
+            "citation": {"ok": True, "data": {
+                "counts": {"verified": 1, "suspect": 0, "unverified": 1}, "references": [
+                {"title": "A", "status": "verified", "reasons": [], "checked": True},
+                {"title": "B", "status": "unverified", "reasons": ["no match"], "checked": True},
+            ]}},
+            "overlap": {"ok": False, "error": "no text"},
+        }})
+        rendered, _texts = _context_block_review({"type": "review", "id": paper_id})
+        assert ": ok" not in rendered
+        assert "Reference checker: " in rendered and "not found" in rendered
+        assert "Overlap checker: did not run (no text)" in rendered
+
+    def test_the_draft_itself_opens_the_context(self):
+        from research_companion.converse import _context_block_review
+
+        paper_id = "local:draft1"
+        _make_paper(paper_id, "Not All Recurrence Is Equal", "text", extraction={
+            "concepts": [], "methods": [], "datasets": [], "related_work": [],
+            "claims": [{"text": "Refinement-like recurrence helps arithmetic."}],
+            "results": [{"metric": "accuracy", "value": "61.2", "dataset": "GSM8K"}],
+        })
+        store.set_draft_paper_id(paper_id)
+        rendered, _texts = _context_block_review({"type": "review"})
+        assert rendered.startswith("THE RESEARCHER'S DRAFT: Not All Recurrence Is Equal")
+        assert "Refinement-like recurrence helps arithmetic." in rendered
+        assert "accuracy = 61.2 on GSM8K" in rendered
+
+    def test_a_paper_that_is_not_the_draft_is_not_called_the_draft(self):
+        from research_companion.converse import _draft_summary_block
+
+        _make_paper("arxiv:lib9", "A Library Paper", "text")
+        assert _draft_summary_block("arxiv:lib9").startswith("THE PAPER BEING DISCUSSED: ")
+        assert _draft_summary_block(None) == ""
+        assert _draft_summary_block("arxiv:missing") == ""
 
     def test_review_missing_falls_back_to_project_overview(self):
         # The FAB's default context is "review" — a missing report must NOT 404,
@@ -761,3 +806,86 @@ class TestQAHelpers:
         answer = "“The real source text is this sentence exactly.”"
         unverified = extract_unverified_quotes(answer, offered)
         assert unverified == []
+
+
+# ---------------------------------------------------------------------------
+# The draft's own passages are always among the sources
+# ---------------------------------------------------------------------------
+#
+# Asked "what is the weakest point of my draft?", the assistant answered about
+# speculative decoding. Ranked over the whole library, the draft is one paper
+# among many, and a library paper that used the question's words won every
+# place. The query also had the context type appended ("... review"), which
+# pulled in sections that merely contain that word.
+
+class TestDraftShareOfSources:
+    def _seed(self):
+        draft_text = "Recurrent depth helps arithmetic but the halting rule is fragile. " * 12
+        _make_paper("local:draft", "My Draft On Recurrence", draft_text, sections=[
+            {"section_id": "d1", "title": "Limitations", "level": 1,
+             "parent": None, "char_start": 0, "char_end": len(draft_text)},
+        ])
+        store.set_draft_paper_id("local:draft")
+        lib_text = ("The weakest point of speculative decoding is its draft model. "
+                    "This review covers the weakest point of each draft. ") * 12
+        for i in range(4):
+            _make_paper(f"arxiv:lib{i}", f"Speculative Decoding Survey {i}", lib_text, sections=[
+                {"section_id": "s1", "title": "Review", "level": 1,
+                 "parent": None, "char_start": 0, "char_end": len(lib_text)},
+            ])
+
+    def test_a_question_about_the_draft_is_given_the_drafts_passages(self):
+        from research_companion.converse import DRAFT_SOURCE_MARK, converse
+
+        self._seed()
+        llm = _fake_llm("The halting rule is fragile [S1].")
+        result = converse("What is the weakest point of my draft?",
+                          context={"type": "review"}, llm=llm, k_sections=4)
+        prompt = llm.calls[0]
+        assert f"[S1] My Draft On Recurrence{DRAFT_SOURCE_MARK}" in prompt
+        assert "the halting rule is fragile" in prompt
+        assert result.citations[0]["paper_id"] == "local:draft"
+
+    def test_the_library_still_gets_the_remaining_places(self):
+        from research_companion.converse import converse
+
+        self._seed()
+        llm = _fake_llm("answer")
+        result = converse("What is the weakest point of my draft?",
+                          context={"type": "review"}, llm=llm, k_sections=4)
+        ids = [c["paper_id"] for c in result.citations]
+        assert ids[0] == "local:draft"
+        assert any(pid.startswith("arxiv:lib") for pid in ids)
+
+    def test_the_context_type_is_not_part_of_the_search(self):
+        from research_companion.converse import converse
+
+        self._seed()
+        llm = _fake_llm("answer")
+        converse("halting rule", context={"type": "review"}, llm=llm, k_sections=2)
+        # Only the draft mentions a halting rule. "review" is in every library
+        # section, and used to win a place for one of them on that word alone.
+        assert "] Speculative Decoding Survey" not in llm.calls[0]
+
+    def test_a_question_sharing_no_word_with_the_draft_still_gets_its_overview(self):
+        from research_companion.converse import DRAFT_SOURCE_MARK, converse
+
+        self._seed()
+        llm = _fake_llm("answer")
+        converse("speculative decoding weakest point", context={"type": "review"},
+                 llm=llm, k_sections=4)
+        prompt = llm.calls[0]
+        assert f"[S1] My Draft On Recurrence{DRAFT_SOURCE_MARK}" in prompt
+        assert "Limitations" in prompt
+
+    def test_with_no_draft_the_whole_library_is_ranked_as_before(self):
+        from research_companion.converse import DRAFT_SOURCE_MARK, converse
+
+        text = "Neural network methods are state of the art. " * 20
+        _make_paper("arxiv:only", "Only Paper", text, sections=[
+            {"section_id": "s1", "title": "Methods", "level": 1,
+             "parent": None, "char_start": 0, "char_end": len(text)},
+        ])
+        llm = _fake_llm("answer")
+        converse("what are the methods?", context={"type": "review", "id": "arxiv:only"}, llm=llm)
+        assert DRAFT_SOURCE_MARK not in llm.calls[0]

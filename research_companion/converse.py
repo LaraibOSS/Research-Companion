@@ -66,6 +66,75 @@ class ConverseError(ValueError):
 # Context builders
 # ---------------------------------------------------------------------------
 
+#: How much of the draft the summary carries. Enough to know what the draft
+#: is about; the passages themselves come from retrieval.
+_DRAFT_ABSTRACT_CHARS = 900
+_DRAFT_MAX_CLAIMS = 8
+_DRAFT_MAX_RESULTS = 8
+_DRAFT_MAX_SECTIONS = 20
+
+
+def _draft_summary_block(paper_id: str | None) -> str:
+    """What the researcher's own draft says, in a few lines. "" when there is none.
+
+    The assistant used to be told only which checks had run. Asked for the
+    weakest point of a draft about recurrent depth, it answered about
+    speculative decoding, from a library paper: it had never been shown the
+    draft. Every context now opens with this block.
+    """
+    if not paper_id:
+        return ""
+    meta = store.PaperMetadata.load(paper_id)
+    if meta is None:
+        return ""
+    is_draft = paper_id == store.get_draft_paper_id()
+    heading = "THE RESEARCHER'S DRAFT" if is_draft else "THE PAPER BEING DISCUSSED"
+    lines = [f"{heading}: {meta.title}"]
+    abstract = (meta.abstract or "").strip()
+    if abstract:
+        cut = abstract[:_DRAFT_ABSTRACT_CHARS]
+        lines.append("Abstract: " + cut + ("..." if len(abstract) > len(cut) else ""))
+
+    sections = store.load_sections(paper_id)
+    if isinstance(sections, dict):
+        titles = [str(s.get("title", "")).strip()
+                  for s in sections.get("sections", []) if isinstance(s, dict)]
+        titles = [t for t in titles if t][:_DRAFT_MAX_SECTIONS]
+        if titles:
+            lines.append("Sections: " + "; ".join(titles))
+
+    extraction = store.load_extraction(paper_id, prompt_sha=extraction_prompt_sha256())
+    if extraction:
+        claims = [c.get("text", "") if isinstance(c, dict) else str(c)
+                  for c in extraction.get("claims", [])]
+        claims = [c.strip() for c in claims if c and c.strip()]
+        if claims:
+            lines.append("What the draft claims:")
+            lines += [f"  - {c}" for c in claims[:_DRAFT_MAX_CLAIMS]]
+            if len(claims) > _DRAFT_MAX_CLAIMS:
+                lines.append(f"  ({len(claims) - _DRAFT_MAX_CLAIMS} more claims not shown)")
+        results = []
+        for r in extraction.get("results", []):
+            if not isinstance(r, dict) or not (r.get("metric") and r.get("value")):
+                continue
+            on = f" on {r['dataset']}" if r.get("dataset") else ""
+            results.append(f"{r['metric']} = {r['value']}{on}")
+        if results:
+            lines.append("Results the draft reports:")
+            lines += [f"  - {r}" for r in results[:_DRAFT_MAX_RESULTS]]
+            if len(results) > _DRAFT_MAX_RESULTS:
+                lines.append(f"  ({len(results) - _DRAFT_MAX_RESULTS} more results not shown)")
+    else:
+        lines.append("(This paper has not been analysed yet, so its claims and results "
+                     "are not listed here.)")
+    return "\n".join(lines)
+
+
+def _with_draft_summary(block: str, paper_id: str | None) -> str:
+    summary = _draft_summary_block(paper_id)
+    return f"{summary}\n\n{block}" if summary else block
+
+
 def _project_overview_block(paper_id: str | None) -> tuple[str, list[str]]:
     """Fallback context when no review report exists: what's in the lab right now."""
     lines: list[str] = [
@@ -99,7 +168,7 @@ def _project_overview_block(paper_id: str | None) -> tuple[str, list[str]]:
                 f"Suggestions: {open_n} open, {addressed_n} addressed."
             )
 
-    rendered = "\n".join(lines)
+    rendered = _with_draft_summary("\n".join(lines), draft_id)
     return rendered, [rendered]
 
 
@@ -115,22 +184,37 @@ def _context_block_review(context: dict) -> tuple[str, list[str]]:
         # the chat. Degrade to a project overview so the companion can still talk.
         return _project_overview_block(paper_id)
 
-    lines: list[str] = [f"Review Report for paper: {paper_id}"]
+    from research_companion.agents.catalog import card_for
+    from research_companion.agents.headlines import headline
+
+    lines: list[str] = ["CHECKS RUN ON THE DRAFT (what each one found):"]
     lanes = report.get("lanes", {})
     if isinstance(lanes, dict):
         for lane_name, lane_data in lanes.items():
-            if isinstance(lane_data, dict):
-                ok = lane_data.get("ok", True)
-                item_status = "ok" if ok else "error"
-                lines.append(f"Lane {lane_name}: {item_status}")
-                items = lane_data.get("items", [])
-                for item in items:
-                    if isinstance(item, dict):
-                        lines.append(f"  - {item.get('message', str(item))}")
-                    else:
-                        lines.append(f"  - {item}")
+            if not isinstance(lane_data, dict) or lane_name == "ingest":
+                continue
+            card = card_for(lane_name)
+            title = card.title if card else lane_name
+            if not lane_data.get("ok", True):
+                # A check that did not run is said to have not run. "ok" here
+                # used to be printed for every check that ran, whatever it
+                # found, which reads as "passed".
+                reason = str(lane_data.get("error") or "no reason recorded")
+                lines.append(f"  - {title}: did not run ({reason})")
+            else:
+                found = headline(lane_name, lane_data.get("data"))
+                lines.append(f"  - {title}: {found}" if found else
+                             f"  - {title}: ran; no summary of its result is available here")
+            items = lane_data.get("items", [])
+            for item in items if isinstance(items, list) else []:
+                if isinstance(item, dict):
+                    lines.append(f"      {item.get('message', str(item))}")
+                else:
+                    lines.append(f"      {item}")
+    if len(lines) == 1:
+        lines.append("  (no check has a result yet)")
 
-    rendered = "\n".join(lines)
+    rendered = _with_draft_summary("\n".join(lines), paper_id)
     artifact_texts = [rendered]
     return rendered, artifact_texts
 
@@ -319,6 +403,67 @@ def _build_context_block(context: dict) -> tuple[str, list[str]]:
         )
     builder = _CONTEXT_BUILDERS[ctx_type]
     return builder(context)
+
+
+# ---------------------------------------------------------------------------
+# Retrieval that always looks at the draft
+# ---------------------------------------------------------------------------
+
+#: Marks a source as the researcher's own text, so the assistant does not
+#: describe a library paper's method as theirs.
+DRAFT_SOURCE_MARK = " (the researcher's draft)"
+
+
+def _rank_with_draft_share(query: str, q_tokens: list[str], units: list[dict],
+                           draft_id: str | None, *, k: int, embed_query: Any,
+                           embed_model: str) -> list[dict]:
+    """Rank sections so the draft's own passages are always among the sources.
+
+    Ranked over the whole library at once, a question about "my draft" was
+    answered from whichever library paper used the same words most: the draft
+    is one paper among many. Half the places now go to the draft's best
+    sections and the rest to the library's, draft first.
+    """
+    from research_companion.retrieve import rank_units
+
+    draft_units = [u for u in units if draft_id and u.get("paper_id") == draft_id]
+    if not draft_units:
+        return rank_units(query, q_tokens, units, k=k,
+                          embed_query=embed_query, embed_model=embed_model)
+
+    # One ranking over everything, then a share of the places for the draft.
+    # (Ranking the draft on its own does not work: a word that is in every
+    # section of a one-paper pool scores nothing.)
+    ranked = rank_units(query, q_tokens, units, k=len(units),
+                        embed_query=embed_query, embed_model=embed_model)
+    share = max(1, k // 2)
+    from_draft = [r for r in ranked if r["unit"].get("paper_id") == draft_id][:share]
+    others = [r for r in ranked if r["unit"].get("paper_id") != draft_id]
+    if not from_draft:
+        # "What is the weakest point of my draft?" shares no word with the
+        # draft. Give the sections a reader would turn to for that.
+        floor = min((r["score"] for r in others[:k]), default=1.0)
+        from_draft = [{"unit": u, "score": float(floor), "mode": "draft_fallback"}
+                      for u in _draft_overview_units(draft_units, share)]
+    marked = []
+    for r in from_draft:
+        unit = dict(r["unit"])
+        unit["paper_title"] = f"{unit.get('paper_title', '')}{DRAFT_SOURCE_MARK}"
+        marked.append({**r, "unit": unit})
+    return marked + others[:max(0, k - len(marked))]
+
+
+#: Sections that say what a paper is and where it is weak, in the order a
+#: reader would want them when the question names nothing specific.
+_OVERVIEW_TITLE_RE = re.compile(
+    r"limitation|threat|discussion|conclusion|abstract|introduction", re.IGNORECASE)
+
+
+def _draft_overview_units(draft_units: list[dict], n: int) -> list[dict]:
+    preferred = [u for u in draft_units
+                 if _OVERVIEW_TITLE_RE.search(str(u.get("section_title", "")))]
+    rest = [u for u in draft_units if u not in preferred]
+    return (preferred + rest)[:n]
 
 
 # ---------------------------------------------------------------------------
@@ -551,12 +696,13 @@ def converse(
     context_block, artifact_texts = _build_context_block(context)
 
     # --- 3. Retrieval --------------------------------------------------------
-    # Build query from message + key context words (type + id)
-    query_extra = f"{ctx_type} {context.get('id', '')}"
-    retrieval_query = message + " " + query_extra
+    # The query is the message alone. The context type and id used to be
+    # appended, which pulled in sections that merely contain the word "review".
+    retrieval_query = message
     q_tokens = tokenize(retrieval_query)
 
     all_units = build_section_index()
+    draft_id = store.get_draft_paper_id()
 
     if all_units:
         import os as _os
@@ -580,8 +726,9 @@ def converse(
                     except Exception:
                         continue
 
-        ranked = rank_units(retrieval_query, q_tokens, all_units,
-                            k=k_sections, embed_query=embed_query, embed_model=embed_model)
+        ranked = _rank_with_draft_share(
+            retrieval_query, q_tokens, all_units, draft_id,
+            k=k_sections, embed_query=embed_query, embed_model=embed_model)
     else:
         ranked = []
 
