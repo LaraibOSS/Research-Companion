@@ -6508,3 +6508,80 @@ class TestLibraryExport:
     def test_an_unknown_format_is_refused(self, isolated_papergraph_dir):
         resp = _make_client().get("/api/library/export", params={"format": "docx"})
         assert resp.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Details-only papers: added from a reference file, no PDF. They used to sit
+# at "pending" for ever with a Read button and no way to add the PDF.
+# ---------------------------------------------------------------------------
+
+_ONE_BIB = """@article{vaswani2017,
+  title = {Attention Is All You Need},
+  author = {Vaswani, Ashish and Shazeer, Noam},
+  year = {2017}
+}
+"""
+
+
+class TestDetailsOnlyPapers:
+    def _import(self):
+        from research_companion.interop.bibimport import import_bibtex
+
+        report = import_bibtex(_ONE_BIB, dry_run=False)
+        assert report["added"] == 1
+        return report["rows"][0]["paper_id"]
+
+    def _summary(self, c, paper_id):
+        return next(p for p in c.get("/api/papers").json() if p["paper_id"] == paper_id)
+
+    def test_a_bib_imported_paper_is_reported_as_details_only(self, isolated_papergraph_dir):
+        pid = self._import()
+        with TestClient(create_lab_app(Bus())) as c:
+            s = self._summary(c, pid)
+        assert s["details_only"] is True
+        assert s["status"] == "pending"
+        assert s["has_pdf"] is False
+
+    def test_a_paper_that_is_still_being_read_is_not_details_only(self, isolated_papergraph_dir):
+        _make_paper(isolated_papergraph_dir, "arxiv:still_coming", write_extraction=False)
+        with TestClient(create_lab_app(Bus())) as c:
+            s = self._summary(c, "arxiv:still_coming")
+        assert s["status"] == "pending"
+        assert s["details_only"] is False
+
+    def test_an_analysed_paper_is_not_details_only(self, isolated_papergraph_dir):
+        _make_paper(isolated_papergraph_dir, "arxiv:analysed")
+        with TestClient(create_lab_app(Bus())) as c:
+            assert self._summary(c, "arxiv:analysed")["details_only"] is False
+
+    def test_a_pdf_can_be_added_to_a_details_only_paper(self, isolated_papergraph_dir):
+        """No failure record and no PDF: the upload is accepted, the file is
+        saved under the paper, and the paper is no longer details only."""
+        import time
+
+        from research_companion import store
+
+        pid = self._import()
+        calls = []
+
+        async def fake_retry(path, paper_id, bus):
+            calls.append(paper_id)
+
+        app = create_lab_app(Bus())
+        app.state.retry_override = fake_retry
+        with TestClient(app) as c:
+            resp = c.post(f"/api/papers/{pid}/pdf", content=_UPLOAD_PDF,
+                          headers={"Content-Type": "application/pdf"})
+            assert resp.status_code == 202, resp.text
+            job = None
+            for _ in range(50):
+                job = c.get(f"/api/jobs/{resp.json()['job_id']}").json()
+                if job["status"] != "running":
+                    break
+                time.sleep(0.05)
+            assert job["status"] == "done", job
+            assert calls == [pid]
+            assert store.pdf_path(pid).read_bytes() == _UPLOAD_PDF
+            s = self._summary(c, pid)
+            assert s["has_pdf"] is True
+            assert s["details_only"] is False

@@ -4,7 +4,7 @@
 
 import { strengthColor, stanceIcon, authorsLine, escapeHtml } from '../format.js';
 import { tip } from '../glossary.js';
-import { needsMetadata, formatFailureReason, alignmentNoteModel } from '../libraryHelpers.js';
+import { needsMetadata, formatFailureReason, alignmentNoteModel, isDetailsOnly, DETAILS_ONLY_HINT } from '../libraryHelpers.js';
 import { findPdfAffordance, oaLinksLine, acquisitionAllowsHelp } from '../oaLinkHelpers.js';
 import { queueRowModel } from '../acquireHelpers.js';
 import * as api from '../api.js';
@@ -69,9 +69,13 @@ export function renderPaperCard(paper) {
   ].filter(Boolean).join('');
 
   const isFailed = paper.status === 'failed';
+  // Only the title, authors and year are stored: there is nothing to read
+  // yet, so the card offers "Add PDF" where "Read" would be.
+  const detailsOnly = isDetailsOnly(paper);
   const bandLabel = isFailed
     ? 'failed'
-    : (paper.strength ? paper.strength.band : (paper.status === 'processing' ? 'processing' : 'unscored'));
+    : (detailsOnly ? 'details only'
+      : (paper.strength ? paper.strength.band : (paper.status === 'processing' ? 'processing' : 'unscored')));
 
   // Failed status chip gets the full (untruncated) reason as a hover tooltip;
   // the muted line under the title gets the short, truncated version so a
@@ -81,7 +85,9 @@ export function renderPaperCard(paper) {
     : '';
   const strengthChipHtml = isFailed
     ? `<span class="strength-badge" style="color:${borderColor}"${chipTitleAttr}>${escapeHtml(bandLabel)}</span>`
-    : `<span class="strength-badge" style="color:${borderColor}"${tip('strength')}>${escapeHtml(bandLabel)}</span>`;
+    : (detailsOnly
+      ? `<span class="strength-badge" style="color:${borderColor}" title="${escapeHtml(DETAILS_ONLY_HINT)}">${escapeHtml(bandLabel)}</span>`
+      : `<span class="strength-badge" style="color:${borderColor}"${tip('strength')}>${escapeHtml(bandLabel)}</span>`);
 
   // "Find PDF" affordance (open-access locator) — rendered beside Upload PDF
   // for a failed, missing-PDF-on-disk paper; the muted links line only shows
@@ -128,7 +134,9 @@ export function renderPaperCard(paper) {
       <div class="card-actions">
         ${paper.status === 'failed'
           ? `<button class="btn btn-sm btn-retry" data-paper-id="${escapeHtml(paper.paper_id)}">Retry</button>`
-          : `<button class="btn btn-sm btn-read" data-paper-id="${escapeHtml(paper.paper_id)}">Read</button>`}
+          : (detailsOnly
+            ? `<button class="btn btn-sm btn-upload-pdf" data-paper-id="${escapeHtml(paper.paper_id)}">Add PDF</button>`
+            : `<button class="btn btn-sm btn-read" data-paper-id="${escapeHtml(paper.paper_id)}">Read</button>`)}
         ${paper.status === 'failed' && acquisitionAllowsHelp(paper.acquisition, paper.has_pdf)
           ? `<button class="btn btn-sm btn-upload-pdf" data-paper-id="${escapeHtml(paper.paper_id)}">Upload PDF</button>`
           : ''}
