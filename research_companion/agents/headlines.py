@@ -106,7 +106,11 @@ def _ethics(d: dict) -> str:
     missing = d.get("missing_expected") or []
     line = f"{_plural(present, 'declaration')} found."
     if missing:
-        line += f" Expected but missing: {', '.join(str(m) for m in missing)}."
+        line += (" Expected but missing: "
+                 f"{', '.join(str(m).replace('_', ' ') for m in missing)}.")
+    withheld = d.get("withheld_for_review") or []
+    if withheld:
+        line += f" {len(withheld)} left out for anonymous review."
     return line
 
 

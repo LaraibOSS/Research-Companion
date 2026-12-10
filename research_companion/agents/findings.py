@@ -294,22 +294,32 @@ def _ethics(d: dict, _titles: dict) -> dict:
     present = _strings(d.get("present"))
     absent = _strings(d.get("absent"))
     expected = set(_strings(d.get("missing_expected")))
+    withheld = [n for n in _strings(d.get("withheld_for_review")) if n in absent]
     missing = [n for n in absent if n in expected]
-    other = [n for n in absent if n not in expected]
+    other = [n for n in absent if n not in expected and n not in withheld]
+    notes = ["Declarations are found by matching common wording. One phrased unusually "
+             "can be missed, so check anything listed as not found."]
+    counts = [{"label": "found", "n": len(present)},
+              {"label": "expected but missing", "n": len(missing)}]
+    if withheld:
+        counts.append({"label": "left out for anonymous review", "n": len(withheld)})
+        notes.insert(0, "The paper says it is anonymised for review. Statements that name "
+                        "the authors or their funders are normally added after acceptance, "
+                        "so they are not counted as missing. Add them to the final version.")
+    counts.append({"label": "not found", "n": len(other)})
     return {
-        "counts": [{"label": "found", "n": len(present)},
-                   {"label": "expected but missing", "n": len(missing)},
-                   {"label": "not found", "n": len(other)}],
+        "counts": counts,
         "total": {"label": "declarations looked for", "n": len(present) + len(absent)},
         "groups": _nonempty([
             _group("missing_expected", "Expected by most venues, and not found", "warn",
                    [_item(_label(n)) for n in missing]),
+            _group("withheld", "Left out for anonymous review", "muted",
+                   [_item(_label(n)) for n in withheld]),
             _group("absent", "Not found (not every paper needs these)", "muted",
                    [_item(_label(n)) for n in other]),
             _group("found", "Found", "ok", [_item(_label(n)) for n in present]),
         ]),
-        "notes": ["Declarations are found by matching common wording. One phrased unusually "
-                  "can be missed, so check anything listed as not found."],
+        "notes": notes,
     }
 
 

@@ -516,3 +516,36 @@ def test_lists_of_papers_and_benchmarks_are_never_coloured_as_a_pass():
                         ("tracker", {"count": 1, "new_papers": [{"title": "X"}]}),
                         ("benchmark", _benchmarks())):
         assert result_tone(agent, _lane(data)) == "info", agent
+
+
+# -- declarations on an anonymised submission ---------------------------------------
+
+def _anon_declarations() -> dict:
+    from research_companion.ethics import detect_declarations
+
+    return detect_declarations("# Title\n\n## Anonymous submission\n\nWe study recurrence.\n")
+
+
+def test_statements_left_out_for_anonymous_review_are_not_a_warning():
+    detail = lane_detail("ethics", _lane(_anon_declarations()))
+    groups = {g["key"]: g for g in detail["groups"]}
+    assert "missing_expected" not in groups
+    assert groups["withheld"]["tone"] == "muted"
+    assert [i["title"] for i in groups["withheld"]["items"]] == [
+        "Funding", "Conflict of interest", "Author contributions"]
+    assert {"label": "left out for anonymous review", "n": 3} in detail["counts"]
+    assert detail["notes"][0].startswith("The paper says it is anonymised for review.")
+
+
+def test_the_declarations_headline_says_what_was_left_out_and_why():
+    assert headline("ethics", _anon_declarations()) == (
+        "0 declarations found. 3 left out for anonymous review.")
+
+
+def test_a_declarations_result_saved_before_anonymity_was_read_is_unchanged():
+    old = {"present": ["funding"], "absent": ["conflict_of_interest", "informed_consent"],
+           "missing_expected": ["conflict_of_interest"]}
+    detail = lane_detail("ethics", _lane(old))
+    assert [g["key"] for g in detail["groups"]] == ["missing_expected", "absent", "found"]
+    assert headline("ethics", old) == (
+        "1 declaration found. Expected but missing: conflict of interest.")
