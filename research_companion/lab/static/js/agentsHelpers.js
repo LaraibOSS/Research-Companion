@@ -66,6 +66,60 @@ const NEED_FIELDS = {
   'reviewer comments': 'reviews_text',
 };
 
+// ---------------------------------------------------------------------------
+// The split of reviewer comments into concerns, as a person corrects it.
+// Each function returns a new list; none changes the one it was given.
+// ---------------------------------------------------------------------------
+
+const _concern = (c) => ({
+  reviewer: String((c && c.reviewer) || '').trim() || 'R1',
+  text: String((c && c.text) || ''),
+});
+
+/** The server's split, as an editable list. Anything unreadable is dropped. */
+export function concernsFromSplit(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && typeof r === 'object')
+    .map(_concern);
+}
+
+/** Change the text of one concern. */
+export function setConcernText(list, i, text) {
+  return list.map((c, k) => (k === i ? { ...c, text: String(text || '') } : c));
+}
+
+/** Drop one concern: it will get no reply. */
+export function removeConcern(list, i) {
+  return list.filter((_, k) => k !== i);
+}
+
+/** Join a concern onto the one before it. The first one has nothing above it. */
+export function mergeConcernUp(list, i) {
+  if (i <= 0 || i >= list.length) return list.slice();
+  const joined = `${list[i - 1].text.trim()} ${list[i].text.trim()}`.trim();
+  return [...list.slice(0, i - 1), { ...list[i - 1], text: joined }, ...list.slice(i + 1)];
+}
+
+/** Add an empty concern after position i, for the same reviewer. */
+export function addConcernAfter(list, i) {
+  const reviewer = list[i] ? list[i].reviewer : 'R1';
+  return [...list.slice(0, i + 1), { reviewer, text: '' }, ...list.slice(i + 1)];
+}
+
+/** What is sent: trimmed, with blank concerns left out. */
+export function sendableConcerns(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((c) => ({ reviewer: _concern(c).reviewer, text: String((c && c.text) || '').trim() }))
+    .filter((c) => c.text);
+}
+
+/** How many concerns will be answered and what that costs. Never understated. */
+export function concernsLine(list) {
+  const n = sendableConcerns(list).length;
+  if (!n) return 'No concerns left, so there is nothing to reply to.';
+  return `${n} concern${n === 1 ? '' : 's'} will each get a reply: ${n * 2} model calls.`;
+}
+
 /** A need with its article: "a venue", but "reviewer comments". */
 export function needPhrase(need) {
   const n = String(need || '');

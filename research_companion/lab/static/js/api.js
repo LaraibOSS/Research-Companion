@@ -467,7 +467,15 @@ export const runAgents = (paperId, agents, inputs = {}) =>
     problem_statement: inputs.problem_statement || null,
     results_folder: inputs.results_folder || null,
     reviews_text: inputs.reviews_text || null,
+    concerns: Array.isArray(inputs.concerns) ? inputs.concerns : null,
   });
+
+/**
+ * POST /api/agents/split-reviews — { concerns: [{reviewer, text}], n }.
+ * Free: fixed rules on this machine, no model, nothing saved.
+ */
+export const splitReviews = (reviewsText) =>
+  post('/api/agents/split-reviews', { reviews_text: reviewsText || '' });
 
 // ---------------------------------------------------------------------------
 // Draft opportunities + revision notes endpoints (uncited-paper opportunities)

@@ -18,11 +18,18 @@ import * as drawer from '../components/drawer.js';
 import { resultPanelHtml } from '../agentResultHelpers.js';
 import { escapeHtml } from '../format.js';
 import {
+  addConcernAfter,
+  concernsFromSplit,
+  concernsLine,
   costLabel,
   groupByStage,
   lastResultLabel,
+  mergeConcernUp,
   refusalReasons,
+  removeConcern,
   selectionSummary,
+  sendableConcerns,
+  setConcernText,
 } from '../agentsHelpers.js';
 
 let _el = null;
@@ -31,6 +38,11 @@ let _modelConfigured = null;
 let _paperId = '';
 let _selected = new Set();
 let _inputs = { venue: '', problem_statement: '', results_folder: '', reviews_text: '' };
+// The reviewer comments split into concerns and corrected here, or null when
+// the split has not been asked for (the server then splits the pasted text).
+let _concerns = null;
+let _splitting = false;
+let _splitError = '';
 let _running = false;
 let _refusal = [];
 let _loadError = '';
@@ -187,7 +199,8 @@ function _inputsHtml(summary) {
         <span>Reviewer comments</span>
         <textarea id="agents-reviews" rows="4" placeholder="Paste the reviews here">${escapeHtml(_inputs.reviews_text)}</textarea>
         <small class="agents-input-hint">The comments are split into separate concerns. Each concern costs two model calls: one to sort it, one to draft the reply. The comments and passages of your paper are sent to your model provider. Every quote in a reply is then checked against your paper on this machine.</small>
-      </label>`);
+      </label>
+      ${_concernsHtml()}`);
   }
   if (summary.needs.includes('results folder')) {
     fields.push(`
@@ -243,7 +256,22 @@ function _bind() {
   const venue = _el.querySelector('#agents-venue');
   if (venue) venue.addEventListener('change', () => { _inputs.venue = venue.value; _refusal = []; _render(); });
   const reviews = _el.querySelector('#agents-reviews');
-  if (reviews) reviews.addEventListener('change', () => { _inputs.reviews_text = reviews.value; _refusal = []; _render(); });
+  // Changing the pasted text makes an earlier split out of date, so it is dropped.
+  if (reviews) reviews.addEventListener('change', () => { _inputs.reviews_text = reviews.value; _concerns = null; _splitError = ''; _refusal = []; _render(); });
+  const split = _el.querySelector('#agents-split');
+  if (split) split.addEventListener('click', _split);
+  const unsplit = _el.querySelector('#agents-unsplit');
+  if (unsplit) unsplit.addEventListener('click', () => { _concerns = null; _refusal = []; _render(); });
+  _el.querySelectorAll('.agents-concern').forEach((row) => {
+    const i = Number(row.getAttribute('data-i'));
+    const set = (next) => { _concerns = next; _refusal = []; _render(); };
+    const text = row.querySelector('textarea');
+    if (text) text.addEventListener('change', () => set(setConcernText(_concerns, i, text.value)));
+    const on = (sel, fn) => { const b = row.querySelector(sel); if (b) b.addEventListener('click', () => set(fn(_concerns, i))); };
+    on('.agents-concern-merge', mergeConcernUp);
+    on('.agents-concern-add', addConcernAfter);
+    on('.agents-concern-remove', removeConcern);
+  });
   const folder = _el.querySelector('#agents-results-folder');
   if (folder) folder.addEventListener('change', () => { _inputs.results_folder = folder.value; _refusal = []; _render(); });
   const problem = _el.querySelector('#agents-problem');
@@ -270,6 +298,61 @@ async function _viewResult(agent) {
   drawer.open(resultPanelHtml(detail));
 }
 
+/** The split of the pasted comments: a free preview a person can correct. */
+function _concernsHtml() {
+  if (_concerns === null) {
+    const has = String(_inputs.reviews_text || '').trim();
+    return `
+      <div class="agents-concerns">
+        <button type="button" class="btn btn-sm" id="agents-split"${has && !_splitting ? '' : ' disabled'}>${_splitting ? 'Splitting…' : 'Check the split first'}</button>
+        <small class="agents-input-hint">Free. Shows the concerns the comments are split into, so you can correct them before any reply is drafted.</small>
+        ${_splitError ? `<ul class="agents-blockers" role="alert"><li>${escapeHtml(_splitError)}</li></ul>` : ''}
+      </div>`;
+  }
+  const rows = _concerns.map((c, i) => `
+    <li class="agents-concern" data-i="${i}">
+      <span class="agents-concern-who">${escapeHtml(c.reviewer)}</span>
+      <textarea rows="2" aria-label="Concern ${i + 1}, ${escapeHtml(c.reviewer)}">${escapeHtml(c.text)}</textarea>
+      <span class="agents-concern-actions">
+        ${i > 0 ? '<button type="button" class="btn btn-sm agents-concern-merge" title="Join this onto the concern above">Join with above</button>' : ''}
+        <button type="button" class="btn btn-sm agents-concern-add" title="Add an empty concern below this one">Add below</button>
+        <button type="button" class="btn btn-sm agents-concern-remove" title="This concern will get no reply">Remove</button>
+      </span>
+    </li>`).join('');
+  return `
+    <div class="agents-concerns">
+      <div class="agents-concerns-head">
+        <strong>${escapeHtml(concernsLine(_concerns))}</strong>
+        <button type="button" class="btn btn-sm" id="agents-unsplit">Discard this split</button>
+      </div>
+      <small class="agents-input-hint">These are sent as they stand. Edit a concern, join two that belong together, or remove one that needs no reply.</small>
+      <ol class="agents-concern-list">${rows}</ol>
+    </div>`;
+}
+
+async function _split() {
+  if (_splitting) return;
+  // Read the box directly: a click can arrive before its change event.
+  const box = _el && _el.querySelector('#agents-reviews');
+  if (box) _inputs.reviews_text = box.value;
+  _splitting = true;
+  _splitError = '';
+  _render();
+  try {
+    const res = await api.splitReviews(_inputs.reviews_text);
+    _concerns = concernsFromSplit(res.concerns);
+    if (!_concerns.length) {
+      _concerns = null;
+      _splitError = 'No separate concerns were found in this text.';
+    }
+  } catch (err) {
+    // Kept as plain text here; it is escaped where it is drawn.
+    _splitError = 'The split could not be made: ' + err.message;
+  }
+  _splitting = false;
+  _render();
+}
+
 async function _run() {
   if (_running) return;
   _running = true;
@@ -277,7 +360,10 @@ async function _run() {
   _render();
   let res;
   try {
-    res = await api.runAgents(_paperId, [..._selected], _inputs);
+    // A corrected split is sent as it stands; the server does not split again.
+    const inputs = _concerns === null
+      ? _inputs : { ..._inputs, concerns: sendableConcerns(_concerns) };
+    res = await api.runAgents(_paperId, [..._selected], inputs);
   } catch (err) {
     _running = false;
     _refusal = refusalReasons(err);

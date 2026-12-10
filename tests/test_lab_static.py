@@ -3896,7 +3896,12 @@ def test_agents_view_escapes_what_it_renders():
                "fields.join('')", "group.agents.map(_agentHtml).join('')",
                "groupByStage(_agents).map(_groupHtml).join('')", "_paperPickerHtml()",
                "_inputsHtml(summary)", "_footerHtml(summary)",
-               "res.agents.length", "res.agents.length === 1 ? '' : 's'"}
+               "res.agents.length", "res.agents.length === 1 ? '' : 's'",
+               # the split editor: fixed strings, an index, and HTML built by
+               # functions whose own interpolations this test also reads
+               "_concernsHtml()", "rows", "i", "i + 1",
+               "has && !_splitting ? '' : ' disabled'",
+               "_splitting ? 'Splitting…' : 'Check the split first'"}
     for expr in re.findall(r"\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", src):
         expr = expr.strip()
         if expr.startswith("escapeHtml(") or expr in allowed:
@@ -3905,7 +3910,11 @@ def test_agents_view_escapes_what_it_renders():
             # A list built by mapping a template: each item must be escaped.
             assert "escapeHtml(" in expr, expr
             continue
-        if expr.startswith(("_loadError ?", "a.last ?", "count ?")):
+        if expr.startswith("i > 0 ?"):
+            # a fixed button, with nothing interpolated into it
+            assert "${" not in expr and "+" not in expr, expr
+            continue
+        if expr.startswith(("_loadError ?", "a.last ?", "count ?", "_splitError ?")):
             assert "escapeHtml(" in expr, expr
             continue
         raise AssertionError(f"unescaped interpolation in agents.js: ${{{expr}}}")
@@ -4216,3 +4225,22 @@ def test_details_only_papers_offer_add_pdf_in_both_library_layouts():
     assert "row.detailsOnly" in view
     css = (js.parent / "css" / "lab.css").read_text(encoding="utf-8")
     assert ".lib-status-pill-details" in css
+
+
+def test_the_reviewer_comment_split_can_be_corrected_before_a_paid_run():
+    """The Agents page offers a free look at the split, lets each concern be
+    edited, joined or removed, states the model calls, and sends the corrected
+    list. Every concern's text is escaped where it is drawn."""
+    js = Path(__file__).parent.parent / "research_companion" / "lab" / "static" / "js"
+    view = (js / "views" / "agents.js").read_text(encoding="utf-8")
+    assert 'id="agents-split"' in view
+    assert "api.splitReviews(" in view
+    assert "${escapeHtml(c.text)}</textarea>" in view
+    assert "${escapeHtml(concernsLine(_concerns))}" in view
+    for cls in ("agents-concern-merge", "agents-concern-add", "agents-concern-remove"):
+        assert cls in view
+    assert "concerns: sendableConcerns(_concerns)" in view
+    # Editing the pasted text drops a split made from the old text.
+    assert "_inputs.reviews_text = reviews.value; _concerns = null" in view
+    api = (js / "api.js").read_text(encoding="utf-8")
+    assert "post('/api/agents/split-reviews'" in api
