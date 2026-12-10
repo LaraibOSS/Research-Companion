@@ -15,7 +15,7 @@ class CitationAgent(Agent):
     async def run(self, ctx: AgentContext) -> AgentResult:
         from research_companion.agents.venuefit import _contributions
         from research_companion.nudge import connectors_nudge
-        from research_companion.refcheck.parse import references_from_extraction
+        from research_companion.refcheck.parse import cited_title, references_for_paper
         from research_companion.refcheck.retrieval import default_lookup
         from research_companion.refcheck.validate import validate_bibliography
         from research_companion.settings import get_settings
@@ -23,7 +23,7 @@ class CitationAgent(Agent):
         from research_companion.venues import infer_discipline
 
         ext = ctx.data["_extraction"]
-        refs = references_from_extraction(ext)
+        refs, unparsed, source = references_for_paper(load_text(ctx.paper_id), ext)
         lookup = ctx.data.get("_lookup") or default_lookup()
         report = await asyncio.to_thread(validate_bibliography, refs, lookup)
 
@@ -37,7 +37,7 @@ class CitationAgent(Agent):
                 ))
         counts = report.counts()
         ref_list = [
-            {"title": ref.title, "status": v.status, "reasons": v.reasons,
+            {"title": cited_title(ref) or ref.title, "status": v.status, "reasons": v.reasons,
              "checked": v.checked, "notices": v.notices}
             for ref, v in report.entries
         ]
@@ -65,5 +65,8 @@ class CitationAgent(Agent):
         return AgentResult(agent=self.name, ok=True, data={
             "counts": counts,
             "references": ref_list,
+            # Which list was checked, and how much of it could not be read.
+            "source": source,
+            "n_unparsed": len(unparsed),
             "connectors_nudge": nudge,
         })
