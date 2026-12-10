@@ -199,6 +199,14 @@ def _overlap(d: dict, titles: dict) -> dict:
                 if isinstance(score, (int, float)) else "")
         by_paper.setdefault(pid, []).append(_item(f.get("snippet"), [line]))
     compared = _n(s.get("n_compared"))
+    # Results saved before the passage count was recorded have no such key.
+    # For those nothing is claimed: no count, and no "clean" group.
+    counted = "n_examined" in s
+    examined = _n(s.get("n_examined"))
+    too_short = _n(s.get("n_too_short"))
+    groups = [_group(pid, str(titles.get(pid) or pid or "Unknown paper"), "warn", items)
+              for pid, items in by_paper.items()]
+    counts = [{"label": "passages flagged", "n": len(findings)}]
     notes = []
     if not compared:
         notes.append("There were no other papers in your library to compare with, so "
@@ -206,11 +214,30 @@ def _overlap(d: dict, titles: dict) -> dict:
     else:
         notes.append("Compared with the papers in your library only, not with the web.")
         notes.append(_paraphrase_note(s))
+        if counted:
+            counts.append({"label": "passages compared", "n": examined})
+            if not examined:
+                notes.append("No passage of this paper was long enough to compare. This is "
+                             "not a pass: nothing was checked.")
+            elif not findings:
+                groups.append(_group("clean", "No matching wording", "ok", [_item(
+                    f"None of the {examined} passage{'' if examined == 1 else 's'} compared "
+                    "repeats the wording of a paper in your library.")]))
+            if too_short:
+                notes.append(f"{too_short} short passage{'' if too_short == 1 else 's'} "
+                             f"{'was' if too_short == 1 else 'were'} skipped: too short to "
+                             "judge.")
+        p = s.get("paraphrase") if isinstance(s.get("paraphrase"), dict) else {}
+        if p.get("state") == "not_run":
+            # Asked for and not done. Listed as its own group so the result is
+            # never shown as a clean pass while part of it did not run.
+            groups.append(_group("paraphrase_not_run", "Not checked", "muted", [_item(
+                "Reworded passages",
+                [str(p.get("reason") or "the reason was not recorded")])]))
     return {
-        "counts": [{"label": "passages flagged", "n": len(findings)}],
+        "counts": counts,
         "total": {"label": "papers compared", "n": compared},
-        "groups": [_group(pid, str(titles.get(pid) or pid or "Unknown paper"), "warn", items)
-                   for pid, items in by_paper.items()],
+        "groups": groups,
         "notes": notes,
     }
 

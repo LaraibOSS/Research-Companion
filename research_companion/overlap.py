@@ -81,6 +81,8 @@ def near_duplicate_passages(
     corpus_shingles = [(pid, shingles(text, k)) for pid, text in corpus if text]
 
     findings: list[dict] = []
+    n_examined = 0
+    n_too_short = 0
     if target_text and corpus_shingles:
         passages = chunk_section(
             target_text, 0,
@@ -90,7 +92,9 @@ def near_duplicate_passages(
         for ch in passages:
             sh = shingles(ch["text"], k)
             if len(sh) < min_shingles:
+                n_too_short += 1
                 continue
+            n_examined += 1
             best_pid, best_score = None, 0.0
             for pid, csh in corpus_shingles:
                 score = containment(sh, csh)
@@ -126,6 +130,11 @@ def near_duplicate_passages(
             # How many other papers there were to compare against. Zero means
             # the check established nothing, which is not the same as clean.
             "n_compared": len(corpus_shingles),
+            # How many passages of this paper were actually compared, and how
+            # many were skipped as too short to judge. "0 flagged" is a result
+            # only next to these.
+            "n_examined": n_examined,
+            "n_too_short": n_too_short,
             "papers": sorted(by_paper),
             "max_score": round(max(by_paper.values()), 4) if by_paper else 0.0,
             "text": text,
