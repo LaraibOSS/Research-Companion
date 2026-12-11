@@ -8,9 +8,12 @@ suggest mode, ``diagram-suggest``, ``write`` and ``revise``.
 from __future__ import annotations
 
 import asyncio
+import io
+import zipfile
 from collections.abc import Callable
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from research_companion.paperwriter import figures, outline, project, review, tables, write
@@ -90,6 +93,32 @@ def _clean_outline(items: list[dict]) -> list[dict]:
         out.append({"id": sid, "kind": kind, "title": title,
                     "points": points[:outline.MAX_POINTS], "include": bool(raw.get("include", True))})
     return out
+
+
+README = """This folder was assembled by Research Companion. It is a draft for you to edit.
+
+{warning}
+
+paper.tex    the paper in LaTeX. It compiles as it is: pdflatex, bibtex, pdflatex, pdflatex.
+refs.bib     the references the paper cites.
+paper.md     the same paper in Markdown.
+figures/     each figure as SVG. LaTeX cannot read SVG: convert a figure to PDF with the
+             same name (figures/fig-1.pdf) and it appears in the paper. Until then the
+             paper shows a box in its place.
+"""
+
+
+def paper_zip(paper: dict) -> bytes:
+    """The assembled *paper* as the bytes of a zip file."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("README.txt", README.format(warning=paper.get("warning", "")))
+        z.writestr("paper.tex", paper.get("latex", ""))
+        z.writestr("paper.md", paper.get("markdown", ""))
+        z.writestr("refs.bib", paper.get("bibtex", ""))
+        for fid, svg in (paper.get("figures") or {}).items():
+            z.writestr(f"figures/{fid}.svg", svg)
+    return buf.getvalue()
 
 
 def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
@@ -322,3 +351,11 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
     async def get_assembled_paper(pid: str) -> dict:
         """The paper built from what is ticked. Read-only."""
         return await asyncio.to_thread(assemble, load(pid))
+
+    @app.get("/api/paper-projects/{pid}/paper.zip")
+    async def get_paper_zip(pid: str) -> Response:
+        """The same paper as one folder: paper.tex, paper.md, refs.bib and
+        figures/. Read-only; nothing is saved and no model is called."""
+        paper = await asyncio.to_thread(assemble, load(pid))
+        return Response(content=paper_zip(paper), media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="paper.zip"'})

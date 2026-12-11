@@ -636,9 +636,10 @@ function _paperHtml() {
   return `
     <div class="paper-card">
       <p class="paper-stats paper-stats--${e(line.tone)}">${e(line.text)}</p>
-      <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it.</p>
+      <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it. The zip holds the LaTeX, the references, the Markdown and the figures; the LaTeX compiles as it is.</p>
       <div class="paper-actions">
-        <button class="btn btn-primary btn-sm" data-act="download" data-what="markdown">Download Markdown</button>
+        <a class="btn btn-primary btn-sm" href="${e(api.paperZipUrl(_pid()))}" download="paper.zip">Download everything (.zip)</a>
+        <button class="btn btn-secondary btn-sm" data-act="download" data-what="markdown">Download Markdown</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="latex">Download LaTeX</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="bibtex"${_paper.bibtex ? '' : ' disabled'}>Download references (.bib)</button>
         ${figs}

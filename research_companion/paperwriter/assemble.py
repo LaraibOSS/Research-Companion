@@ -144,9 +144,15 @@ def assemble(project: dict) -> dict:
                                "caption": caption, "svg": item.get("svg", "")})
                 md.append(f"![Figure {number}. {caption}](figures/{item['id']}.svg)\n\n"
                           f"**Figure {number}.** {caption}")
+                # LaTeX cannot read SVG. Until the author converts the figure
+                # the paper still compiles, with a box that says what is missing.
+                fid = item["id"]
                 tx.append("\\begin{figure}[t]\n\\centering\n"
-                          f"% figures/{item['id']}.svg must be converted to PDF before LaTeX can include it.\n"
-                          f"\\includegraphics[width=\\linewidth]{{figures/{item['id']}}}\n"
+                          f"% figures/{fid}.svg must be converted to PDF before LaTeX can include it.\n"
+                          f"\\IfFileExists{{figures/{fid}.pdf}}"
+                          f"{{\\includegraphics[width=\\linewidth]{{figures/{fid}.pdf}}}}"
+                          f"{{\\fbox{{\\parbox{{0.9\\linewidth}}{{\\centering Figure not included yet: "
+                          f"convert figures/{fid}.svg to figures/{fid}.pdf.}}}}}}\n"
                           f"\\caption{{{tex(caption)}}}\n\\end{{figure}}")
 
     for item in included:

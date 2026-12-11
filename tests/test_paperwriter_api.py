@@ -245,6 +245,27 @@ def test_the_check_looks_numbers_up_again_in_the_results_as_they_are_now(lab, re
     assert check["project"]["sections"]["sec-2"]["check"]["counts"]["numbers_not_found"] == 0
 
 
+def test_the_paper_downloads_as_one_folder(lab):
+    import io
+    import zipfile
+
+    client = _client(llm=_answer("Looped models are robust [S1].", [QUOTE]))
+    pid = _new(client)["id"]
+    client.post(f"/api/paper-projects/{pid}/write", json={"section_id": "sec-2"})
+    client.post(f"/api/paper-projects/{pid}/figures",
+                json={"kind": "diagram", "text": "Input -> Loop -> Output", "caption": "The model"})
+    saved = project.load_project(pid)["updated_at"]
+    r = client.get(f"/api/paper-projects/{pid}/paper.zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert sorted(z.namelist()) == ["README.txt", "figures/fig-1.svg", "paper.md", "paper.tex", "refs.bib"]
+        assert "\\cite{Lovelace2024}" in z.read("paper.tex").decode("utf-8")
+        assert "could not be verified" in z.read("README.txt").decode("utf-8")
+        assert z.read("figures/fig-1.svg").decode("utf-8").startswith("<svg")
+    assert project.load_project(pid)["updated_at"] == saved
+    assert client.get("/api/paper-projects/pp-0123456789/paper.zip").status_code == 404
+
+
 def test_a_request_from_another_site_cannot_write_a_section(lab):
     client = _client(llm=_answer("x"))
     pid = _new(client)["id"]

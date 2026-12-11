@@ -737,5 +737,7 @@ export const setPaperSectionText = (id, sectionId, text) =>
 export const undoPaperSection = (id, sectionId) => post(_pp(id, '/undo'), { section_id: sectionId });
 /** POST …/check — what could not be verified, and the project with each section checked again. Free. */
 export const checkPaper = (id) => post(_pp(id, '/check'), {});
+/** The address of GET …/paper.zip: paper.tex, paper.md, refs.bib and figures/ as one download. */
+export const paperZipUrl = (id) => _pp(id, '/paper.zip');
 /** GET …/paper — { blocks, markdown, latex, bibtex, figures, stats, warning } */
 export const getAssembledPaper = (id) => get(_pp(id, '/paper'));
