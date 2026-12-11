@@ -173,6 +173,46 @@ export function blocksHtml(blocks, esc) {
 }
 
 /**
+ * The reviewer's read as the page shows it. The model judges; the server
+ * looked each quote up. A concern whose quote is not in the paper is shown
+ * as that, and a concern about a section that changed since is marked.
+ */
+export function reviewModel(project) {
+  const review = project && project.review;
+  if (!review) return null;
+  const sections = (project && project.sections) || {};
+  const counts = review.counts || {};
+  const concerns = (review.concerns || []).map(c => {
+    const section = sections[c.section_id];
+    return {
+      ...c,
+      tone: c.severity === 'major' ? 'warn' : 'muted',
+      severityLabel: c.severity === 'major' ? 'Major' : 'Minor',
+      quoteLabel: c.quote_found ? 'Quoted from your paper'
+        : (c.quote ? 'These words are not in that section' : 'No quote was given'),
+      changedSince: !!(section && section.updated_at && review.at && section.updated_at > review.at),
+      canRevise: !!(c.section_id && section && section.text),
+    };
+  });
+  const n = counts.concerns || 0;
+  const parts = [n === 0
+    ? `The reviewer raised no concern after reading ${plural(review.sections_read || 0, 'section')}. That is one model's reading, not a pass.`
+    : `${plural(n, 'concern')} from one model's reading of ${plural(review.sections_read || 0, 'section')}. `
+      + `${counts.quote_found || 0} of ${n} quote words that are in your paper.`];
+  if (review.sections_shortened) {
+    parts.push(`${plural(review.sections_shortened, 'section')} shortened to fit, so the end of each was not read.`);
+  }
+  if (counts.dropped) parts.push(`${plural(counts.dropped, 'more concern')} left out.`);
+  return { concerns, summary: parts.join(' '), at: review.at || '' };
+}
+
+/** What Revise is asked when a concern is sent to it. */
+export function concernAsRequest(concern) {
+  const c = concern || {};
+  return [c.concern, c.suggestion].filter(Boolean).join(' ').trim();
+}
+
+/**
  * The paper check as rows a reader can scan: what was looked at, what was
  * found, and what could not be checked (shown as that, never as a pass).
  */

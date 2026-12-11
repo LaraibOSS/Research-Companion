@@ -141,6 +141,40 @@ test('the check states what it compared and lists what it found', () => {
   assert.deepEqual(by['Rules of ACL'].items, ['no limitations section detected (ACL requires one)']);
 });
 
+test('a reviewer concern shows whether its quote is in the paper', () => {
+  const project = {
+    sections: { 'sec-2': { text: 'x', updated_at: '2026-12-11T02:00:00Z' },
+                'sec-3': { text: 'y', updated_at: '2026-12-11T00:00:00Z' } },
+    review: {
+      at: '2026-12-11T01:00:00Z', sections_read: 2, sections_shortened: 1,
+      counts: { concerns: 3, quote_found: 1, dropped: 2 },
+      concerns: [
+        { section_id: 'sec-2', section: 'Introduction', severity: 'major', concern: 'Too strong.',
+          suggestion: 'Name the tasks.', quote: 'never fail', quote_found: true },
+        { section_id: 'sec-3', section: 'Method', severity: 'minor', concern: 'Vague.', suggestion: '',
+          quote: 'not there', quote_found: false },
+        { section_id: '', section: '', severity: 'minor', concern: 'Lost.', suggestion: '', quote: '', quote_found: false },
+      ],
+    },
+  };
+  const m = H.reviewModel(project);
+  assert.equal(m.summary, "3 concerns from one model's reading of 2 sections. 1 of 3 quote words that are in your paper."
+    + ' 1 section shortened to fit, so the end of each was not read. 2 more concerns left out.');
+  assert.deepEqual(m.concerns.map(c => [c.tone, c.severityLabel, c.quoteLabel, c.changedSince, c.canRevise]), [
+    ['warn', 'Major', 'Quoted from your paper', true, true],
+    ['muted', 'Minor', 'These words are not in that section', false, true],
+    ['muted', 'Minor', 'No quote was given', false, false],
+  ]);
+  assert.equal(H.concernAsRequest(m.concerns[0]), 'Too strong. Name the tasks.');
+  assert.equal(H.concernAsRequest(m.concerns[1]), 'Vague.');
+  assert.equal(H.reviewModel({}), null);
+});
+
+test('no concern from the reviewer is not called a pass', () => {
+  const m = H.reviewModel({ review: { at: 'x', sections_read: 9, counts: { concerns: 0 }, concerns: [] } });
+  assert.equal(m.summary, "The reviewer raised no concern after reading 9 sections. That is one model's reading, not a pass.");
+});
+
 test('there are six steps, in order', () => {
   assert.deepEqual(H.TABS.map(t => t.key), ['idea', 'evidence', 'outline', 'write', 'check', 'paper']);
   assert.equal(H.kindLabel('related_work'), 'Related work');

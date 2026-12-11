@@ -12,6 +12,7 @@ import { ensureActiveResearch } from '../researchGuard.js';
 import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
+  reviewModel, concernAsRequest,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -209,6 +210,23 @@ async function _onClick(ev) {
       if (found.project) _setProject(found.project);
       _check = found;
     }, { keepDrafts: true });
+  }
+  if (act === 'reviewer') {
+    const kept = _check;
+    const ok = await _run('Asking for a reviewer\'s read', () => api.reviewPaper(_pid()), { keepDrafts: true });
+    _check = kept;   // the free check is still what it was
+    if (ok) _render();
+    return null;
+  }
+  if (act === 'use-concern') {
+    const model = reviewModel(_project);
+    const concern = model && model.concerns[Number(btn.dataset.ci)];
+    if (!concern || !concern.canRevise) return null;
+    _drafts['ask:' + concern.section_id] = concernAsRequest(concern);
+    _tab = 'write';
+    _render();
+    showToast(`The request is filled in under ${concern.section}. Choose Revise there to send it: one model call.`, 'info');
+    return null;
   }
   if (act === 'download') return _download(btn.dataset.what, btn.dataset.id);
   return null;
@@ -620,12 +638,37 @@ function _checkHtml() {
     </li>`;
   }).join('') : '';
   const list = _check ? `<ul class="paper-list">${rows}</ul>` : '';
+  const model = reviewModel(_project);
+  const concerns = model ? model.concerns.map((c, i) => {
+    const where = c.section ? e(c.section) : 'No section of the paper was named';
+    const quote = c.quote ? `<blockquote>&ldquo;${e(c.quote)}&rdquo;</blockquote>` : '';
+    const changed = c.changedSince ? '<p class="muted paper-hint">This section has changed since the review.</p>' : '';
+    const suggestion = c.suggestion ? `<p class="paper-hint"><b>Suggestion:</b> ${e(c.suggestion)}</p>` : '';
+    const use = c.canRevise ? `<button class="btn btn-secondary btn-sm" data-act="use-concern" data-ci="${i}">Use this in Revise</button>` : '';
+    return `
+    <li class="paper-item paper-check paper-check--${e(c.tone)}">
+      <h4><span class="paper-pill paper-pill--${e(c.tone)}">${e(c.severityLabel)}</span> ${where}</h4>
+      <p>${e(c.concern)}</p>
+      ${quote}
+      <p class="muted paper-hint">${e(c.quoteLabel)}</p>
+      ${changed}
+      ${suggestion}
+      ${use}
+    </li>`;
+  }).join('') : '';
+  const reviewList = model ? `<p class="paper-hint">${e(model.summary)}</p><ul class="paper-list">${concerns}</ul>` : '';
   return `
     <div class="paper-card">
       <div class="paper-actions"><button class="btn btn-primary" data-act="check"${_dis()}>Check the paper</button>${_free('Runs on this computer. No model, no network.')}</div>
       <p class="muted paper-hint">Looks at the ticked sections as they are now: citations, numbers, sections not written, papers your library cites often that this paper does not, wording that matches a library paper, and the venue's rules.</p>
     </div>
-    ${list}`;
+    ${list}
+    <div class="paper-card">
+      <h3>A reviewer's read</h3>
+      <div class="paper-actions"><button class="btn btn-secondary" data-act="reviewer"${_dis()}>${model ? 'Ask again' : 'Ask for a reviewer\'s read'}</button>${_paid(`Uses ${ONE_CALL}.`)}</div>
+      <p class="muted paper-hint">A model reads the written sections as a reviewer would and lists its concerns. It is a judgement, not a check: each concern must quote your paper, and this page looks the quote up.</p>
+      ${reviewList}
+    </div>`;
 }
 
 function _paperHtml() {

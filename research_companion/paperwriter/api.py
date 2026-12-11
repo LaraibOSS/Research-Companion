@@ -1,9 +1,9 @@
 """The Lab's endpoints for the paper writer.
 
 Every endpoint that changes a project or calls a model is a POST, so the
-Lab's cross-origin check covers it. The three that call a model say so in
+Lab's cross-origin check covers it. The ones that call a model say so in
 their names here and are the only ones that ask for one: ``outline`` in
-suggest mode, ``diagram-suggest``, ``write`` and ``revise``.
+suggest mode, ``diagram-suggest``, ``write``, ``revise`` and ``reviewer``.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from research_companion.paperwriter import figures, outline, project, review, tables, write
+from research_companion.paperwriter import figures, outline, project, review, reviewer, tables, write
 from research_companion.paperwriter.assemble import assemble
 from research_companion.prompts import PAPER_SECTION_KINDS, format_paper_diagram_prompt
 
@@ -346,6 +346,17 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
 
         found = await asyncio.to_thread(run)
         return {**found, "project": public(p)}
+
+    @app.post("/api/paper-projects/{pid}/reviewer", dependencies=needs_workspace)
+    async def reviewer_read_paper(pid: str) -> dict:
+        """A reviewer's concerns from ONE model call, each quote checked."""
+        p = load(pid)
+        if not any((s or {}).get("text") for s in (p.get("sections") or {}).values()):
+            raise HTTPException(status_code=400,
+                                detail="No section is written yet, so there is nothing to review.")
+        await call(reviewer.reviewer_read, p, model())
+        project.save_project(p)
+        return public(p)
 
     @app.get("/api/paper-projects/{pid}/paper")
     async def get_assembled_paper(pid: str) -> dict:

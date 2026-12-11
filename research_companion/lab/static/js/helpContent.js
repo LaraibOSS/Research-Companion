@@ -140,10 +140,13 @@ const _HELP = {
       + 'files and draw figures, set the outline, have each section written, check the paper, '
       + 'and download it. Tick what goes in; the paper is built from your ticks. A citation '
       + 'counts as verified only when its quote is found in the cited passage, and every '
-      + 'number is looked up in your results. What could not be verified is shown, not hidden.',
+      + 'number is looked up in your results. What could not be verified is shown, not hidden. '
+      + 'You can also ask for a reviewer\'s read: a model lists its concerns, each with a quote '
+      + 'from your paper that this page looks up.',
     basedOn: 'Your own description, the result files in the folder you name, and passages from '
-      + 'the papers in your library. Writing a section uses your model provider; tables, '
-      + 'figures, the check and the downloads do not.',
+      + 'the papers in your library. Writing or revising a section, suggesting an outline or a '
+      + 'diagram, and the reviewer\'s read use your model provider; tables, figures, the check '
+      + 'and the downloads do not.',
     aiUsed: true,
   },
   agents: {
