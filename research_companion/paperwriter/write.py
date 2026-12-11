@@ -124,10 +124,20 @@ _QUOTE_MARKS = "\"'` "
 _INNER_QUOTE_RE = re.compile(r'"([^"]+)"')
 
 
+_BROKEN_WORD_RE = re.compile(r"(?<=\w)[\uffff\u00ad]\s*(?=\w)|(?<=[a-z])-\n\s*(?=[a-z])")
+
+
 def _plain(s: str) -> str:
     """Curly quotes and long dashes as their plain forms: a PDF and a model
     often differ on these and nothing else."""
     return s.translate(_TYPOGRAPHY)
+
+
+def _fold(s: str) -> str:
+    """*s* as compared: typography made plain, a word that a PDF split at a
+    line end joined again, and every quotation mark read as the same mark.
+    The words and their order are untouched."""
+    return _BROKEN_WORD_RE.sub("", _plain(s)).replace('"', "'")
 
 
 def quote_in(quote: str, passage: str) -> str:
@@ -140,10 +150,10 @@ def quote_in(quote: str, passage: str) -> str:
     """
     whole = _plain(quote).strip()
     tries = [whole.strip(_QUOTE_MARKS)] + _INNER_QUOTE_RE.findall(whole)
-    target = _plain(passage)
+    target = _fold(passage)
     for q in tries:
         q = q.strip()
-        if len(q.split()) >= MIN_QUOTE_WORDS and _verify_quote(q, target):
+        if len(q.split()) >= MIN_QUOTE_WORDS and _verify_quote(_fold(q), target):
             return q
     return ""
 

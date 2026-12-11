@@ -262,6 +262,19 @@ def test_quotation_marks_and_curly_quotes_do_not_fail_a_real_quote(proj):
     assert check["citations"][1]["quote"] == "a recurrent network learn how many steps to take"
 
 
+def test_a_word_a_pdf_split_and_a_different_quotation_mark_do_not_fail_a_real_quote(proj):
+    """From a live run. The passage, as the PDF reader gave it, had a marker
+    inside "recurrence" and curly double quotes; the model wrote the same
+    words with single quotes. Different words still fail."""
+    passage = ("Looped Transformers are Transformers that utilize \u201crecur\uffffrence in depth\u201d "
+               "\u2013 that is, they reapply layers to repeatedly\n\nact on the latent states. A second "
+               "line was hyphen-\nated by the page.")
+    said = "Looped Transformers are Transformers that utilize 'recurrence in depth' - that is, they reapply layers"
+    assert write.quote_in(said, passage) == said
+    assert write.quote_in("a second line was hyphenated by the page", passage)
+    assert write.quote_in(said.replace("reapply", "remove"), passage) == ""
+
+
 def test_quoted_words_that_are_too_few_are_still_not_evidence(proj):
     _, check = write.check_text(proj, "B [S2].", _sources(),
                                 [{"source": "S2", "quote": '"ponder cost" matters for long runs of steps'}])
