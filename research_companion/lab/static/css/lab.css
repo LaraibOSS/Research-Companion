@@ -7997,6 +7997,8 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-preview { background: #fff; color: #1c1d21; border-radius: var(--radius-lg); padding: 40px 48px; font: 16px/1.6 Georgia, "Times New Roman", serif; }
 .paper-preview .paper-title { font-size: 26px; line-height: 1.25; margin: 0 0 24px; text-align: center; }
 .paper-preview .paper-heading { font-size: 19px; margin: 28px 0 8px; }
+/* The Lab's own heading colours are for the dark page; here the page is white. */
+.paper-preview .paper-title, .paper-preview .paper-heading, .paper-preview figcaption { color: #1c1d21; }
 .paper-preview .paper-para { margin: 0 0 12px; text-align: justify; }
 .paper-preview .paper-missing { color: #9a6a00; font-style: italic; }
 .paper-preview figure { margin: 18px 0; }
