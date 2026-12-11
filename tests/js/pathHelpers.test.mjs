@@ -325,3 +325,12 @@ test('papers may be passed as an array as well as a Map', () => {
   const res = researchPath({ ...inputFor('understood'), papers: c.papers });
   assert.equal(statusOf(res).understand, 'done');
 });
+
+test('a paper the paper writer handed over is not counted as a paper that was read', () => {
+  const papers = [
+    { paper_id: 'arxiv:1', status: 'done', parse_source: 'pypdfium' },
+    { paper_id: 'paperwriter:pp-1', status: 'done', parse_source: 'paper-writer' },
+    { paper_id: 'scaffold:1', status: 'done', parse_source: 'scaffold' },
+  ];
+  assert.equal(pathFacts({ papers, draftId: null }).read, 1);
+});

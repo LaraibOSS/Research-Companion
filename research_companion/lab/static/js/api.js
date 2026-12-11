@@ -729,6 +729,12 @@ export const suggestPaperDiagram = (id) => post(_pp(id, '/diagram-suggest'), {})
 /** POST …/write — one section, one model call. */
 export const writePaperSection = (id, sectionId) => post(_pp(id, '/write'), { section_id: sectionId });
 /** POST …/revise — one section, one model call. */
+export const fixPaperSection = (id, sectionId) =>
+  post(_pp(id, '/revise'), { section_id: sectionId, only_if_better: true });
+/** GET …/library — { papers: [{paper_id, title, year, has_text}] } a section may draw on. */
+export const getPaperLibrary = (id) => get(_pp(id, '/library'));
+/** POST …/make-draft — saves the paper to the library and makes it the draft. No model. */
+export const makePaperDraft = (id) => post(_pp(id, '/make-draft'), {});
 export const revisePaperSection = (id, sectionId, instruction) =>
   post(_pp(id, '/revise'), { section_id: sectionId, instruction });
 /** POST …/section-text — the author's own edit, checked again. Free. */

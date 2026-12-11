@@ -8,11 +8,13 @@
 import * as api from '../api.js';
 import { escapeHtml } from '../format.js';
 import { showToast } from '../components/toast.js';
+import * as store from '../store.js';
 import { ensureActiveResearch } from '../researchGuard.js';
 import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
-  reviewModel, concernAsRequest,
+  reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
+  togglePinned, fixPlan, lastFixLine, handoffLine, foundModel, leftOutLine,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -28,6 +30,11 @@ let _drafts = {};        // text typed and not yet saved, by field
 let _outline = null;     // the outline as edited, until saved
 let _check = null;
 let _paper = null;
+let _library = null;     // papers a section may draw on; null until loaded
+let _copies = [];        // titles of earlier copies of the draft, left out of that list
+let _openPickers = new Set();   // sections whose paper list is open, kept across renders
+let _found = null;       // { results, error, added } from the last search of the catalogues
+let _handoff = null;     // what POST …/make-draft answered
 
 export function mount(el) {
   _el = el;
@@ -65,6 +72,7 @@ async function _open(id) {
   try {
     _setProject(await api.getPaperProject(id));
     _error = '';
+    if (_tab === 'write') _loadLibrary();
   } catch (err) {
     _error = `That paper project could not be opened: ${err.message}`;
   }
@@ -76,6 +84,7 @@ function _setProject(project) {
   _outline = null;
   _check = null;
   _paper = null;
+  _handoff = null;
   try { sessionStorage.setItem(LAST_KEY, project.id); } catch { /* noop */ }
 }
 
@@ -109,6 +118,15 @@ const _pid = () => _project.id;
 function _onInput(ev) {
   const t = ev.target;
   if (t.dataset.draft) _drafts[t.dataset.draft] = t.value;
+  if (t.dataset.draft && t.dataset.draft.startsWith('text:')) {
+    // The page is not drawn again while someone types (the caret would be
+    // lost), so the Save button is switched on here, as soon as the text
+    // differs from what is saved.
+    const sid = t.dataset.draft.slice('text:'.length);
+    const saved = ((_project.sections || {})[sid] || {}).text;
+    const save = [..._el.querySelectorAll('[data-act="save-text"]')].find(b => b.dataset.sid === sid);
+    if (save) save.disabled = !!_busy || t.value === saved;
+  }
   if (t.dataset.of && t.dataset.of !== 'include' && _outline) {
     const row = _outline[Number(t.dataset.oi)];
     if (row) row[t.dataset.of] = t.dataset.of === 'points' ? pointsFromText(t.value) : t.value;
@@ -129,6 +147,7 @@ function _onChange(ev) {
     patch[t.dataset.field] = t.type === 'checkbox' ? t.checked : t.value;
     return _run('Saving', () => api.updatePaperProject(_pid(), { [t.dataset.item]: [patch] }), { keepDrafts: true });
   }
+  if (t.dataset.pin) return _pin(t.dataset.sid, t.dataset.pin, t.checked);
   if (t.id === 'chart-table') { _drafts.chartTable = t.value; delete _drafts.chartX; _render(); }
   return null;
 }
@@ -141,8 +160,13 @@ async function _onClick(ev) {
   if (act === 'tab') {
     _tab = btn.dataset.tab;
     _render();
+    if (_tab === 'write' && _library === null) return _loadLibrary();
     return _tab === 'paper' ? _loadPaper() : null;
   }
+  if (act === 'fix-all') return _fixAll();
+  if (act === 'find-papers') return _findPapers();
+  if (act === 'add-found') return _addFound(btn.dataset.target);
+  if (act === 'make-draft') return ensureActiveResearch(() => _makeDraft());
   if (act === 'new') return ensureActiveResearch(() => _create());
   if (act === 'save-idea') return _saveIdea();
   if (act === 'tables') {
@@ -252,8 +276,11 @@ async function _saveIdea() {
   const ok = await _run('Saving', () => api.updatePaperProject(_pid(), {
     title: _d('title', p.title), idea: _d('idea', p.idea),
     venue: _d('venue', p.venue), results_folder: _d('results_folder', p.results_folder),
+    authors: _d('authors', p.authors), latex_style: _d('latex_style', p.latex_style),
   }), { keepDrafts: true });
-  if (ok) for (const k of ['title', 'idea', 'venue', 'results_folder']) delete _drafts[k];
+  if (ok) {
+    for (const k of ['title', 'idea', 'venue', 'results_folder', 'authors', 'latex_style']) delete _drafts[k];
+  }
   return ok;
 }
 
@@ -281,6 +308,87 @@ async function _writeAll() {
     }
   }
   showToast(`${ids.length} section${ids.length === 1 ? '' : 's'} written. Read the checks on each.`, 'success');
+}
+
+async function _loadLibrary() {
+  if (!_project) return;
+  try {
+    const data = await api.getPaperLibrary(_pid());
+    _library = data.papers || [];
+    _copies = data.earlier_draft_copies || [];
+  } catch (err) {
+    _library = [];
+    _error = `Your library could not be listed: ${err.message}`;
+  }
+  _render();
+}
+
+/** Tick or untick a library paper for one section. Saved with the outline at once. */
+function _pin(sid, paperId, on) {
+  _openPickers.add(sid);
+  const rows = (_outline || _project.outline || []).map(s => (
+    s.id === sid ? { ...s, papers: togglePinned(s.papers, paperId, on) } : s));
+  return _run('Saving', () => api.updatePaperProject(_pid(), { outline: rows }), { keepDrafts: true });
+}
+
+/** Revise each flagged section once. The server keeps a revision only when it has fewer problems. */
+async function _fixAll() {
+  const ids = fixPlan(_project).ids;
+  const titles = Object.fromEntries(_project.outline.map(s => [s.id, s.title]));
+  let kept = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const ok = await _run(`Fixing ${titles[ids[i]]} (${i + 1} of ${ids.length})`,
+      () => api.fixPaperSection(_pid(), ids[i]), { keepDrafts: true });
+    if (!_el) return;
+    if (!ok) {
+      _error = `Stopped at ${titles[ids[i]]}: ${_error} ${kept} of ${i} revisions were kept.`;
+      _render();
+      return;
+    }
+    const fix = ((_project.sections || {})[ids[i]] || {}).last_fix;
+    if (fix && fix.kept) kept += 1;
+  }
+  showToast(`${kept} of ${ids.length} revisions were kept. The others had no fewer problems, so the earlier text stays.`,
+    kept ? 'success' : 'info');
+}
+
+/** Search the public catalogues. Only the words in the box are sent. */
+async function _findPapers() {
+  const q = (_d('findWords', _project.title) || '').trim();
+  if (!q) { _error = 'Type the words to search for first.'; return _render(); }
+  const added = _found ? _found.added : [];
+  await _run('Searching the public catalogues', async () => {
+    const data = await api.discover({ q, limit: 8 });
+    _found = { results: data.results || [], error: data.error || '', added, q };
+  }, { keepDrafts: true });
+  return null;
+}
+
+async function _addFound(target) {
+  if (!target) return null;
+  const ok = await _run('Adding the paper to your library', () => api.addPaper(target), { keepDrafts: true });
+  if (ok && _found) {
+    _found.added = [..._found.added, target];
+    _render();
+    _loadLibrary();
+    showToast('Added. It is read in the background and can be cited once the Library shows it as read.', 'success');
+  }
+  return null;
+}
+
+async function _makeDraft() {
+  const ok = await _run('Making this paper your draft', async () => {
+    const r = await api.makePaperDraft(_pid());
+    _handoff = r;
+    if (r.project) _project = r.project;
+    // The rest of the Lab (the header, the Draft and Agents pages) reads the
+    // draft from the shared state: load it again so they show this paper.
+    try {
+      const [lab, papers] = await Promise.all([api.getLab(), api.getPapers()]);
+      store.resetFromSnapshot({ lab, papers });
+    } catch { store.setDraft(r.paper_id); }
+  }, { keepDrafts: true });
+  return ok;
 }
 
 async function _loadPaper() {
@@ -393,6 +501,11 @@ function _ideaHtml() {
       <textarea id="paper-idea" class="paper-textarea" rows="9" data-draft="idea">${e(_d('idea', p.idea))}</textarea>
       <label class="paper-label" for="paper-venue">Target venue (optional)</label>
       <input id="paper-venue" class="add-input paper-wide" data-draft="venue" placeholder="For example: ACL, NeurIPS, ICLR" value="${e(_d('venue', p.venue))}">
+      <label class="paper-label" for="paper-authors">Authors (optional)</label>
+      <input id="paper-authors" class="add-input paper-wide" data-draft="authors" placeholder="Names as they should appear, separated by commas" value="${e(_d('authors', p.authors))}">
+      <label class="paper-label" for="paper-style">LaTeX style of the venue (optional)</label>
+      <p class="muted paper-hint">The name of the venue's style file without .sty, for example neurips_2026. The exported LaTeX then loads it. The file itself comes from the venue: put it beside paper.tex.</p>
+      <input id="paper-style" class="add-input paper-wide" data-draft="latex_style" placeholder="For example: neurips_2026" value="${e(_d('latex_style', p.latex_style))}">
       <label class="paper-label" for="paper-results">Folder with your results (optional)</label>
       <p class="muted paper-hint">A folder on this computer with your result files (.csv, .tsv, .json, .jsonl, .md) and logs. Tables are read from it, and every number in the paper is looked up in it. Nothing in it is sent anywhere.</p>
       <input id="paper-results" class="add-input paper-wide" data-draft="results_folder" placeholder="The full path of the folder" value="${e(_d('results_folder', p.results_folder))}">
@@ -549,18 +662,25 @@ function _sectionCheckHtml(section) {
   }).join('');
   const nums = (check.numbers || []).map(n => {
     const st = numberStatus(n.status);
-    const where = n.where ? ` <span class="muted">(${e(n.where)})</span>` : '';
-    return `<li><span class="paper-pill paper-pill--${e(st.tone)}">${e(st.label)}</span> ${e(n.text)}${where} <span class="muted">&ldquo;${e(n.context)}&rdquo;</span></li>`;
+    const place = numberPlace(n);
+    const where = place ? ` <span class="muted">(${e(place)})</span>` : '';
+    const hint = wordingNote(n);
+    const wording = hint ? `<p class="paper-hint paper-warn">${e(hint)}</p>` : '';
+    return `<li><span class="paper-pill paper-pill--${e(st.tone)}">${e(st.label)}</span> ${e(n.text)}${where} <span class="muted">&ldquo;${e(n.context)}&rdquo;</span>${wording}</li>`;
   }).join('');
   const offered = (section.sources || []).map(s => {
     const cut = s.shortened ? ' <span class="muted">(shortened to fit)</span>' : '';
-    return `<li>[S${e(String(s.n))}] ${e(s.title)} · ${e(s.section)}${cut}</li>`;
+    const how = sourceNote(s);
+    const mark = how ? ` <span class="muted">(${e(how)})</span>` : '';
+    return `<li>[S${e(String(s.n))}] ${e(s.title)} · ${e(s.section)}${cut}${mark}</li>`;
   }).join('');
+  const matched = retrievalLine(section.sources);
+  const retrieval = matched ? `<p class="muted paper-hint">${e(matched)}</p>` : '';
   const citesHtml = cites ? `<ul class="paper-plain">${cites}</ul>` : '<p class="muted paper-hint">This section cites nothing.</p>';
   const numsHtml = nums ? `<ul class="paper-plain">${nums}</ul>`
     : '<p class="muted paper-hint">No number here was long enough to look up (a decimal point or percent sign, and three digits).</p>';
   const offeredHtml = offered ? `<ul class="paper-plain">${offered}</ul>`
-    : '<p class="muted paper-hint">No passage in your library matched this section, so it was written without sources.</p>';
+    : '<p class="muted paper-hint">No passage in your library matched this section, so it was written without sources. Choose papers under "Papers to draw on" and write it again to give it some.</p>';
   const note = check.note ? `<p class="paper-error">${e(check.note)}</p>` : '';
   return `
     <details class="paper-checks">
@@ -569,7 +689,31 @@ function _sectionCheckHtml(section) {
       <h4>Numbers</h4>${numsHtml}
       ${note}
       <h4>Passages the model was given</h4>${offeredHtml}
+      ${retrieval}
     </details>`;
+}
+
+function _pickerHtml(s) {
+  const chosen = s.papers || [];
+  let list = '<p class="muted paper-hint">Loading your library…</p>';
+  if (_library && !_library.length) {
+    list = '<p class="muted paper-hint">Your library has no paper to cite yet. Add papers on the Library page, or find some above.</p>';
+  } else if (_library) {
+    const rows = pickerModel(_library, chosen).map(r => {
+      const note = r.note ? ` <span class="muted">(${e(r.note)})</span>` : '';
+      return `<li><label><input type="checkbox" data-pin="${e(r.paper_id)}" data-sid="${e(s.id)}"${_chk(r.checked)}${r.disabled || _busy ? ' disabled' : ''}> ${e(r.label)}</label>${note}</li>`;
+    }).join('');
+    const left = leftOutLine(_copies);
+    const copies = left ? `<p class="muted paper-hint">${e(left)}</p>` : '';
+    list = `<ul class="paper-plain paper-pins">${rows}</ul>${copies}`;
+  }
+  const open = _openPickers.has(s.id) ? ' open' : '';
+  return `
+        <details class="paper-checks"${open}>
+          <summary>Papers to draw on (${e(String(chosen.length))} chosen)</summary>
+          <p class="muted paper-hint">The writer is given the passages of your library that match this section. Tick a paper to make sure one of its passages is among them, up to 8. It applies the next time the section is written.</p>
+          ${list}
+        </details>`;
 }
 
 function _sectionCardHtml(s) {
@@ -595,6 +739,8 @@ function _sectionCardHtml(s) {
           <input class="add-input paper-caption" data-draft="${e(askKey)}" aria-label="What to change" placeholder="What to change (optional). The problems found are always passed on." value="${e(_d(askKey, ''))}">
           <button class="btn btn-secondary btn-sm" data-act="revise" data-sid="${sid}"${_dis()}>Revise</button>
         </div>${_sectionCheckHtml(section)}` : '';
+  const fixed = lastFixLine(section);
+  const fixLine = fixed ? `<p class="muted paper-hint">${e(fixed)}</p>` : '';
   return `
       <li class="paper-item paper-section">
         <div class="paper-item-head">
@@ -602,17 +748,33 @@ function _sectionCardHtml(s) {
           <span class="paper-pill paper-pill--${e(st.tone)}">${e(st.label)}</span>
         </div>
         ${head}
+        ${fixLine}
         ${area}
         <div class="paper-actions">
           <button class="btn ${has ? 'btn-secondary' : 'btn-accent'} btn-sm" data-act="write" data-sid="${sid}"${_dis()}>${has ? 'Write again' : 'Write this section'}</button>
           ${saveBtn}
           ${undoBtn}
-        </div>${revise}
+        </div>${revise}${_pickerHtml(s)}
       </li>`;
+}
+
+function _foundHtml() {
+  if (!_found) return '';
+  if (_found.error) return `<p class="paper-error">${e(_found.error)}</p>`;
+  const rows = foundModel(_found.results, _found.added).map(r => {
+    let state = '<span class="muted">Nothing to add it by</span>';
+    if (r.inLibrary) state = '<span class="paper-pill paper-pill--ok">In your library</span>';
+    else if (r.added) state = '<span class="paper-pill paper-pill--ok">Added</span>';
+    else if (r.target) state = `<button class="btn btn-secondary btn-sm" data-act="add-found" data-target="${e(r.target)}"${_dis()}>Add to library</button>`;
+    return `<li><b>${e(r.title)}</b> <span class="muted">${e(r.meta)}</span> ${state}</li>`;
+  }).join('');
+  if (!rows) return `<p class="muted paper-hint">The catalogues returned nothing for “${e(_found.q)}”. That is not the same as there being no such paper: try other words.</p>`;
+  return `<ul class="paper-plain paper-found">${rows}</ul>`;
 }
 
 function _writeHtml() {
   const plan = writeAllPlan(_project);
+  const fix = fixPlan(_project);
   const cards = (_project.outline || []).filter(s => s.include !== false).map(_sectionCardHtml).join('');
   return `
     <div class="paper-card">
@@ -621,6 +783,20 @@ function _writeHtml() {
         <button class="btn btn-accent" data-act="write-all"${_busy || plan.n === 0 ? ' disabled' : ''}>Write all unwritten sections</button>
         <span class="muted">${e(plan.line)}</span>
       </div>
+      <div class="paper-actions">
+        <button class="btn btn-secondary" data-act="fix-all"${_busy || fix.n === 0 ? ' disabled' : ''}>Fix flagged sections</button>
+        <span class="muted">${e(fix.line)}</span>
+      </div>
+    </div>
+    <div class="paper-card">
+      <h3>Find papers to cite</h3>
+      <p class="muted paper-hint">The writer can only cite papers in your library. Search the public catalogues for more, and add the ones you want.</p>
+      <div class="paper-actions">
+        <input class="add-input paper-caption" data-draft="findWords" aria-label="Words to search for" placeholder="Words to search for" value="${e(_d('findWords', _project.title))}">
+        <button class="btn btn-secondary btn-sm" data-act="find-papers"${_dis()}>Search</button>
+        <span class="paper-cost">Free. Sends only the words in this box to public catalogues. No model.</span>
+      </div>
+      ${_foundHtml()}
     </div>
     <ul class="paper-list">${cards}</ul>`;
 }
@@ -674,6 +850,9 @@ function _checkHtml() {
 function _paperHtml() {
   if (!_paper) return '<div class="paper-card"><p class="muted">Putting the paper together…</p></div>';
   const line = paperStatsLine(_paper.stats);
+  const done = handoffLine(_handoff || _project.handoff);
+  const handoffHtml = done
+    ? `<p class="paper-hint">${e(done)} <a href="#/agents">Open the Agents page</a> to run the checks.</p>` : '';
   const figs = Object.keys(_paper.figures || {}).map(id =>
     `<button class="btn btn-secondary btn-sm" data-act="download" data-what="figure" data-id="${e(id)}">${e(id)}.svg</button>`).join('');
   return `
@@ -687,6 +866,14 @@ function _paperHtml() {
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="bibtex"${_paper.bibtex ? '' : ' disabled'}>Download references (.bib)</button>
         ${figs}
       </div>
+    </div>
+    <div class="paper-card">
+      <h3>Check it with the agents</h3>
+      <p class="muted paper-hint">Saves this paper to your library and makes it your draft, so the Agents page can run its checks on it: references, statistics, reproducibility, venue rules, and more. A draft you already have stays in your library, but is no longer the draft. You can do this again after you change the paper.</p>
+      <div class="paper-actions">
+        <button class="btn btn-secondary" data-act="make-draft"${_dis()}>Make this paper my draft</button>${_free('Runs on this computer. No model, no network.')}
+      </div>
+      ${handoffHtml}
     </div>
     <article class="paper-preview">${blocksHtml(_paper.blocks, e)}</article>`;
 }

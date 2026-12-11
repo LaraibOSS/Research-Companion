@@ -89,7 +89,10 @@ export function pathFacts(input) {
 
   const draft = draftId ? (all.find(p => p.paper_id === draftId) || null) : null;
   const library = all.filter(p => p.paper_id !== draftId && !p.is_draft);
-  const read = library.filter(p => p.status === 'done' && p.parse_source !== 'scaffold').length;
+  // A scaffolded outline and a paper the paper writer handed over are text
+  // this tool made. Both are reported "done" and neither was read.
+  const read = library.filter(p => p.status === 'done' && p.parse_source !== 'scaffold'
+    && p.parse_source !== 'paper-writer').length;
   const failed = library.filter(p => p.status === 'failed').length;
   const unread = library.length - read - failed;
 

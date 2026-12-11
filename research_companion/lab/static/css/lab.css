@@ -7977,6 +7977,12 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-cost--paid { color: var(--color-warn); }
 .paper-pill { display: inline-block; font-size: var(--text-xs); font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 .paper-pill--ok { color: var(--color-ok); }
+.paper-warn { color: var(--color-warn, #d29922); margin: 2px 0 0; }
+.paper-pins { list-style: none; padding-left: 0; max-height: 220px; overflow-y: auto; }
+.paper-pins label { font-size: var(--text-base); }
+.paper-found li { margin-bottom: var(--space-2); }
+.paper-card a:not(.btn) { color: var(--color-accent); }
+.paper-preview .paper-byline { text-align: center; margin: -12px 0 24px; color: #1c1d21; }
 .paper-pill--warn { color: var(--color-warn); }
 .paper-pill--muted { color: var(--color-muted); }
 .paper-counts { margin: 0 0 var(--space-2); font-size: var(--text-base); color: var(--color-fg); }
