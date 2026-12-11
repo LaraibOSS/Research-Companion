@@ -23,6 +23,11 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
 
 
 def _ingest(d: dict) -> str:
+    if d.get("not_read_by_model"):
+        # Written by the paper writer: its text is there, a model's summary
+        # of it is not. Saying "Read the paper" would claim a step not done.
+        return ("Loaded the paper's text. No model has read it, so the checks that read the "
+                "text can run, and the ones that search by its ideas use its title only.")
     return f"Read the paper. Your library graph now has {_plural(_n(d.get('graph_nodes')), 'node')}."
 
 

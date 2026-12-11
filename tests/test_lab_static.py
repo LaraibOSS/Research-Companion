@@ -4321,6 +4321,10 @@ def test_paper_view_escapes_what_it_renders():
         "nums", "offered", "citesHtml", "numsHtml", "offeredHtml", "note", "area", "saveBtn",
         "undoBtn", "revise", "cards", "items", "figs", "sid", "i",
         "changed", "suggestion", "use", "concerns", "reviewList",
+        # Added with the paper picker, the search, the fixes and the hand-off.
+        "wording", "mark", "retrieval", "fixLine", "state", "handoffHtml", "copies", "open",
+        "_pickerHtml(s)", "_foundHtml()", "r.disabled || _busy ? ' disabled' : ''",
+        "_busy || fix.n === 0 ? ' disabled' : ''",
         "c.section ? e(c.section) : 'No section of the paper was named'",
         "model ? 'Ask again' : 'Ask for a reviewer\\'s read'",
         "_dis()", "_chartFormHtml()", "_sectionCheckHtml(section)",
@@ -4338,6 +4342,17 @@ def test_paper_view_escapes_what_it_renders():
         if expr.startswith(("tables.map(", "skipped.map(", "r.map(", "r.items.map(")):
             continue
         raise AssertionError(f"unescaped interpolation in views/paper.js: ${{{expr}}}")
+
+
+def test_paper_view_switches_save_on_while_the_author_types():
+    """Seen in the browser: typing an edit left "Save my edit and check it"
+    switched off, because the button's state was only set when the page was
+    drawn and typing does not draw it again. An edit could not be saved."""
+    src = (STATIC_DIR / "js" / "views" / "paper.js").read_text(encoding="utf-8")
+    handler = src[src.index("function _onInput"):src.index("function _onChange")]
+    assert "startsWith('text:')" in handler
+    assert "save.disabled = !!_busy || t.value === saved" in handler
+    assert "_render()" not in handler, "drawing the page again while typing loses the caret"
 
 
 def test_paper_view_uses_button_classes_the_stylesheet_defines():

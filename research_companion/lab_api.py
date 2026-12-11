@@ -652,7 +652,8 @@ def _build_paper_summary(meta, *, failures: dict, draft_id, prompt_sha: str) -> 
     # text + sections but no extraction — it never runs the ingest pipeline, so
     # the extraction check above leaves it "pending" forever. It is nonetheless a
     # ready, usable draft: report it done. (Real papers are unaffected.)
-    if status == "pending" and getattr(meta, "parse_source", "") == "scaffold":
+    # The same holds for a paper handed over by the paper writer.
+    if status == "pending" and getattr(meta, "parse_source", "") in ("scaffold", "paper-writer"):
         status = "done"
 
     strength_payload = store.load_strength(paper_id)
@@ -3689,7 +3690,8 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
 
     _paper_api.register(app, resolve_llm=lambda: _resolve_llm(json_mode=True),
                         model_ready=_llm_provider_configured,
-                        require_workspace=require_active_workspace)
+                        require_workspace=require_active_workspace,
+                        apply_draft=_apply_draft)
 
     # -----------------------------------------------------------------
     # POST /api/compare

@@ -6,6 +6,8 @@
  * Testable with node --test (tests/js/paperHelpers.test.mjs).
  */
 
+import { addTargetFor } from './discoverHelpers.js';
+
 export const TABS = Object.freeze([
   { key: 'idea', label: '1. Idea' },
   { key: 'evidence', label: '2. Tables and figures' },
@@ -36,7 +38,8 @@ export function sectionStatus(section) {
                   edited: 'Edited by you' }[section.status] || 'Written';
   const c = (section.check && section.check.counts) || {};
   const todos = (section.check && section.check.todos) || 0;
-  const open = (c.citations || 0) - (c.citations_verified || 0) + (c.numbers_not_found || 0) + todos;
+  const open = (c.citations || 0) - (c.citations_verified || 0) + (c.numbers_not_found || 0)
+    + (c.numbers_wording_to_check || 0) + todos;
   return { label, tone: open > 0 ? 'warn' : 'ok' };
 }
 
@@ -56,6 +59,9 @@ export function sectionCountsLine(section) {
     parts.push(c.numbers_not_found
       ? `${c.numbers_not_found} of ${plural(c.numbers, 'number')} not found in your results`
       : `${plural(c.numbers, 'number')} found`);
+  }
+  if (c.numbers_wording_to_check) {
+    parts.push(`${plural(c.numbers_wording_to_check, 'number')} whose sentence to read again`);
   }
   if (check.todos) parts.push(`${check.todos} TODO for you`);
   if (check.markers_removed && check.markers_removed.length) {
@@ -83,6 +89,146 @@ const NUMBER_STATUS = {
 
 export function numberStatus(status) {
   return NUMBER_STATUS[status] || { label: 'Not checked', tone: 'muted' };
+}
+
+/**
+ * Where a number was found. For a number in one of the tables: the table,
+ * the column and the row, so the reader can see what it measures.
+ */
+export function numberPlace(n) {
+  const x = n || {};
+  if (!x.table) return x.where || '';
+  const parts = [`table “${x.table}”`];
+  if (x.column) parts.push(`column “${x.column}”`);
+  if (x.row) parts.push(`row “${x.row}”`);
+  return parts.join(', ');
+}
+
+/**
+ * A note for a number that is in a table while its sentence does not name
+ * the table's column. It asks the reader to look; it does not say the
+ * sentence is wrong. '' when there is nothing to say.
+ */
+export function wordingNote(n) {
+  if (!n || n.wording !== 'check') return '';
+  return `This value is in the column “${n.column}”, and the sentence does not use that word. `
+    + 'Read the sentence again: it may describe a different quantity.';
+}
+
+/** How a passage came to be offered to the model. '' for one the search found. */
+export function sourceNote(source) {
+  const s = source || {};
+  if (!s.pinned) return '';
+  return s.matched === false ? 'chosen by you; the search did not find it' : 'chosen by you';
+}
+
+/** How the passages of a section were matched. '' when it was not recorded. */
+export function retrievalLine(sources) {
+  const mode = ((Array.isArray(sources) ? sources : []).find(s => s && s.mode) || {}).mode;
+  if (mode === 'hybrid') return 'Passages were matched by their words and by their meaning.';
+  if (mode === 'bm25') {
+    return 'Passages were matched by their words only, so a paper that says the same thing '
+      + 'in other words can be missed. Choose it under "Papers to draw on" to include it.';
+  }
+  return '';
+}
+
+export const MAX_PINNED = 8;
+
+/** The library as tick boxes for one section. A paper with no text cannot be cited. */
+export function pickerModel(library, chosen) {
+  const picked = new Set(Array.isArray(chosen) ? chosen : []);
+  const full = picked.size >= MAX_PINNED;
+  return (Array.isArray(library) ? library : []).filter(p => p && p.paper_id).map(p => {
+    const checked = picked.has(p.paper_id);
+    return {
+      paper_id: p.paper_id,
+      label: p.year ? `${p.title} (${p.year})` : String(p.title || p.paper_id),
+      checked,
+      disabled: !p.has_text || (full && !checked),
+      note: !p.has_text ? 'details only: it has no text to quote' : '',
+    };
+  });
+}
+
+/** Why a paper of the library is missing from the tick boxes. '' when none is. */
+export function leftOutLine(titles) {
+  const list = (Array.isArray(titles) ? titles : []).filter(Boolean);
+  if (!list.length) return '';
+  return `Not listed: ${list.map(t => `“${t}”`).join(', ')}. `
+    + `${list.length === 1 ? 'It was your draft before, or has' : 'They were your draft before, or have'} `
+    + "your draft's title, so the writer takes "
+    + `${list.length === 1 ? 'it for an earlier copy' : 'them for earlier copies'} of your draft and does not cite ${list.length === 1 ? 'it' : 'them'}.`;
+}
+
+/** The chosen papers after one box is ticked or unticked. Never more than MAX_PINNED. */
+export function togglePinned(chosen, paperId, on) {
+  const list = (Array.isArray(chosen) ? chosen : []).filter(id => id !== paperId);
+  if (on && list.length < MAX_PINNED) list.push(paperId);
+  return list;
+}
+
+/**
+ * Which sections "Fix flagged sections" would revise, and what it costs. The
+ * server lists them (project.to_fix): ticked, written, with a problem a
+ * revision could fix.
+ */
+export function fixPlan(project) {
+  const ids = (project && Array.isArray(project.to_fix)) ? project.to_fix : [];
+  const n = ids.length;
+  return {
+    ids,
+    n,
+    line: n === 0
+      ? 'No written section has a problem the check found.'
+      : `${plural(n, 'section')} with a problem: ${plural(n, 'model call')}, one per section. `
+        + 'A revision is kept only when the check finds fewer problems in it.',
+  };
+}
+
+/** What happened to the last automatic fix of a section. '' when there was none. */
+export function lastFixLine(section) {
+  const f = section && section.last_fix;
+  if (!f) return '';
+  return f.kept
+    ? `The last fix was kept: ${plural(f.before, 'problem')} before, ${f.after} after.`
+    : `The last fix was not kept: it had ${plural(f.after, 'problem')} and this text has ${f.before}. `
+      + 'This is the earlier text.';
+}
+
+/**
+ * Papers found in the public catalogues, as rows for the Paper page. Plain
+ * text throughout: the page escapes it. A result with nothing to add it by
+ * is still listed, without an Add button.
+ */
+export function foundModel(results, added) {
+  const done = new Set(Array.isArray(added) ? added : []);
+  return (Array.isArray(results) ? results : []).filter(r => r && typeof r === 'object').map(r => {
+    const authors = Array.isArray(r.authors) ? r.authors.filter(a => typeof a === 'string' && a) : [];
+    const who = authors.length > 3 ? `${authors.slice(0, 3).join(', ')} et al.` : authors.join(', ');
+    const target = addTargetFor(r);
+    return {
+      title: String(r.title || 'Untitled'),
+      meta: [who, r.year, r.venue].filter(Boolean).join(' · '),
+      target,
+      inLibrary: r.in_library === true,
+      added: done.has(target),
+    };
+  });
+}
+
+/** What to say after the paper was handed to the Draft page. */
+export function handoffLine(result) {
+  const r = result || {};
+  if (!r.paper_id) return '';
+  const parts = [`This paper is now your draft (${plural(r.sections_written || 0, 'section')}, `
+    + `${plural(r.words || 0, 'word')}).`];
+  const missing = (r.sections_missing || []).length;
+  if (missing) parts.push(`${plural(missing, 'ticked section')} not written yet ${missing === 1 ? 'is' : 'are'} left out.`);
+  if (r.replaced && r.replaced.title) {
+    parts.push(`It replaced “${r.replaced.title}” as the draft; that paper is still in your library.`);
+  }
+  return parts.join(' ');
 }
 
 /**
@@ -151,6 +297,7 @@ export function blocksHtml(blocks, esc) {
   for (const b of (Array.isArray(blocks) ? blocks : [])) {
     if (!b || typeof b !== 'object') continue;
     if (b.type === 'title') out.push(`<h1 class="paper-title">${esc(b.text || '')}</h1>`);
+    else if (b.type === 'byline') out.push(`<p class="paper-byline">${esc(b.text || '')}</p>`);
     else if (b.type === 'heading') out.push(`<h2 class="paper-heading">${esc(b.text || '')}</h2>`);
     else if (b.type === 'paragraph') out.push(`<p class="paper-para">${esc(b.text || '')}</p>`);
     else if (b.type === 'missing') out.push(`<p class="paper-missing">${esc(b.text || '')}</p>`);

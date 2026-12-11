@@ -14,7 +14,12 @@ VERSION = 1
 _ID_RE = re.compile(r"^pp-[0-9a-f]{10}$")
 
 #: Fields a caller may set directly. Everything else is written by a step.
-EDITABLE = ("title", "idea", "venue", "results_folder")
+EDITABLE = ("title", "idea", "venue", "results_folder", "authors", "latex_style")
+#: ``parse_source`` of the library record a paper project is handed to the
+#: Draft page as. It marks text this tool wrote, not a paper that was read.
+HANDOFF_SOURCE = "paper-writer"
+#: A LaTeX style is named, never a path: the name goes into \usepackage.
+LATEX_STYLE_RE = re.compile(r"^[A-Za-z0-9_\-]{1,40}$")
 
 
 class ProjectError(ValueError):
@@ -52,6 +57,8 @@ def new_project(title: str, idea: str = "", *, venue: str = "", results_folder: 
         "idea": (idea or "").strip(),
         "venue": (venue or "").strip(),
         "results_folder": (results_folder or "").strip(),
+        "authors": "",
+        "latex_style": "",
         "created_at": created,
         "updated_at": created,
         "outline": [],

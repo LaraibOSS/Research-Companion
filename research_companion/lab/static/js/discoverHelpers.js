@@ -77,6 +77,9 @@ function _addTarget(r) {
   return typeof r.url === 'string' ? r.url : '';
 }
 
+/** The same target, for another page that lists search results (the Paper page). */
+export const addTargetFor = (r) => _addTarget((r && typeof r === 'object') ? r : {});
+
 const _ABSTRACT_MAX = 240;
 
 function _shortAbstract(abstract) {

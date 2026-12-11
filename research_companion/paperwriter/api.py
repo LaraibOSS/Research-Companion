@@ -10,15 +10,29 @@ from __future__ import annotations
 import asyncio
 import io
 import zipfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from research_companion.paperwriter import figures, outline, project, review, reviewer, tables, write
+from research_companion import store
+from research_companion.paperwriter import (
+    figures,
+    handoff,
+    outline,
+    project,
+    review,
+    reviewer,
+    tables,
+    write,
+)
 from research_companion.paperwriter.assemble import assemble
 from research_companion.prompts import PAPER_SECTION_KINDS, format_paper_diagram_prompt
+
+#: Papers a researcher may choose for one section. Each gives one passage,
+#: and a section is shown at most ``write.K_SOURCES`` passages.
+MAX_PINNED = write.K_SOURCES
 
 NO_MODEL = ("No model is set up. Add a key, or a local model, in Settings. "
             "Tables, figures, the standard outline, the preview and the check need none.")
@@ -36,6 +50,8 @@ class _UpdateBody(BaseModel):
     idea: str | None = None
     venue: str | None = None
     results_folder: str | None = None
+    authors: str | None = None
+    latex_style: str | None = None
     outline: list[dict] | None = None
     tables: list[dict] | None = None
     figures: list[dict] | None = None
@@ -59,6 +75,7 @@ class _SectionBody(BaseModel):
     section_id: str = ""
     instruction: str = ""
     text: str = ""
+    only_if_better: bool = False
 
 
 class _RemoveBody(BaseModel):
@@ -73,6 +90,7 @@ def public(p: dict) -> dict:
                                for src in s.get("sources") or []]}
         for sid, s in (p.get("sections") or {}).items()}
     out["section_kinds"] = list(PAPER_SECTION_KINDS)
+    out["to_fix"] = write.sections_to_fix(p)
     return out
 
 
@@ -90,8 +108,10 @@ def _clean_outline(items: list[dict]) -> list[dict]:
         if not sid or any(o["id"] == sid for o in out):
             sid = project.next_id(out + [i for i in items if isinstance(i, dict)], "sec")
         points = [str(x).strip() for x in raw.get("points") or [] if str(x).strip()]
+        papers = list(dict.fromkeys(str(x) for x in raw.get("papers") or [] if str(x).strip()))
         out.append({"id": sid, "kind": kind, "title": title,
-                    "points": points[:outline.MAX_POINTS], "include": bool(raw.get("include", True))})
+                    "points": points[:outline.MAX_POINTS], "include": bool(raw.get("include", True)),
+                    "papers": papers[:MAX_PINNED]})
     return out
 
 
@@ -100,7 +120,7 @@ README = """This folder was assembled by Research Companion. It is a draft for y
 {warning}
 
 paper.tex    the paper in LaTeX. It compiles as it is: pdflatex, bibtex, pdflatex, pdflatex.
-refs.bib     the references the paper cites.
+{style}refs.bib     the references the paper cites.
 paper.md     the same paper in Markdown.
 figures/     each figure as SVG. LaTeX cannot read SVG: convert a figure to PDF with the
              same name (figures/fig-1.pdf) and it appears in the paper. Until then the
@@ -112,7 +132,12 @@ def paper_zip(paper: dict) -> bytes:
     """The assembled *paper* as the bytes of a zip file."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("README.txt", README.format(warning=paper.get("warning", "")))
+        style = paper.get("latex_style", "")
+        z.writestr("README.txt", README.format(
+            warning=paper.get("warning", ""),
+            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
+                   "             That file comes from the venue; it is not in this folder.\n"
+                   if style else "")))
         z.writestr("paper.tex", paper.get("latex", ""))
         z.writestr("paper.md", paper.get("markdown", ""))
         z.writestr("refs.bib", paper.get("bibtex", ""))
@@ -122,7 +147,8 @@ def paper_zip(paper: dict) -> bytes:
 
 
 def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
-             model_ready: Callable[[], bool], require_workspace: Callable[[], None]) -> None:
+             model_ready: Callable[[], bool], require_workspace: Callable[[], None],
+             apply_draft: Callable[[str], Awaitable[None]] | None = None) -> None:
     needs_workspace = [Depends(require_workspace)]
 
     def load(pid: str) -> dict:
@@ -183,6 +209,10 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
                 p[field] = value.strip()
         if not p["title"]:
             raise HTTPException(status_code=400, detail="A paper project needs a title.")
+        if p.get("latex_style") and not project.LATEX_STYLE_RE.match(p["latex_style"]):
+            raise HTTPException(
+                status_code=400,
+                detail="Give the style's name only, without .sty or a folder: for example neurips_2026.")
         if body.outline is not None:
             p["outline"] = _clean_outline(body.outline)
         section_ids = {s["id"] for s in p["outline"]}
@@ -303,9 +333,50 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
     async def revise_paper_section(pid: str, body: _SectionBody) -> dict:
         """Revise one section with ONE model call, then check it."""
         p = load(pid)
-        await call(write.revise_section, p, body.section_id, body.instruction, model())
+
+        def run(llm):
+            return write.revise_section(p, body.section_id, body.instruction, llm,
+                                        only_if_better=body.only_if_better)
+
+        await call(run, model())
         project.save_project(p)
         return public(p)
+
+    @app.get("/api/paper-projects/{pid}/library")
+    async def get_paper_library(pid: str) -> dict:
+        """The library papers a section of this paper may draw on. Read-only."""
+        load(pid)
+
+        def run() -> dict:
+            papers = [{"paper_id": m.paper_id, "title": m.title, "year": m.year,
+                       "has_text": bool(store.load_text(m.paper_id))}
+                      for m in write.citable_papers()]
+            # Said, not hidden: the page tells the researcher these are left out.
+            return {"papers": papers,
+                    "earlier_draft_copies": [m.title for m in write.earlier_draft_copies()]}
+
+        return await asyncio.to_thread(run)
+
+    @app.post("/api/paper-projects/{pid}/make-draft", dependencies=needs_workspace)
+    async def make_paper_draft(pid: str) -> dict:
+        """Save the assembled paper to the library and make it the draft, so
+        the Agents page can check it. No model, no network."""
+        p = load(pid)
+        if apply_draft is None:
+            raise HTTPException(status_code=501, detail="Setting a draft is not available here.")
+        before = store.get_draft_paper_id()
+        try:
+            saved = await asyncio.to_thread(handoff.save_as_draft, p)
+        except handoff.HandoffError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        replaced = None
+        if before and before != saved["paper_id"]:
+            meta = store.PaperMetadata.load(before)
+            replaced = {"paper_id": before, "title": meta.title if meta else before}
+        await apply_draft(saved["paper_id"])
+        p["handoff"] = {**saved, "at": write._now(), "replaced": replaced}
+        project.save_project(p)
+        return {**saved, "replaced": replaced, "project": public(p)}
 
     @app.post("/api/paper-projects/{pid}/section-text", dependencies=needs_workspace)
     async def set_paper_section_text(pid: str, body: _SectionBody) -> dict:

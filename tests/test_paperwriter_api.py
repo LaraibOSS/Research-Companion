@@ -222,7 +222,7 @@ def test_the_assembled_paper_is_read_only_and_the_check_keeps_the_text(lab):
     client.post(f"/api/paper-projects/{pid}/write", json={"section_id": "sec-2"})
     saved = project.load_project(pid)["updated_at"]
     paper = client.get(f"/api/paper-projects/{pid}/paper").json()
-    assert paper["references"][0]["text"] == "Ada Lovelace. (2024). Looped Transformers."
+    assert paper["references"][0]["text"] == "Ada Lovelace. Looped Transformers. 2024."
     assert "Looped models are robust [1]." in paper["markdown"]
     assert project.load_project(pid)["updated_at"] == saved
     check = client.post(f"/api/paper-projects/{pid}/check").json()
