@@ -147,18 +147,32 @@ def read_supplied_files(folder: str | Path, *, max_bytes: int = MAX_FILE_BYTES,
             index.files_skipped.append((name, NOT_TEXT))
             continue
         index.files_read.append(name)
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            for m in _LOGGED_RE.finditer(line):
-                token = m.group(0)
-                try:
-                    value = Decimal(token)
-                except InvalidOperation:
-                    continue
-                if not value.is_finite():
-                    continue
-                decimals = max(0, -value.as_tuple().exponent)
-                index.numbers.append((value, decimals, name, line_no, token))
+        index_text(index, name, text)
     return index
+
+
+def index_text(index: SuppliedFiles, name: str, text: str) -> None:
+    """Add every number in *text* to *index*, recorded as coming from *name*.
+
+    Public so a caller holding text that is not a file on disk (a table that
+    was already read, a cited passage) can look numbers up the same way.
+    """
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        for m in _LOGGED_RE.finditer(line):
+            token = m.group(0)
+            try:
+                value = Decimal(token)
+            except InvalidOperation:
+                continue
+            if not value.is_finite():
+                continue
+            decimals = max(0, -value.as_tuple().exponent)
+            index.numbers.append((value, decimals, name, line_no, token))
+
+
+def find_number(reported: Reported, index: SuppliedFiles) -> dict | None:
+    """Where *reported* appears in *index*, or None. Same rule as check_results."""
+    return _find(reported, index)
 
 
 def _rounds_to(logged: Decimal, logged_decimals: int, target: Decimal, decimals: int) -> bool:

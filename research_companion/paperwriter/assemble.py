@@ -1,0 +1,223 @@
+"""Build the paper from what the researcher ticked. No model, no network.
+
+One pass decides the order of everything, so the preview, the Markdown and
+the LaTeX always agree: sections in outline order, each followed by the
+tables and figures placed in it, then anything unplaced, then the references
+numbered by first citation.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+
+from research_companion import store
+from research_companion.interop.bibtex import cite_key, paper_to_bibtex
+from research_companion.paperwriter.tables import table_markdown
+
+_MARKER_RUN_RE = re.compile(r"(?:\[S\d+\]\s*)+")
+_MARKER_RE = re.compile(r"\[S(\d+)\]")
+_REF_RE = re.compile(r"\{\{((?:tab|fig)-\d+)\}\}")
+_DEFAULT_HOME = {"table": ("results", "experiments"), "chart": ("results", "experiments"),
+                 "diagram": ("method",)}
+_TEX_ESCAPES = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
+                "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}",
+                "^": r"\textasciicircum{}"}
+
+
+def tex(text: str) -> str:
+    return "".join(_TEX_ESCAPES.get(ch, ch) for ch in str(text))
+
+
+def _authors(meta) -> str:
+    names = list(getattr(meta, "authors", None) or [])
+    if not names:
+        return ""
+    return ", ".join(names[:6]) + (" et al." if len(names) > 6 else "")
+
+
+def _placement(project: dict, included: list[dict]) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Which tables and figures follow which section, and which follow none."""
+    ids = [s["id"] for s in included]
+    by_kind = {}
+    for s in included:
+        by_kind.setdefault(s.get("kind", "other"), s["id"])
+    placed: dict[str, list[dict]] = {i: [] for i in ids}
+    loose: list[dict] = []
+    items = [("table", t) for t in project.get("tables") or [] if t.get("include", True)]
+    items += [(f.get("kind", "chart"), f) for f in project.get("figures") or [] if f.get("include", True)]
+    for kind, item in items:
+        home = item.get("section") if item.get("section") in placed else None
+        if home is None:
+            home = next((by_kind[k] for k in _DEFAULT_HOME.get(kind, ()) if k in by_kind), None)
+        entry = {"what": "table" if kind == "table" else "figure", "item": item}
+        (placed[home] if home else loose).append(entry)
+    return placed, loose
+
+
+def assemble(project: dict) -> dict:
+    """The paper as blocks for the preview, Markdown, LaTeX and BibTeX, with
+    counts of what is and is not verified."""
+    sections = project.get("sections") or {}
+    included = [s for s in project.get("outline") or [] if s.get("include", True)]
+    placed, loose = _placement(project, included)
+
+    # Number tables and figures in the order they will appear.
+    numbers: dict[str, str] = {}
+    n_table = n_figure = 0
+    for entry in [e for s in included for e in placed[s["id"]]] + loose:
+        if entry["what"] == "table":
+            n_table += 1
+            entry["number"] = n_table
+            numbers[entry["item"]["id"]] = f"Table {n_table}"
+        else:
+            n_figure += 1
+            entry["number"] = n_figure
+            numbers[entry["item"]["id"]] = f"Figure {n_figure}"
+
+    ref_number: dict[str, int] = {}
+    ref_title: dict[str, str] = {}
+    stats = {"sections_included": len(included), "sections_written": 0, "sections_missing": [],
+             "citations": 0, "citations_verified": 0, "numbers": 0, "numbers_not_found": 0,
+             "todos": 0, "refers_to_excluded": []}
+    blocks: list[dict] = [{"type": "title", "text": project.get("title", "")}]
+    tex_ref: list[tuple[str, str]] = []   # (placeholder, paper_id list) resolved once keys exist
+
+    def cite(section: dict, text: str, *, latex: bool) -> str:
+        by_n = {s["n"]: s for s in section.get("sources") or []}
+
+        def run(match: re.Match) -> str:
+            pids = []
+            for n in _MARKER_RE.findall(match.group(0)):
+                source = by_n.get(int(n))
+                if source and source["paper_id"] not in pids:
+                    pids.append(source["paper_id"])
+                    ref_number.setdefault(source["paper_id"], len(ref_number) + 1)
+                    ref_title.setdefault(source["paper_id"], source.get("title", ""))
+            if not pids:
+                return ""
+            if latex:
+                token = f"@@CITE{len(tex_ref)}@@"
+                tex_ref.append((token, ",".join(pids)))
+                return token + " "
+            return "[" + ", ".join(str(ref_number[p]) for p in pids) + "] "
+
+        return re.sub(r" +([.,;:])", r"\1", _MARKER_RUN_RE.sub(run, text)).strip()
+
+    def refs(text: str) -> str:
+        def one(match: re.Match) -> str:
+            key = match.group(1)
+            if key in numbers:
+                return numbers[key]
+            if key not in stats["refers_to_excluded"]:
+                stats["refers_to_excluded"].append(key)
+            return "[a table or figure that is not included]"
+        return _REF_RE.sub(one, text)
+
+    md: list[str] = []
+    tx: list[str] = []
+
+    def emit_items(entries: list[dict]) -> None:
+        for entry in entries:
+            item, number = entry["item"], entry["number"]
+            caption = item.get("caption", "")
+            if entry["what"] == "table":
+                note = ""
+                if item.get("rows_dropped") or item.get("columns_dropped"):
+                    note = (f"Shows the first {len(item.get('rows') or [])} of "
+                            f"{item.get('n_rows_total', 0)} rows"
+                            + (f" and leaves out {item['columns_dropped']} columns"
+                               if item.get("columns_dropped") else "") + ".")
+                blocks.append({"type": "table", "id": item["id"], "number": number, "caption": caption,
+                               "columns": item.get("columns") or [], "rows": item.get("rows") or [],
+                               "source": item.get("source", ""), "note": note})
+                md.append(f"**Table {number}.** {caption}\n\n{table_markdown(item)}"
+                          + (f"\n\n_{note}_" if note else ""))
+                cols = item.get("columns") or []
+                body = " \\\\\n".join(" & ".join(tex(c) for c in row) for row in item.get("rows") or [])
+                tx.append("\\begin{table}[t]\n\\centering\n"
+                          f"\\caption{{{tex(caption)}}}\n"
+                          f"\\begin{{tabular}}{{{'l' * len(cols)}}}\n\\hline\n"
+                          + " & ".join(tex(c) for c in cols) + " \\\\\n\\hline\n"
+                          + body + " \\\\\n\\hline\n\\end{tabular}\n\\end{table}")
+            else:
+                blocks.append({"type": "figure", "id": item["id"], "number": number,
+                               "caption": caption, "svg": item.get("svg", "")})
+                md.append(f"![Figure {number}. {caption}](figures/{item['id']}.svg)\n\n"
+                          f"**Figure {number}.** {caption}")
+                tx.append("\\begin{figure}[t]\n\\centering\n"
+                          f"% figures/{item['id']}.svg must be converted to PDF before LaTeX can include it.\n"
+                          f"\\includegraphics[width=\\linewidth]{{figures/{item['id']}}}\n"
+                          f"\\caption{{{tex(caption)}}}\n\\end{{figure}}")
+
+    for item in included:
+        section = sections.get(item["id"]) or {}
+        text = section.get("text", "")
+        title = item.get("title", "")
+        blocks.append({"type": "heading", "id": item["id"], "text": title})
+        md.append(f"## {title}")
+        tx.append(f"\\section{{{tex(title)}}}" if item.get("kind") != "abstract" else "\\begin{abstract}")
+        if not text:
+            stats["sections_missing"].append(title)
+            blocks.append({"type": "missing", "text": f"{title} has not been written yet."})
+            md.append(f"<!-- {title}: not written yet -->")
+            tx.append(f"% {title}: not written yet")
+        else:
+            stats["sections_written"] += 1
+            counts = (section.get("check") or {}).get("counts") or {}
+            stats["citations"] += counts.get("citations", 0)
+            stats["citations_verified"] += counts.get("citations_verified", 0)
+            stats["numbers"] += counts.get("numbers", 0)
+            stats["numbers_not_found"] += counts.get("numbers_not_found", 0)
+            stats["todos"] += (section.get("check") or {}).get("todos", 0)
+            for para in [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]:
+                shown = refs(cite(section, para, latex=False))
+                blocks.append({"type": "paragraph", "text": shown})
+                md.append(shown)
+                tx.append(tex(refs(cite(section, para, latex=True))))
+        if item.get("kind") == "abstract":
+            tx.append("\\end{abstract}")
+        emit_items(placed[item["id"]])
+    emit_items(loose)
+
+    # References, in order of first citation.
+    ordered = sorted(ref_number, key=ref_number.get)
+    used: dict[str, int] = {}
+    keys: dict[str, str] = {}
+    references, bib = [], []
+    for pid in ordered:
+        meta = store.PaperMetadata.load(pid)
+        record = meta if meta is not None else {"paper_id": pid, "title": ref_title.get(pid, pid),
+                                                 "authors": [], "year": None}
+        base = cite_key(record)
+        used[base] = used.get(base, 0) + 1
+        key = base if used[base] == 1 else f"{base}{chr(ord('a') + used[base] - 1)}"
+        keys[pid] = key
+        bib.append(paper_to_bibtex(record, key=key))
+        title = meta.title if meta is not None else ref_title.get(pid, pid)
+        year = getattr(meta, "year", None)
+        text = ". ".join(p for p in (_authors(meta), f"({year})" if year else "", title) if p) + "."
+        references.append({"n": ref_number[pid], "paper_id": pid, "key": key, "text": text,
+                           "in_library": meta is not None})
+    if references:
+        blocks.append({"type": "references", "items": references})
+        md.append("## References\n\n" + "\n".join(f"[{r['n']}] {r['text']}" for r in references))
+
+    latex_body = "\n\n".join(tx)
+    for token, pids in tex_ref:
+        latex_body = latex_body.replace(tex(token), "\\cite{" + ",".join(keys[p] for p in pids.split(",")) + "}")
+    unverified = stats["citations"] - stats["citations_verified"]
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    warning = (f"Draft assembled by Research Companion on {stamp}. "
+               f"{unverified} of {stats['citations']} citations could not be verified, "
+               f"{stats['numbers_not_found']} of {stats['numbers']} numbers were not found in the results, "
+               f"{stats['todos']} TODO left. Read and check every line before you submit.")
+    markdown = f"<!-- {warning} -->\n\n# {project.get('title', '')}\n\n" + "\n\n".join(md) + "\n"
+    latex = (f"% {warning}\n\\documentclass{{article}}\n\\usepackage{{graphicx}}\n"
+             f"\\title{{{tex(project.get('title', ''))}}}\n\\author{{}}\n\\date{{}}\n"
+             "\\begin{document}\n\\maketitle\n\n" + latex_body
+             + ("\n\n\\bibliographystyle{plain}\n\\bibliography{refs}" if references else "")
+             + "\n\\end{document}\n")
+    figures = {f["id"]: f.get("svg", "") for f in project.get("figures") or [] if f.get("include", True)}
+    return {"title": project.get("title", ""), "blocks": blocks, "markdown": markdown, "latex": latex,
+            "bibtex": "\n\n".join(bib) + ("\n" if bib else ""), "references": references,
+            "figures": figures, "stats": stats, "warning": warning}
