@@ -47,6 +47,30 @@ export function providerFields(provider) {
   };
 }
 
+/**
+ * Services that speak the OpenAI chat API, so they work through the
+ * "OpenAI-compatible server" provider with only an address and a key. Each
+ * preset fills the Server URL; the model name and key stay the user's to
+ * type, because both change and neither is known here.
+ */
+export const COMPATIBLE_PRESETS = Object.freeze([
+  { key: 'gemini', label: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    hint: 'Needs a Gemini API key from Google AI Studio. Type the model name as Google lists it.' },
+  { key: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1',
+    hint: 'Hosted open models (Llama, Gemma, Qwen). Needs a Groq API key.' },
+  { key: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1',
+    hint: 'One key for many open and closed models. Needs an OpenRouter API key.' },
+  { key: 'together', label: 'Together AI', url: 'https://api.together.xyz/v1',
+    hint: 'Hosted open models. Needs a Together API key.' },
+  { key: 'lmstudio', label: 'LM Studio (this computer)', url: 'http://localhost:1234/v1',
+    hint: 'Runs on this computer. Start the local server in LM Studio first. No key needed.' },
+]);
+
+/** The preset with this key, or null. */
+export function compatiblePreset(key) {
+  return COMPATIBLE_PRESETS.find(p => p.key === key) || null;
+}
+
 /** "" or an http(s) URL with a host — the same rule settings.py enforces. */
 export function isHttpUrlOrEmpty(value) {
   if (value === '' || value === null || value === undefined) return true;

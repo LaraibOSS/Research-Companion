@@ -229,3 +229,27 @@ test('the cost cap and the embedding model are saved when they change', () => {
   assert.deepEqual(
     buildSettingsPatch({ mcp_cost_cap_usd: 1 }, { mcp_cost_cap_usd: 1 }), {});
 });
+
+// Open models and Gemini work through the OpenAI-compatible provider. The
+// presets only fill the address, so each must be one the provider accepts.
+test('every preset has an address the settings check accepts', async () => {
+  const H = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  assert.ok(H.COMPATIBLE_PRESETS.length >= 4);
+  const keys = new Set();
+  for (const p of H.COMPATIBLE_PRESETS) {
+    assert.ok(p.label && p.hint, p.key);
+    assert.ok(!keys.has(p.key), `duplicate preset ${p.key}`);
+    keys.add(p.key);
+    const u = new URL(p.url);
+    assert.ok(u.protocol === 'https:' || u.hostname === 'localhost', `${p.key} must be https or local`);
+    assert.deepEqual(H.validateSettings({ provider: 'openai_compatible', model: 'm', base_url: p.url }), [], p.key);
+  }
+  assert.equal(H.compatiblePreset('gemini').url, 'https://generativelanguage.googleapis.com/v1beta/openai/');
+  assert.equal(H.compatiblePreset('nope'), null);
+});
+
+test('a local preset says no key is needed and a hosted one says which key', async () => {
+  const H = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  assert.match(H.compatiblePreset('lmstudio').hint, /No key needed/);
+  assert.match(H.compatiblePreset('gemini').hint, /Gemini API key/);
+});
