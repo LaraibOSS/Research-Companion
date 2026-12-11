@@ -8009,3 +8009,5 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-preview .paper-refs { list-style: none; padding: 0; margin: 0; font-size: 14px; }
 .paper-preview .paper-refs li { margin-bottom: 6px; }
 .paper-actions a.btn { text-decoration: none; }
+/* Settings: one-click addresses for services that speak the OpenAI chat API. */
+.settings-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); }
