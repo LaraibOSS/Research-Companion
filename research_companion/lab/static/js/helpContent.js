@@ -134,6 +134,18 @@ const _HELP = {
     basedOn: 'Notes you wrote yourself.',
     aiUsed: false,
   },
+  paper: {
+    title: 'Paper',
+    what: 'Write a draft paper in six steps: describe your idea, read tables from your result '
+      + 'files and draw figures, set the outline, have each section written, check the paper, '
+      + 'and download it. Tick what goes in; the paper is built from your ticks. A citation '
+      + 'counts as verified only when its quote is found in the cited passage, and every '
+      + 'number is looked up in your results. What could not be verified is shown, not hidden.',
+    basedOn: 'Your own description, the result files in the folder you name, and passages from '
+      + 'the papers in your library. Writing a section uses your model provider; tables, '
+      + 'figures, the check and the downloads do not.',
+    aiUsed: true,
+  },
   agents: {
     title: 'Agents',
     what: 'Each agent does one job on a paper and reports back: checking references or '
