@@ -115,3 +115,48 @@ def test_catalog_rows_are_json_safe_and_in_stage_order():
     assert order == sorted(order)
     assert {r["name"] for r in rows} == set(agent_classes())
     assert all(k not in EXTERNAL_INPUTS for r in rows for k in r["writes"])
+
+
+# -- what has to run first, and what that costs --------------------------------------
+#
+# Triage and the Confidence scorer are free themselves and depend on the Novelty
+# assessor, which is paid. Listed as "free", they read as free to run.
+
+def _row(name: str) -> dict:
+    from research_companion.agents.catalog import catalog
+    return next(r for r in catalog() if r["name"] == name)
+
+
+def test_a_free_agent_that_depends_on_a_paid_one_names_it():
+    for name in ("severity", "confidence"):
+        row = _row(name)
+        assert row["cost"] == "free"
+        assert "Novelty assessor" in row["runs_after_paid"], name
+
+
+def test_an_agent_with_no_paid_prerequisite_lists_none():
+    assert _row("statsoundness")["runs_after_paid"] == []
+    assert _row("citation")["runs_after_paid"] == []
+
+
+def test_every_prerequisite_cost_is_derived_from_the_cards():
+    from research_companion.agents.catalog import CARDS, _upstream, agent_classes, catalog
+
+    classes = agent_classes()
+    by_name = {c.name: c for c in CARDS}
+    for row in catalog():
+        before = _upstream(row["name"], classes)
+        paid = {by_name[n].title for n in before if n in by_name and by_name[n].cost == "model"}
+        online = {by_name[n].title for n in before
+                  if n in by_name and by_name[n].cost == "network"}
+        assert set(row["runs_after_paid"]) == paid, row["name"]
+        assert set(row["runs_after_online"]) == online, row["name"]
+
+
+def test_the_command_line_says_when_a_free_agent_runs_after_a_paid_one(capsys):
+    from research_companion import cli
+
+    cli.main(["agents"])
+    out = capsys.readouterr().out
+    triage = out[out.index("  Triage  "):]
+    assert "Runs after: Novelty assessor (paid)." in triage.split("\n\n")[0]

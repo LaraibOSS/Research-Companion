@@ -30,6 +30,44 @@ export function costLabel(cost) {
   return COSTS[cost] || { text: 'Cost unknown', tone: 'warn', hint: 'This agent did not state its cost.' };
 }
 
+/** "A", "A and B", "A, B and C". */
+function _listed(names) {
+  const n = names.map(String);
+  if (n.length <= 1) return n.join('');
+  return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+/**
+ * Cost badge for an agent, counting what has to run before it.
+ *
+ * Triage and the Confidence scorer are free themselves, but both run after
+ * the Novelty assessor, which is paid. Badged "Free", they read as free to
+ * run, and the paid calls came as a surprise in the footer.
+ *
+ * @param {{cost:string, runs_after_paid?:string[], runs_after_online?:string[]}} agent
+ * @returns {{text:string, tone:string, hint:string}}
+ */
+export function agentCost(agent) {
+  const a = agent || {};
+  const paid = Array.isArray(a.runs_after_paid) ? a.runs_after_paid : [];
+  const online = Array.isArray(a.runs_after_online) ? a.runs_after_online : [];
+  if (a.cost !== 'model' && paid.length) {
+    return {
+      text: 'Needs a paid check',
+      tone: 'warn',
+      hint: `Free itself, but it runs after ${_listed(paid)}, which makes paid calls to your model provider.`,
+    };
+  }
+  if (a.cost === 'free' && online.length) {
+    return {
+      text: 'Free, online',
+      tone: 'info',
+      hint: `Runs on this machine, after ${_listed(online)}, which looks titles and identifiers up in public catalogues.`,
+    };
+  }
+  return costLabel(a.cost);
+}
+
 /**
  * Agents grouped by stage, in the catalogue's order.
  * @param {Array<object>} agents — rows from GET /api/agents
