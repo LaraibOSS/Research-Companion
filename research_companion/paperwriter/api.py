@@ -1,0 +1,310 @@
+"""The Lab's endpoints for the paper writer.
+
+Every endpoint that changes a project or calls a model is a POST, so the
+Lab's cross-origin check covers it. The three that call a model say so in
+their names here and are the only ones that ask for one: ``outline`` in
+suggest mode, ``diagram-suggest``, ``write`` and ``revise``.
+"""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel
+
+from research_companion.paperwriter import figures, outline, project, review, tables, write
+from research_companion.paperwriter.assemble import assemble
+from research_companion.prompts import PAPER_SECTION_KINDS, format_paper_diagram_prompt
+
+NO_MODEL = ("No model is set up. Add a key, or a local model, in Settings. "
+            "Tables, figures, the standard outline, the preview and the check need none.")
+
+
+class _NewBody(BaseModel):
+    title: str = ""
+    idea: str = ""
+    venue: str = ""
+    results_folder: str = ""
+
+
+class _UpdateBody(BaseModel):
+    title: str | None = None
+    idea: str | None = None
+    venue: str | None = None
+    results_folder: str | None = None
+    outline: list[dict] | None = None
+    tables: list[dict] | None = None
+    figures: list[dict] | None = None
+
+
+class _FigureBody(BaseModel):
+    kind: str = "chart"
+    caption: str = ""
+    table_id: str = ""
+    x: str = ""
+    ys: list[str] = []
+    chart_kind: str = "bar"
+    text: str = ""
+
+
+class _OutlineBody(BaseModel):
+    mode: str = "standard"
+
+
+class _SectionBody(BaseModel):
+    section_id: str = ""
+    instruction: str = ""
+    text: str = ""
+
+
+class _RemoveBody(BaseModel):
+    figure_id: str = ""
+
+
+def public(p: dict) -> dict:
+    """The project as the page needs it: without the full text of each passage."""
+    out = dict(p)
+    out["sections"] = {
+        sid: {**s, "sources": [{k: v for k, v in src.items() if k != "text"}
+                               for src in s.get("sources") or []]}
+        for sid, s in (p.get("sections") or {}).items()}
+    out["section_kinds"] = list(PAPER_SECTION_KINDS)
+    return out
+
+
+def _clean_outline(items: list[dict]) -> list[dict]:
+    """The outline as edited on the page, with only the fields an outline has."""
+    out: list[dict] = []
+    for raw in items[:outline.MAX_SECTIONS]:
+        title = str(raw.get("title", "")).strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Every section needs a title.")
+        kind = str(raw.get("kind", "other"))
+        if kind not in PAPER_SECTION_KINDS:
+            raise HTTPException(status_code=400, detail=f"Not a kind of section: {kind!r}.")
+        sid = str(raw.get("id", ""))
+        if not sid or any(o["id"] == sid for o in out):
+            sid = project.next_id(out + [i for i in items if isinstance(i, dict)], "sec")
+        points = [str(x).strip() for x in raw.get("points") or [] if str(x).strip()]
+        out.append({"id": sid, "kind": kind, "title": title,
+                    "points": points[:outline.MAX_POINTS], "include": bool(raw.get("include", True))})
+    return out
+
+
+def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
+             model_ready: Callable[[], bool], require_workspace: Callable[[], None]) -> None:
+    needs_workspace = [Depends(require_workspace)]
+
+    def load(pid: str) -> dict:
+        try:
+            p = project.load_project(pid)
+        except project.ProjectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if p is None:
+            raise HTTPException(status_code=404, detail="There is no paper project with that id.")
+        return p
+
+    def model() -> Callable[[str], str]:
+        if app.state.llm is not None:
+            return app.state.llm
+        if not model_ready():
+            raise HTTPException(status_code=409, detail=NO_MODEL)
+        return resolve_llm()
+
+    async def call(fn, *args):
+        """Run a step that calls a model. An unusable answer and a failed call
+        both come back as a plain reason; the project is not saved."""
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except (write.WriteError, outline.OutlineError) as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a provider error must reach the page
+            raise HTTPException(status_code=502,
+                                detail=f"The model call failed ({type(exc).__name__}: {exc}). "
+                                       "Nothing was changed.") from exc
+
+    @app.get("/api/paper-projects")
+    async def list_paper_projects() -> dict:
+        return {"projects": await asyncio.to_thread(project.list_projects)}
+
+    @app.post("/api/paper-projects", dependencies=needs_workspace)
+    async def new_paper_project(body: _NewBody) -> dict:
+        try:
+            p = project.new_project(body.title, body.idea, venue=body.venue,
+                                    results_folder=body.results_folder)
+        except project.ProjectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        p["outline"] = outline.standard_outline()
+        project.save_project(p)
+        return public(p)
+
+    @app.get("/api/paper-projects/{pid}")
+    async def get_paper_project(pid: str) -> dict:
+        return public(load(pid))
+
+    @app.post("/api/paper-projects/{pid}/update", dependencies=needs_workspace)
+    async def update_paper_project(pid: str, body: _UpdateBody) -> dict:
+        p = load(pid)
+        for field in project.EDITABLE:
+            value = getattr(body, field)
+            if value is not None:
+                p[field] = value.strip()
+        if not p["title"]:
+            raise HTTPException(status_code=400, detail="A paper project needs a title.")
+        if body.outline is not None:
+            p["outline"] = _clean_outline(body.outline)
+        section_ids = {s["id"] for s in p["outline"]}
+        for name, patches in (("tables", body.tables), ("figures", body.figures)):
+            for patch in patches or []:
+                item = next((i for i in p[name] if i["id"] == patch.get("id")), None)
+                if item is None:
+                    continue
+                if "caption" in patch:
+                    item["caption"] = str(patch["caption"]).strip()
+                if "include" in patch:
+                    item["include"] = bool(patch["include"])
+                if "section" in patch:
+                    item["section"] = patch["section"] if patch["section"] in section_ids else ""
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/tables", dependencies=needs_workspace)
+    async def find_paper_tables(pid: str) -> dict:
+        """Read the tables in the project's results folder. No model, no network."""
+        p = load(pid)
+        folder = (p.get("results_folder") or "").strip()
+        if not folder:
+            raise HTTPException(status_code=400, detail="Set the results folder first.")
+        try:
+            found = await asyncio.to_thread(tables.find_tables, folder)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=400,
+                                detail=f"That results folder does not exist: {folder}") from exc
+        p["tables"] = tables.merge_found(p.get("tables") or [], found["tables"])
+        p["tables_skipped"] = found["files_skipped"]
+        p["tables_files_read"] = len(found["files_read"])
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/figures", dependencies=needs_workspace)
+    async def add_paper_figure(pid: str, body: _FigureBody) -> dict:
+        """Draw a chart from a table, or a diagram from text. No model."""
+        p = load(pid)
+        try:
+            if body.kind == "diagram":
+                spec = figures.parse_diagram(body.text)
+                figure = {"kind": "diagram", "svg": figures.diagram_svg(spec), "text": body.text,
+                          "caption": body.caption.strip() or "Overview of the method"}
+            elif body.kind == "chart":
+                table = next((t for t in p.get("tables") or [] if t["id"] == body.table_id), None)
+                if table is None:
+                    raise figures.FigureError("Choose a table to draw the chart from.")
+                svg, meta = figures.chart_svg(table, body.x, body.ys, kind=body.chart_kind)
+                figure = {"kind": "chart", "svg": svg, "table_id": table["id"], "x": body.x,
+                          "ys": body.ys, "chart_kind": body.chart_kind, **meta,
+                          "caption": body.caption.strip()
+                          or f"{', '.join(body.ys)} by {body.x} ({table.get('caption', '')})"}
+            else:
+                raise figures.FigureError("A figure is a chart or a diagram.")
+        except figures.FigureError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        figure.update({"id": project.next_id(p.get("figures") or [], "fig"),
+                       "include": True, "section": ""})
+        p.setdefault("figures", []).append(figure)
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/figures/remove", dependencies=needs_workspace)
+    async def remove_paper_figure(pid: str, body: _RemoveBody) -> dict:
+        p = load(pid)
+        p["figures"] = [f for f in p.get("figures") or [] if f["id"] != body.figure_id]
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/outline", dependencies=needs_workspace)
+    async def set_paper_outline(pid: str, body: _OutlineBody) -> dict:
+        """The standard outline (free), or one suggested by ONE model call."""
+        p = load(pid)
+        if body.mode == "standard":
+            p["outline"] = outline.standard_outline()
+        elif body.mode == "suggest":
+            p["outline"] = await call(outline.suggest_outline, p, model())
+        else:
+            raise HTTPException(status_code=400, detail="mode must be standard or suggest")
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/diagram-suggest", dependencies=needs_workspace)
+    async def suggest_paper_diagram(pid: str) -> dict:
+        """Boxes and arrows suggested by ONE model call, as text to review.
+
+        Nothing is drawn or saved: the researcher reads the lines, corrects
+        them, and adds the diagram themselves.
+        """
+        p = load(pid)
+        if not (p.get("idea") or "").strip():
+            raise HTTPException(status_code=400,
+                                detail="Describe the idea first; the diagram is drawn from it.")
+
+        def run(llm):
+            data = outline.parse_json_object(
+                llm(format_paper_diagram_prompt(title=p["title"], idea=p["idea"])))
+            lines = [str(x) for x in (data or {}).get("lines") or [] if str(x).strip()]
+            try:
+                figures.parse_diagram("\n".join(lines))
+            except figures.FigureError as exc:
+                raise write.WriteError("The model's answer could not be read as a diagram. "
+                                       "Nothing was changed.") from exc
+            return "\n".join(lines)
+
+        return {"text": await call(run, model())}
+
+    @app.post("/api/paper-projects/{pid}/write", dependencies=needs_workspace)
+    async def write_paper_section(pid: str, body: _SectionBody) -> dict:
+        """Write one section with ONE model call, then check it."""
+        p = load(pid)
+        await call(write.write_section, p, body.section_id, model())
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/revise", dependencies=needs_workspace)
+    async def revise_paper_section(pid: str, body: _SectionBody) -> dict:
+        """Revise one section with ONE model call, then check it."""
+        p = load(pid)
+        await call(write.revise_section, p, body.section_id, body.instruction, model())
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/section-text", dependencies=needs_workspace)
+    async def set_paper_section_text(pid: str, body: _SectionBody) -> dict:
+        """Store the author's own edit and check it again. No model."""
+        p = load(pid)
+        try:
+            write.set_section_text(p, body.section_id, body.text)
+        except write.WriteError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/undo", dependencies=needs_workspace)
+    async def undo_paper_section(pid: str, body: _SectionBody) -> dict:
+        p = load(pid)
+        try:
+            write.undo_section(p, body.section_id)
+        except write.WriteError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/check")
+    async def check_paper_project(pid: str) -> dict:
+        """What could not be verified. No model, no network, nothing saved."""
+        return await asyncio.to_thread(review.check_paper, load(pid))
+
+    @app.get("/api/paper-projects/{pid}/paper")
+    async def get_assembled_paper(pid: str) -> dict:
+        """The paper built from what is ticked. Read-only."""
+        return await asyncio.to_thread(assemble, load(pid))

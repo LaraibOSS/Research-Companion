@@ -3683,6 +3683,15 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
         }
 
     # -----------------------------------------------------------------
+    # /api/paper-projects -- the paper writer (research_companion/paperwriter)
+    # -----------------------------------------------------------------
+    from research_companion.paperwriter import api as _paper_api
+
+    _paper_api.register(app, resolve_llm=lambda: _resolve_llm(json_mode=True),
+                        model_ready=_llm_provider_configured,
+                        require_workspace=require_active_workspace)
+
+    # -----------------------------------------------------------------
     # POST /api/compare
     # -----------------------------------------------------------------
     @app.post("/api/compare")
