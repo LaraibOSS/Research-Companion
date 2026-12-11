@@ -124,7 +124,7 @@ _QUOTE_MARKS = "\"'` "
 _INNER_QUOTE_RE = re.compile(r'"([^"]+)"')
 
 
-_BROKEN_WORD_RE = re.compile(r"(?<=\w)[\uffff\u00ad]\s*(?=\w)|(?<=[a-z])-\n\s*(?=[a-z])")
+_BROKEN_WORD_RE = re.compile(r"(?<=\w)[\ufffe\uffff\u00ad]\s*(?=\w)|(?<=[a-z])-\n\s*(?=[a-z])")
 
 
 def _plain(s: str) -> str:

@@ -266,7 +266,7 @@ def test_a_word_a_pdf_split_and_a_different_quotation_mark_do_not_fail_a_real_qu
     """From a live run. The passage, as the PDF reader gave it, had a marker
     inside "recurrence" and curly double quotes; the model wrote the same
     words with single quotes. Different words still fail."""
-    passage = ("Looped Transformers are Transformers that utilize \u201crecur\uffffrence in depth\u201d "
+    passage = ("Looped Transformers are Transformers that utilize \u201crecur\uffference in depth\u201d "
                "\u2013 that is, they reapply layers to repeatedly\n\nact on the latent states. A second "
                "line was hyphen-\nated by the page.")
     said = "Looped Transformers are Transformers that utilize 'recurrence in depth' - that is, they reapply layers"
@@ -470,6 +470,9 @@ def test_markdown_latex_and_bibtex_agree(proj):
     assert "@article{Graves2016," in paper["bibtex"] and "@article{Lovelace2024," in paper["bibtex"]
     assert "4 & 84.25 \\\\" in paper["latex"]
     assert "must be converted to PDF" in paper["latex"]
+    # The paper compiles before the figure is converted: a box stands in for it.
+    assert "\\IfFileExists{figures/fig-1.pdf}" in paper["latex"]
+    assert "Figure not included yet" in paper["latex"]
     assert list(paper["figures"]) == ["fig-1"]
 
 
