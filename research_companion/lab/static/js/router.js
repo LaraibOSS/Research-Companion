@@ -69,7 +69,15 @@ export function navigateBack() {
 }
 
 function _render() {
-  const { route } = _parseHash();
+  let { route } = _parseHash();
+
+  // An address with no page behind it (a typo, an old link) shows Home. The
+  // address bar is corrected to match, so what it says is what is on screen
+  // and a bookmark made now points at a real page.
+  if (!_registry.has(route) && _registry.has('/home')) {
+    route = '/home';
+    try { window.history.replaceState(null, '', '#/home'); } catch { /* noop */ }
+  }
 
   // Unmount current view if different
   if (_currentRoute && _currentRoute !== route) {

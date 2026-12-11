@@ -4280,3 +4280,11 @@ def test_gap_cards_can_be_opened_to_see_what_each_paper_said():
                   "m.resolutionQuote", "m.paperTitle", "m.checkLabel"):
         assert f"escapeHtml({field})" in block, field
     assert "found in the paper" in block and "not found in the paper as quoted" in block
+
+
+def test_an_address_with_no_page_is_corrected_to_home():
+    """`#/citations` showed Home while the address bar still said citations."""
+    js = (STATIC_DIR / "js" / "router.js").read_text(encoding="utf-8")
+    block = js[js.index("function _render()"):js.index("// Unmount current view")]
+    assert "!_registry.has(route)" in block
+    assert "replaceState(null, '', '#/home')" in block
