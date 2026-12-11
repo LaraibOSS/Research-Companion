@@ -97,25 +97,11 @@ def record_draft_version(paper_id: str, *, now: datetime | None = None) -> dict 
     if versions and versions[-1].get("paper_id") == paper_id:
         return None
 
-    # Count sections and claims when available
-    n_sections = 0
-    n_claims = 0
-    try:
-        from research_companion.store import load_sections
-        sections_payload = load_sections(paper_id)
-        if sections_payload:
-            n_sections = len(sections_payload.get("sections", []))
-    except Exception:  # noqa: BLE001
-        pass
-
-    try:
-        from research_companion.prompts import extraction_prompt_sha256
-        from research_companion.store import load_extraction
-        ext = load_extraction(paper_id, prompt_sha=extraction_prompt_sha256())
-        if ext:
-            n_claims = len(ext.get("claims", []))
-    except Exception:  # noqa: BLE001
-        pass
+    # A draft is recorded the moment it is chosen, usually before it has been
+    # read. The counts are None until then, and are filled in when the journey
+    # is next summarised. Saved as 0, "0 claims, 0 sections" stayed on the Home
+    # page for good, about a draft with 5 claims and 28 sections.
+    n_sections, n_claims = _version_counts(paper_id)
 
     version_num = len(versions) + 1
     now_str = _now_utc(now)
@@ -628,6 +614,42 @@ def fold_counts(
 # journey_summary
 # ---------------------------------------------------------------------------
 
+def _version_counts(paper_id: str) -> tuple[int | None, int | None]:
+    """Sections and claims of a draft version, each None when not known yet."""
+    n_sections: int | None = None
+    n_claims: int | None = None
+    try:
+        from research_companion.store import load_sections
+        sections_payload = load_sections(paper_id)
+        if sections_payload:
+            n_sections = len(sections_payload.get("sections", []))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from research_companion.prompts import extraction_prompt_sha256
+        from research_companion.store import load_extraction
+        ext = load_extraction(paper_id, prompt_sha=extraction_prompt_sha256())
+        if ext:
+            n_claims = len(ext.get("claims", []))
+    except Exception:  # noqa: BLE001
+        pass
+    return n_sections, n_claims
+
+
+def _with_current_counts(version: dict) -> dict:
+    """A version with its counts read now, when the draft can still be read.
+
+    A count already recorded is kept if the draft is gone or unreadable. A
+    recorded 0 is treated as not known: it was written before the draft had
+    been read, and a draft with no section at all cannot be analysed.
+    """
+    n_sections, n_claims = _version_counts(str(version.get("paper_id") or ""))
+    out = dict(version)
+    out["n_sections"] = n_sections if n_sections is not None else (version.get("n_sections") or None)
+    out["n_claims"] = n_claims if n_claims is not None else (version.get("n_claims") or None)
+    return out
+
+
 def journey_summary() -> dict:
     """Return a structured summary for the Home view.
 
@@ -663,7 +685,7 @@ def journey_summary() -> dict:
     counts_over_time = fold_counts(versions, events, suggestions)
 
     return {
-        "versions": versions,
+        "versions": [_with_current_counts(v) for v in versions],
         "events": list(reversed(events)),  # newest first
         "counts_over_time": counts_over_time,
         "current": current,

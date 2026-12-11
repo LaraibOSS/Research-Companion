@@ -361,3 +361,22 @@ test('a local model without a model name asks to set the model, not a key', () =
   assert.match(connect.detail, /local model/);
   assert.equal(onboardingStep(state), 'connect');
 });
+
+// --- a draft version whose counts have not been made yet ----------------------------
+
+test('mergeJourney: a count that has not been made is not shown as zero', () => {
+  const [entry] = mergeJourney(
+    [{ version: 1, paper_id: 'local:d', added_at: '2026-01-01T00:00:00Z', n_sections: null, n_claims: null }], []);
+  assert.equal(entry.title, 'Draft v1 added — claims not read yet');
+  assert.equal(entry.sub, 'sections not read yet');
+});
+
+test('mergeJourney: a real zero and real counts are still shown as counts', () => {
+  const [entry] = mergeJourney(
+    [{ version: 2, paper_id: 'local:d', added_at: '2026-01-01T00:00:00Z', n_sections: 28, n_claims: 1 }], []);
+  assert.equal(entry.title, 'Draft v2 added — 1 claim');
+  assert.equal(entry.sub, '28 sections');
+  const [zero] = mergeJourney(
+    [{ version: 3, paper_id: 'local:d', added_at: '2026-01-01T00:00:00Z', n_sections: 4, n_claims: 0 }], []);
+  assert.equal(zero.title, 'Draft v3 added — 0 claims');
+});
