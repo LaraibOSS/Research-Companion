@@ -63,19 +63,50 @@ def _norm_title(title: str) -> str:
     return _SECTION_NUM_RE.sub("", (title or "")).strip().casefold()
 
 
-def _group_satisfied(group, sections, fulltext) -> bool:
+def _group_satisfied(group, sections, fulltext) -> str:
+    """How a required section is present: "section", "paragraph", or "" (absent).
+
+    "paragraph" is a run-in heading: a paragraph that opens "Limitations. Our
+    conclusions rest on ...". Many papers give limitations that way inside the
+    discussion. Missing it, the check told the author of such a paper that a
+    desk rejection was likely.
+    """
     norms = [_norm_title(s.title) for s in (sections or [])]
     for syn in group:
         s = syn.casefold()
         if any(n == s or n.startswith(s) for n in norms):
-            return True
+            return "section"
+    lines = (fulltext or "").splitlines()
     # Fallback: a short heading-like line in the fulltext.
-    for line in (fulltext or "").splitlines():
+    for line in lines:
         if len(line) <= 60:
             n = _norm_title(line).rstrip(":. ")
             if any(n == syn.casefold() for syn in group):
-                return True
-    return False
+                return "section"
+    for line in lines:
+        if any(_opens_with_heading(line, syn) for syn in group):
+            return "paragraph"
+    return ""
+
+
+#: What closes a run-in heading: a full stop or colon, then the sentence.
+#: The heading may run on ("Limitations and future work.").
+_RUN_IN_CLOSE_RE = re.compile(
+    r"^(?:\s+(?:and|&)\s+[A-Za-z ]{1,30})?\s*[*_]{0,2}\s*[.:]\s*[*_]{0,2}\s+\S")
+
+
+def _opens_with_heading(line: str, name: str) -> bool:
+    """True when *line* is a paragraph opening with *name* as its heading.
+
+    "Limitations. Our conclusions rest on ..." counts. The name must start the
+    line, be capitalised, and be closed by a full stop or colon before the
+    sentence begins, so "limitations of prior work are ..." in running prose
+    does not.
+    """
+    body = line.lstrip().lstrip("*_")
+    if not body[:1].isupper() or not body.casefold().startswith(name.casefold()):
+        return False
+    return bool(_RUN_IN_CLOSE_RE.match(body[len(name):]))
 
 
 def _check_required_sections(venue, sections, fulltext) -> list[dict]:
@@ -84,8 +115,12 @@ def _check_required_sections(venue, sections, fulltext) -> list[dict]:
     out = []
     for group in venue.required_sections:
         name = f"section:{group[0]}"
-        if _group_satisfied(group, sections, fulltext):
+        how = _group_satisfied(group, sections, fulltext)
+        if how == "section":
             out.append(_ok(name, f"'{group[0]}' section present"))
+        elif how == "paragraph":
+            out.append(_ok(name, f"'{group[0]}' given as a paragraph with that heading, "
+                                 "not as a section of its own"))
         else:
             alts = " / ".join(group)
             out.append(_finding(name, "desk_reject",

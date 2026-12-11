@@ -51,3 +51,38 @@ async def test_benchmark_no_datasets_is_ok_and_empty():
     ctx.data["_priorart_papers"] = []
     result = await BenchmarkAgent().run(ctx)
     assert result.ok and result.data["suggestions"] == []
+
+
+# -- the name must match as a whole word ---------------------------------------------
+#
+# On a real library "ARC" was reported as named in 12 of 15 related papers. It
+# was matched anywhere in the text, and "search" and "research" contain "arc".
+
+@pytest.mark.asyncio
+async def test_a_short_name_is_not_counted_inside_another_word():
+    G = nx.Graph()
+    G.add_node("d1", kind="dataset", label="ARC")
+    ctx = AgentContext(paper_id="local:b1", bus=Bus(), data={})
+    ctx.data["_graph"] = G
+    ctx.data["_priorart_papers"] = [
+        _paper("A survey of research on search", "architectures for retrieval research"),
+        _paper("Solving ARC", "we evaluate on ARC."),
+        _paper("B", "results on (ARC) and arc-agi"),
+    ]
+    result = await BenchmarkAgent().run(ctx)
+    assert result.data["suggestions"][0]["prior_art_mentions"] == 2
+
+
+@pytest.mark.asyncio
+async def test_each_row_says_whether_the_paper_uses_it_and_who_else_does():
+    G = nx.Graph()
+    G.add_node("local:b1", kind="paper", label="Mine")
+    G.add_node("d1", kind="dataset", label="GSM8K", papers=["arxiv:1", "local:b1"])
+    G.add_node("d2", kind="dataset", label="MMLU", papers=["arxiv:1", "arxiv:2"])
+    G.add_edge("local:b1", "d1", relation="contains")
+    ctx = AgentContext(paper_id="local:b1", bus=Bus(), data={})
+    ctx.data["_graph"] = G
+    ctx.data["_priorart_papers"] = []
+    rows = {r["name"]: r for r in (await BenchmarkAgent().run(ctx)).data["suggestions"]}
+    assert rows["GSM8K"]["in_paper"] is True and rows["GSM8K"]["library_papers"] == 1
+    assert rows["MMLU"]["in_paper"] is False and rows["MMLU"]["library_papers"] == 2

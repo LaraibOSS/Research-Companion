@@ -106,7 +106,11 @@ def _ethics(d: dict) -> str:
     missing = d.get("missing_expected") or []
     line = f"{_plural(present, 'declaration')} found."
     if missing:
-        line += f" Expected but missing: {', '.join(str(m) for m in missing)}."
+        line += (" Expected but missing: "
+                 f"{', '.join(str(m).replace('_', ' ') for m in missing)}.")
+    withheld = d.get("withheld_for_review") or []
+    if withheld:
+        line += f" {len(withheld)} left out for anonymous review."
     return line
 
 
@@ -131,8 +135,18 @@ def _taxonomy(d: dict) -> str:
 
 
 def _benchmark(d: dict) -> str:
-    n = len(d.get("suggestions") or [])
-    return f"Suggested {_plural(n, 'benchmark')}." if n else "No benchmarks to suggest."
+    rows = [r for r in d.get("suggestions") or [] if isinstance(r, dict)]
+    if not rows:
+        return "No benchmarks to suggest."
+    if not any("in_paper" in r for r in rows):
+        # Saved before each row said whether the paper already uses it.
+        return f"Listed {_plural(len(rows), 'dataset')} from your library's graph."
+    new = [r for r in rows if not r.get("in_paper")
+           and (_n(r.get("prior_art_mentions")) or _n(r.get("library_papers")))]
+    if not new:
+        return "Other papers use no benchmark that this paper does not already use."
+    return (f"{_plural(len(new), 'benchmark')} used by other papers "
+            f"{'is' if len(new) == 1 else 'are'} not in this paper.")
 
 
 def _venuefit(d: dict) -> str | None:

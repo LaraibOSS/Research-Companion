@@ -4,6 +4,8 @@ Fully deterministic - no LLM.
 """
 from __future__ import annotations
 
+import re
+
 from research_companion.agents import events
 from research_companion.agents.base import Agent, AgentContext, AgentResult
 
@@ -23,13 +25,22 @@ class BenchmarkAgent(Agent):
             if attrs.get("kind") != "dataset":
                 continue
             label = str(attrs.get("label") or node)
-            mentions = sum(1 for t in prior_texts if label.lower() in t)
+            # A whole-word match. Matched anywhere in the text, "ARC" was
+            # counted in every abstract containing "search" or "research".
+            name_re = re.compile(r"(?<![a-z0-9])" + re.escape(label.lower()) + r"(?![a-z0-9])")
+            mentions = sum(1 for t in prior_texts if name_re.search(t))
+            others = [p for p in attrs.get("papers") or [] if p != ctx.paper_id]
             suggestions.append({
                 "name": label,
                 "graph_degree": graph.degree(node),
                 "prior_art_mentions": mentions,
+                # Whether the paper being checked already uses it, and how
+                # many other papers in the library do.
+                "in_paper": graph.has_edge(ctx.paper_id, node),
+                "library_papers": len(others),
             })
-        suggestions.sort(key=lambda s: (-s["prior_art_mentions"], -s["graph_degree"], s["name"]))
+        suggestions.sort(key=lambda s: (-s["prior_art_mentions"], -s["library_papers"],
+                                        -s["graph_degree"], s["name"]))
 
         await ctx.bus.publish(events.Finding(
             agent=self.name, kind="benchmarks",
