@@ -22,6 +22,7 @@ import {
   sortGapThemes,
   filterGapThemes,
   resolutionCoverageLine,
+  themeMembers,
 } from '../gapHelpers.js';
 import { buildNoteRecord } from '../noteRecord.js';
 import { themeFromHash } from '../noteOriginHelpers.js';
@@ -225,6 +226,7 @@ function _rowHtml(r) {
       </div>
       <div class="gaps-bullet">${escapeHtml(r.bullet || r.title)}</div>
       <div class="gaps-citations">${citationChips}</div>
+      ${_membersHtml(r.id)}
       <div class="gaps-row-actions">
         <button class="btn btn-secondary btn-sm gaps-save-note" data-theme-id="${escapeHtml(r.id)}">Save note</button>
       </div>
@@ -237,6 +239,47 @@ function _rowHtml(r) {
         </div>
       </div>` : ''}
     </div>`;
+}
+
+/** What each paper actually said, behind a theme. Closed until asked for. */
+function _membersHtml(themeId) {
+  const themes = (_gaps && Array.isArray(_gaps.themes)) ? _gaps.themes : [];
+  const theme = themes.find(t => t && t.theme_id === themeId);
+  const members = themeMembers(theme, _gaps && _gaps.papers);
+  if (!members.length) return '';
+  const items = members.map(m => {
+    const quote = m.quote
+      ? `<blockquote class="gaps-member-quote">&ldquo;${escapeHtml(m.quote)}&rdquo;
+           <span class="gaps-member-quote-mark ${m.quoteVerified ? 'is-verified' : 'is-unverified'}">${
+             m.quoteVerified ? 'found in the paper' : 'not found in the paper as quoted'}</span>
+         </blockquote>`
+      : '<div class="gaps-member-noquote muted">No quote was recorded for this.</div>';
+    const resolved = m.resolvedByTitle
+      ? `<div class="gaps-member-line"><span class="muted">Addressed by:</span> ${escapeHtml(m.resolvedByTitle)}</div>` : '';
+    const rationale = m.rationale
+      ? `<div class="gaps-member-line"><span class="muted">Why:</span> ${escapeHtml(m.rationale)}</div>` : '';
+    const resQuote = m.resolutionQuote
+      ? `<div class="gaps-member-line"><span class="muted">Their words:</span> &ldquo;${escapeHtml(m.resolutionQuote)}&rdquo;
+           <span class="gaps-member-quote-mark ${m.resolutionQuoteVerified ? 'is-verified' : 'is-unverified'}">${
+             m.resolutionQuoteVerified ? 'found in that paper' : 'not found in that paper as quoted'}</span></div>` : '';
+    return `
+      <li class="gaps-member">
+        <div class="gaps-member-head">
+          <button class="chip gaps-citation-chip" data-paper-id="${escapeHtml(m.paperId)}">${escapeHtml(m.paperTitle)}${m.year != null ? ` (${escapeHtml(String(m.year))})` : ''}</button>
+          <span class="gaps-status-pill gaps-status-${escapeHtml(m.statusKey)}">${escapeHtml(m.statusLabel)}</span>
+        </div>
+        <div class="gaps-member-statement">${escapeHtml(m.statement)}</div>
+        ${quote}
+        <div class="gaps-member-line"><span class="muted">How this was decided:</span> ${escapeHtml(m.checkLabel)}</div>
+        ${resolved}${rationale}${resQuote}
+      </li>`;
+  }).join('');
+  const n = members.length;
+  return `
+    <details class="gaps-members">
+      <summary>What ${n === 1 ? 'the paper' : `the ${escapeHtml(String(n))} statements`} said</summary>
+      <ul class="gaps-member-list">${items}</ul>
+    </details>`;
 }
 
 // ---------------------------------------------------------------------------
