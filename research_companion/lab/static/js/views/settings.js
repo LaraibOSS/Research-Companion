@@ -20,7 +20,7 @@ import { navigateBack } from '../router.js';
 import { themeVars, applyTheme } from '../theme.js';
 import {
   buildSettingsPatch, validateSettings, buildConnectorsPatch, providerFields,
-  OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX,
+  OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX, COMPATIBLE_PRESETS, compatiblePreset,
 } from '../settingsHelpers.js';
 import { PROVIDER_LABELS } from '../keyPromptHelpers.js';
 import { showToast } from '../components/toast.js';
@@ -124,6 +124,12 @@ function _render(s) {
       <label class="settings-label" for="s-base-url">Server URL</label>
       <input type="text" class="settings-input" id="s-base-url"
         value="${escapeHtml(s.base_url || '')}" placeholder="http://localhost:8000/v1">
+      <div class="settings-presets" role="group" aria-label="Fill the address for a known service">
+        ${COMPATIBLE_PRESETS.map(p => `<button type="button" class="btn btn-secondary btn-sm" data-preset="${escapeHtml(p.key)}">${escapeHtml(p.label)}</button>`).join('')}
+      </div>
+      <span class="settings-hint" id="s-preset-hint" role="status">Choose a service to fill its address,
+        or type your own. Open models that run on this computer through Ollama (Gemma, Llama, Qwen,
+        Mistral) use the Ollama provider instead.</span>
       <span class="settings-hint">The address of a server that speaks the OpenAI chat API
         (vLLM, LM Studio, llama.cpp server, a hosted gateway). Usually ends in <code>/v1</code>.
         Its price is not known here, so cost estimates read &ldquo;price not known&rdquo;.</span>
@@ -491,6 +497,18 @@ function _wireEvents(s) {
       if (modelInput) modelInput.placeholder = _modelPlaceholder(providerSelect.value);
     });
   }
+
+  // A preset fills the Server URL only. Nothing is saved until Save.
+  _el.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const preset = compatiblePreset(btn.dataset.preset);
+      const urlInput = _el.querySelector('#s-base-url');
+      if (!preset || !urlInput) return;
+      urlInput.value = preset.url;
+      const hint = _el.querySelector('#s-preset-hint');
+      if (hint) hint.textContent = `${preset.label}: ${preset.hint} Then type the model name above and choose Save.`;
+    });
+  });
 
   // Save model section
   const saveModel = _el.querySelector('#save-model');
