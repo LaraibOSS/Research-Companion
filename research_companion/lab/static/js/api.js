@@ -703,3 +703,43 @@ export function scaffoldDraft(direction = {}) {
   };
   return post('/api/directions/draft', body);
 }
+
+// ---------------------------------------------------------------------------
+// Paper writer (research_companion/paperwriter/api.py)
+// ---------------------------------------------------------------------------
+
+const _pp = (id, tail = '') => `/api/paper-projects/${encodeURIComponent(id)}${tail}`;
+
+/** GET /api/paper-projects — { projects: [{id, title, updated_at, n_sections, n_written}] } */
+export const listPaperProjects = () => get('/api/paper-projects');
+/** POST /api/paper-projects — the new project, with the standard outline. */
+export const newPaperProject = (body) => post('/api/paper-projects', body);
+export const getPaperProject = (id) => get(_pp(id));
+/** POST …/update — title, idea, venue, results_folder, outline, and ticks of tables/figures. */
+export const updatePaperProject = (id, body) => post(_pp(id, '/update'), body);
+/** POST …/tables — read tables from the results folder. Free. */
+export const findPaperTables = (id) => post(_pp(id, '/tables'), {});
+/** POST …/figures — draw a chart from a table or a diagram from text. Free. */
+export const addPaperFigure = (id, body) => post(_pp(id, '/figures'), body);
+export const removePaperFigure = (id, figureId) => post(_pp(id, '/figures/remove'), { figure_id: figureId });
+/** POST …/outline — mode 'standard' (free) or 'suggest' (one model call). */
+export const setPaperOutline = (id, mode) => post(_pp(id, '/outline'), { mode });
+/** POST …/diagram-suggest — { text }. One model call; nothing is saved. */
+export const suggestPaperDiagram = (id) => post(_pp(id, '/diagram-suggest'), {});
+/** POST …/write — one section, one model call. */
+export const writePaperSection = (id, sectionId) => post(_pp(id, '/write'), { section_id: sectionId });
+/** POST …/revise — one section, one model call. */
+export const revisePaperSection = (id, sectionId, instruction) =>
+  post(_pp(id, '/revise'), { section_id: sectionId, instruction });
+/** POST …/section-text — the author's own edit, checked again. Free. */
+export const setPaperSectionText = (id, sectionId, text) =>
+  post(_pp(id, '/section-text'), { section_id: sectionId, text });
+export const undoPaperSection = (id, sectionId) => post(_pp(id, '/undo'), { section_id: sectionId });
+/** POST …/check — what could not be verified, and the project with each section checked again. Free. */
+export const checkPaper = (id) => post(_pp(id, '/check'), {});
+/** POST …/reviewer — a reviewer's concerns, each quote checked. One model call. */
+export const reviewPaper = (id) => post(_pp(id, '/reviewer'), {});
+/** The address of GET …/paper.zip: paper.tex, paper.md, refs.bib and figures/ as one download. */
+export const paperZipUrl = (id) => _pp(id, '/paper.zip');
+/** GET …/paper — { blocks, markdown, latex, bibtex, figures, stats, warning } */
+export const getAssembledPaper = (id) => get(_pp(id, '/paper'));

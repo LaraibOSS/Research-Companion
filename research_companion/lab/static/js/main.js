@@ -46,6 +46,7 @@ import * as suggestionsView from './views/suggestions.js';
 import * as researchesView from './views/researches.js';
 import * as notesView from './views/notes.js';
 import * as agentsView from './views/agents.js';
+import * as paperView from './views/paper.js';
 import { openHelpPanel } from './components/helpPanel.js';
 import { mountWorkspaceSwitcher } from './components/workspaceSwitcher.js';
 import { openWelcomeDialog } from './components/welcomeDialog.js';
@@ -70,6 +71,7 @@ registerRoute('/suggestions', suggestionsView);
 registerRoute('/researches',  researchesView);
 registerRoute('/notes',       notesView);
 registerRoute('/agents',      agentsView);
+registerRoute('/paper',       paperView);
 
 // ---------------------------------------------------------------------------
 // Boot

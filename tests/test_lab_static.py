@@ -4,7 +4,7 @@ Run from repo root with: python -m pytest -q tests/test_lab_static.py
 
 Node JS tests (run separately from repo root; the list below is asserted complete
 by test_documented_node_command_lists_every_js_test):
-  node --test tests/js/reducer.test.mjs tests/js/sse.test.mjs tests/js/format.test.mjs tests/js/mapping.test.mjs tests/js/snapshotRefresher.test.mjs tests/js/graphview.test.mjs tests/js/graph_pipeline.test.mjs tests/js/draftdock.test.mjs tests/js/ingesthelpers.test.mjs tests/js/askcompare.test.mjs tests/js/theme.test.mjs tests/js/settingsHelpers.test.mjs tests/js/viewsHelpers.test.mjs tests/js/suggestionHelpers.test.mjs tests/js/home.test.mjs tests/js/timelineLayout.test.mjs tests/js/converse.test.mjs tests/js/glossary.test.mjs tests/js/libraryHelpers.test.mjs tests/js/draftLayout.test.mjs tests/js/workspaceHelpers.test.mjs tests/js/citationsHelpers.test.mjs tests/js/activityHelpers.test.mjs tests/js/placementHelpers.test.mjs tests/js/readerHelpers.test.mjs tests/js/readerPdfHelpers.test.mjs tests/js/readerSimplifiedHelpers.test.mjs tests/js/metadataForm.test.mjs tests/js/homehelpers.test.mjs tests/js/keyPromptHelpers.test.mjs tests/js/researchNudgeHelpers.test.mjs tests/js/citationPolarityColors.test.mjs tests/js/settings-connectors.test.mjs tests/js/oaLinkHelpers.test.mjs tests/js/opportunityHelpers.test.mjs tests/js/noteRecord.test.mjs tests/js/researchGuard.test.mjs tests/js/gapHelpers.test.mjs tests/js/discoverHelpers.test.mjs tests/js/directionsHelpers.test.mjs tests/js/noveltyHelpers.test.mjs tests/js/scaffoldHelpers.test.mjs tests/js/reportHelpers.test.mjs tests/js/helpContent.test.mjs tests/js/drafthelpers.test.mjs tests/js/brainstormSessionHelpers.test.mjs tests/js/briefHelpers.test.mjs tests/js/directionsProvenance.test.mjs tests/js/addReceipt.test.mjs tests/js/viewSymbols.test.mjs tests/js/timelineGuide.test.mjs tests/js/claimAuditHelpers.test.mjs tests/js/reportView.static.test.mjs tests/js/draftClaimAudit.static.test.mjs tests/js/signalHelpers.test.mjs tests/js/acquireHelpers.test.mjs tests/js/libraryGapsHelpers.test.mjs tests/js/handoffHelpers.test.mjs tests/js/noteOriginHelpers.test.mjs tests/js/agentsHelpers.test.mjs tests/js/agentResultHelpers.test.mjs tests/js/pathHelpers.test.mjs tests/js/zoteroHelpers.test.mjs tests/js/loadStateHelpers.test.mjs tests/js/gapsViewLoadError.test.mjs tests/js/costNotes.test.mjs tests/js/toast.test.mjs tests/js/exportHelpers.test.mjs tests/js/bannerStack.test.mjs tests/js/focusTrap.test.mjs tests/js/bibImportHelpers.test.mjs
+  node --test tests/js/reducer.test.mjs tests/js/sse.test.mjs tests/js/format.test.mjs tests/js/mapping.test.mjs tests/js/snapshotRefresher.test.mjs tests/js/graphview.test.mjs tests/js/graph_pipeline.test.mjs tests/js/draftdock.test.mjs tests/js/ingesthelpers.test.mjs tests/js/askcompare.test.mjs tests/js/theme.test.mjs tests/js/settingsHelpers.test.mjs tests/js/viewsHelpers.test.mjs tests/js/suggestionHelpers.test.mjs tests/js/home.test.mjs tests/js/timelineLayout.test.mjs tests/js/converse.test.mjs tests/js/glossary.test.mjs tests/js/libraryHelpers.test.mjs tests/js/draftLayout.test.mjs tests/js/workspaceHelpers.test.mjs tests/js/citationsHelpers.test.mjs tests/js/activityHelpers.test.mjs tests/js/placementHelpers.test.mjs tests/js/readerHelpers.test.mjs tests/js/readerPdfHelpers.test.mjs tests/js/readerSimplifiedHelpers.test.mjs tests/js/metadataForm.test.mjs tests/js/homehelpers.test.mjs tests/js/keyPromptHelpers.test.mjs tests/js/researchNudgeHelpers.test.mjs tests/js/citationPolarityColors.test.mjs tests/js/settings-connectors.test.mjs tests/js/oaLinkHelpers.test.mjs tests/js/opportunityHelpers.test.mjs tests/js/noteRecord.test.mjs tests/js/researchGuard.test.mjs tests/js/gapHelpers.test.mjs tests/js/discoverHelpers.test.mjs tests/js/directionsHelpers.test.mjs tests/js/noveltyHelpers.test.mjs tests/js/scaffoldHelpers.test.mjs tests/js/reportHelpers.test.mjs tests/js/helpContent.test.mjs tests/js/drafthelpers.test.mjs tests/js/brainstormSessionHelpers.test.mjs tests/js/briefHelpers.test.mjs tests/js/directionsProvenance.test.mjs tests/js/addReceipt.test.mjs tests/js/viewSymbols.test.mjs tests/js/timelineGuide.test.mjs tests/js/claimAuditHelpers.test.mjs tests/js/reportView.static.test.mjs tests/js/draftClaimAudit.static.test.mjs tests/js/signalHelpers.test.mjs tests/js/acquireHelpers.test.mjs tests/js/libraryGapsHelpers.test.mjs tests/js/handoffHelpers.test.mjs tests/js/noteOriginHelpers.test.mjs tests/js/agentsHelpers.test.mjs tests/js/agentResultHelpers.test.mjs tests/js/pathHelpers.test.mjs tests/js/zoteroHelpers.test.mjs tests/js/loadStateHelpers.test.mjs tests/js/gapsViewLoadError.test.mjs tests/js/costNotes.test.mjs tests/js/toast.test.mjs tests/js/exportHelpers.test.mjs tests/js/bannerStack.test.mjs tests/js/focusTrap.test.mjs tests/js/bibImportHelpers.test.mjs tests/js/paperHelpers.test.mjs
 Tests:
   - Every file referenced by index.html exists in lab/static
   - index.html contains the module script tag and vendor script tag
@@ -2357,9 +2357,9 @@ class TestSidebarLabels:
         assert compare < placement < spacer < help_btn < settings
 
     def test_pages_are_grouped_by_research_stage(self):
-        """Fourteen pages in one flat list were hard to scan. They are grouped
-        under the stage names the Home research path already uses, and every
-        page still appears exactly once."""
+        """Pages in one flat list were hard to scan. They are grouped under
+        the stage names the Home research path already uses, and every page
+        still appears exactly once. Paper (the paper writer) sits in Write."""
         html = self._index()
         rail = html[html.index('class="nav-rail"'):html.index('class="nav-spacer"')]
         groups = re.findall(r'<div class="nav-group">([^<]+)</div>', rail)
@@ -2369,7 +2369,7 @@ class TestSidebarLabels:
             "Home", "Researches",
             "Brainstorm", "Library",
             "Graph", "Timeline", "Gaps", "Ask", "Compare",
-            "Draft", "Citations", "Report", "Notes",
+            "Draft", "Citations", "Report", "Paper", "Notes",
             "Agents",
         ]
         # Each heading is followed by at least one page: no empty group.
@@ -4288,3 +4288,66 @@ def test_an_address_with_no_page_is_corrected_to_home():
     block = js[js.index("function _render()"):js.index("// Unmount current view")]
     assert "!_registry.has(route)" in block
     assert "replaceState(null, '', '#/home')" in block
+
+
+def test_paper_page_is_routed_navigable_and_helped():
+    """The Paper page must be reachable: a nav button between Report and
+    Notes, a registered route, and its own help entry."""
+    html = _index_text()
+    report_pos = html.find('data-route="/report"')
+    paper_pos = html.find('data-route="/paper"')
+    notes_pos = html.find('data-route="/notes"')
+    assert -1 < report_pos < paper_pos < notes_pos
+    main_js = (STATIC_DIR / "js" / "main.js").read_text(encoding="utf-8")
+    assert "./views/paper.js" in main_js and "registerRoute('/paper'" in main_js
+    help_js = (STATIC_DIR / "js" / "helpContent.js").read_text(encoding="utf-8")
+    assert "  paper: {" in help_js
+
+
+def test_paper_view_escapes_what_it_renders():
+    """Every interpolation into the Paper page's HTML goes through escapeHtml
+    (aliased `e`), or is a piece of HTML the view built itself from escaped
+    parts, a number, or a fixed attribute."""
+    import re
+
+    src = (STATIC_DIR / "js" / "views" / "paper.js").read_text(encoding="utf-8")
+    assert "const e = escapeHtml;" in src
+    body = src[src.index("// Rendering"):]
+    built = {
+        # HTML assembled from escaped parts, or fixed strings chosen by the view.
+        "picker", "busy", "error", "body", "tabs", "panel", "options", "current", "off", "cls", "cur",
+        "rows", "head", "more", "skipped", "tableList", "skippedHtml", "figures", "figureCard",
+        "tableOptions", "xOptions", "ys", "kindOptions", "list", "quote", "other", "where", "cut", "cites",
+        "nums", "offered", "citesHtml", "numsHtml", "offeredHtml", "note", "area", "saveBtn",
+        "undoBtn", "revise", "cards", "items", "figs", "sid", "i",
+        "changed", "suggestion", "use", "concerns", "reviewList",
+        "c.section ? e(c.section) : 'No section of the paper was named'",
+        "model ? 'Ask again' : 'Ask for a reviewer\\'s read'",
+        "_dis()", "_chartFormHtml()", "_sectionCheckHtml(section)",
+        "has ? 'btn-secondary' : 'btn-accent'", "has ? 'Write again' : 'Write this section'",
+        "skipped.length === 1 ? '' : 's'", "i === 0 ? ' disabled' : ''",
+        "i === n - 1 ? ' disabled' : ''", "_busy || !dirty ? ' disabled' : ''",
+        "_busy || plan.n === 0 ? ' disabled' : ''", "_paper.bibtex ? '' : ' disabled'",
+        "ONE_CALL",  # a fixed phrase from paperHelpers.js, passed on to _paid(), which escapes
+    }
+    for expr in re.findall(r"\$\{([^{}]+)\}", body):
+        expr = expr.strip()
+        if expr in built or expr.startswith(("e(", "_sel(", "_chk(", "_free(", "_paid(",
+                                             "_placeSelect(", "_tablePreview(", "blocksHtml(")):
+            continue
+        if expr.startswith(("tables.map(", "skipped.map(", "r.map(", "r.items.map(")):
+            continue
+        raise AssertionError(f"unescaped interpolation in views/paper.js: ${{{expr}}}")
+
+
+def test_paper_view_uses_button_classes_the_stylesheet_defines():
+    """Seen in the browser: the page's main buttons used a class the Lab's
+    stylesheet does not have, so they fell back to the browser's own look."""
+    import re
+
+    src = (STATIC_DIR / "js" / "views" / "paper.js").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    used = set(re.findall(r"\bbtn-[a-z]+\b", src))
+    assert used, "the Paper page has buttons"
+    missing = sorted(c for c in used if not re.search(rf"\.{c}\b[^{{]*\{{", css))
+    assert not missing, f"button classes with no style: {missing}"
