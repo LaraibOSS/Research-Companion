@@ -7,6 +7,7 @@ nothing unverified is shown as verified.
 from __future__ import annotations
 
 import json
+import re
 import xml.dom.minidom
 
 import pytest
@@ -277,6 +278,17 @@ def test_a_quote_that_belongs_to_another_passage_is_named_and_not_verified(proj)
     assert write.problems_of(check) == [
         "[S2] is cited, but the quote given for it is in [S1], not in [S2]. "
         "Cite the source the words come from."]
+
+
+def test_a_named_arrow_gets_room_for_its_name():
+    """Seen in the browser: "input injected every loop" was cut off by the
+    boxes on either side, because the gap was narrower than the name."""
+    def width(text):
+        svg = figures.diagram_svg(figures.parse_diagram(text))
+        return int(re.search(r'viewBox="0 0 (\d+)', svg).group(1))
+
+    assert width("A -> B: input injected every loop") > width("A -> B") + 80
+    assert width("A -> B: x") == width("A -> B")
 
 
 def test_a_marker_for_a_source_that_was_not_given_is_removed_and_counted(proj):

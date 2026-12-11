@@ -246,6 +246,12 @@ def diagram_svg(spec: dict) -> str:
     for n in nodes:
         columns.setdefault(layer[n], []).append(n)
     bw, bh, gx, gy, pad = 170, 64, 70, 28, 24
+    # A named arrow between two columns needs room for its name: the boxes
+    # are drawn over the arrows, so a name wider than the gap would be cut.
+    named = [len(_short(e["label"], 26)) for e in edges
+             if e.get("label") and layer[e["to"]] > layer[e["from"]]]
+    if named:
+        gx = max(gx, max(named) * 6 + 24)
     tallest = max(len(c) for c in columns.values())
     w = pad * 2 + len(columns) * bw + (len(columns) - 1) * gx
     h = pad * 2 + tallest * bh + (tallest - 1) * gy + 30
