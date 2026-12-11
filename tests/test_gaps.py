@@ -1545,3 +1545,16 @@ class TestResolutionSaysWhy:
         legacy = {"status": "open", "rationale": "old", "checked_papers": ["x"]}
         tally = resolution_check_counts([legacy, {"status": "open"}])
         assert tally["unknown"] == 1 and tally["not_run"] == 1 and tally["judged"] == 0
+
+    def test_an_old_result_that_found_a_gap_addressed_was_a_comparison(self):
+        # The Gaps page said "0 of 42 gaps were compared" above cards reading
+        # "Partially addressed". A result saved before the reason was kept
+        # cannot say "addressed", even partly, without a comparison having
+        # been made, so it is counted as one. An old "open" stays unknown.
+        from research_companion.gaps import resolution_check_counts
+
+        old = [{"status": "partially", "rationale": "Later work covers part of it."},
+               {"status": "addressed", "rationale": "Solved in a later paper."},
+               {"status": "open", "rationale": "Nothing later covers this."}]
+        tally = resolution_check_counts(old)
+        assert tally["judged"] == 2 and tally["unknown"] == 1 and tally["not_run"] == 0

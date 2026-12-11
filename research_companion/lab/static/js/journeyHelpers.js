@@ -18,13 +18,18 @@ export function mergeJourney(versions, events) {
   const entries = [];
 
   for (const v of (versions || [])) {
-    const nClaims = v.n_claims || 0;
-    const nSections = v.n_sections || 0;
+    // A count that is not a number has not been made yet. It is never
+    // shown as 0: "0 claims" says the draft was read and claims nothing.
+    const known = (n) => typeof n === 'number' && Number.isFinite(n);
+    const claims = known(v.n_claims)
+      ? `${v.n_claims} claim${v.n_claims === 1 ? '' : 's'}` : 'claims not read yet';
+    const sections = known(v.n_sections)
+      ? `${v.n_sections} section${v.n_sections === 1 ? '' : 's'}` : 'sections not read yet';
     entries.push({
       at: v.added_at,
       icon: 'version',
-      title: `Draft v${v.version} added — ${nClaims} claim${nClaims === 1 ? '' : 's'}`,
-      sub: `${nSections} section${nSections === 1 ? '' : 's'}`,
+      title: `Draft v${v.version} added — ${claims}`,
+      sub: sections,
     });
   }
 

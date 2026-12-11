@@ -162,11 +162,93 @@ export function resolutionCoverageLine(checks) {
   const parts = [];
   if (n('no_candidates')) parts.push(`${n('no_candidates')} had no later paper to compare with`);
   if (n('no_similar')) parts.push(`${n('no_similar')} had no similar later work`);
-  if (n('not_run') || n('unknown')) parts.push(`${n('not_run') + n('unknown')} were not compared`);
+  if (n('not_run')) parts.push(`${n('not_run')} were not compared`);
+  // Saved before the reason was kept: "open", but not known whether that was
+  // a judgement. Said as that, not folded into "not compared".
+  if (n('unknown')) {
+    parts.push(`for ${n('unknown')} it was not recorded whether a comparison was made (Refresh to recount)`);
+  }
   if (n('failed')) parts.push(`${n('failed')} could not be checked (try Refresh)`);
   const head = `${n('judged')} of ${total} gaps were compared with later papers in your library`;
   return {
     text: parts.length ? `${head}; ${parts.join(', ')}.` : `${head}.`,
     tone: n('failed') ? 'warn' : 'muted',
   };
+}
+
+
+// How a gap's status was arrived at, in words. Keys are the `check` values
+// GET /api/gaps returns on each gap's `resolution`.
+const CHECK_LABELS = {
+  judged: 'Compared with later papers in your library',
+  no_candidates: 'No later paper in your library to compare with',
+  no_similar: 'Later papers exist, but none came close',
+  failed: 'The comparison failed (try Refresh)',
+  not_run: 'Not compared yet',
+};
+
+const MEMBER_STATUS = {
+  open: { key: 'open', label: 'Open' },
+  partially: { key: 'partial', label: 'Partially addressed' },
+  addressed: { key: 'addressed', label: 'Addressed' },
+};
+
+/**
+ * The gaps behind one theme: each paper's own statement, the words it rests
+ * on, and how its status was decided.
+ *
+ * A theme card showed one synthesized sentence and nothing behind it, so a
+ * reader could not see what any paper had actually said. Pure/DOM-free: the
+ * caller escapes every string.
+ *
+ * @param {{gap_ids?: string[]}} theme
+ * @param {Array<{paper_id, title, year, gaps: Array<object>}>} papers — GET /api/gaps `papers`
+ * @returns {Array<{gapId, paperId, paperTitle, year, statement, quote,
+ *   quoteVerified, statusKey, statusLabel, checkLabel, rationale,
+ *   resolvedByTitle, resolutionQuote, resolutionQuoteVerified}>}
+ */
+export function themeMembers(theme, papers) {
+  const ids = Array.isArray(theme && theme.gap_ids) ? theme.gap_ids : [];
+  const list = Array.isArray(papers) ? papers : [];
+  const titleOf = new Map(list.map(p => [p && p.paper_id, (p && p.title) || '']));
+  const byId = new Map();
+  for (const p of list) {
+    for (const g of (p && Array.isArray(p.gaps) ? p.gaps : [])) {
+      if (g && g.gap_id) byId.set(g.gap_id, { gap: g, paper: p });
+    }
+  }
+  const out = [];
+  for (const id of ids) {
+    const hit = byId.get(id);
+    if (!hit) continue;
+    const { gap, paper } = hit;
+    const ev = gap.evidence || {};
+    const res = gap.resolution || {};
+    const status = MEMBER_STATUS[res.status] || MEMBER_STATUS.open;
+    const resEv = res.evidence || {};
+    // A result saved before the reason was kept: say only what is known.
+    let checkLabel = CHECK_LABELS[res.check];
+    if (!checkLabel) {
+      checkLabel = res.status === 'addressed' || res.status === 'partially'
+        ? CHECK_LABELS.judged
+        : (res.rationale ? 'Not recorded whether a comparison was made' : CHECK_LABELS.not_run);
+    }
+    out.push({
+      gapId: id,
+      paperId: paper.paper_id || '',
+      paperTitle: paper.title || paper.paper_id || 'Untitled',
+      year: paper.year != null ? paper.year : null,
+      statement: gap.statement || '',
+      quote: ev.quote || '',
+      quoteVerified: ev.verified === true,
+      statusKey: status.key,
+      statusLabel: status.label,
+      checkLabel,
+      rationale: res.rationale || '',
+      resolvedByTitle: res.resolved_by ? (titleOf.get(res.resolved_by) || res.resolved_by) : '',
+      resolutionQuote: resEv.quote || '',
+      resolutionQuoteVerified: resEv.verified === true,
+    });
+  }
+  return out;
 }

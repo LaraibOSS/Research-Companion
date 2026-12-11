@@ -217,9 +217,78 @@ test('resolutionCoverageLine flags failed checks and nothing-to-say cases', asyn
   const failed = resolutionCoverageLine({ judged: 0, failed: 2, not_run: 1, unknown: 1 });
   assert.equal(failed.tone, 'warn');
   assert.match(failed.text, /^0 of 4 gaps/);
-  assert.match(failed.text, /2 were not compared/);
+  // "unknown" used to be added into "not compared". It is a result saved
+  // before the reason was kept, so whether a comparison was made is not known.
+  assert.match(failed.text, /1 were not compared/);
+  assert.match(failed.text, /for 1 it was not recorded whether a comparison was made \(Refresh to recount\)/);
   assert.match(failed.text, /2 could not be checked \(try Refresh\)/);
   assert.equal(resolutionCoverageLine(null), null);
   assert.equal(resolutionCoverageLine({}), null);
   assert.equal(resolutionCoverageLine({ judged: 'x' }), null);
+});
+
+// --- what is behind a theme ---------------------------------------------------------
+//
+// Shapes are GET /api/gaps: `themes[].gap_ids` and `papers[].gaps[]`.
+
+const _PAPERS = [
+  { paper_id: 'arxiv:1', title: 'Looped Models', year: 2025, gaps: [
+    { gap_id: 'g1', statement: 'Halting is not learned.', kind: 'limitation',
+      evidence: { quote: 'we do not learn when to halt', verified: true },
+      resolution: { status: 'partially', resolved_by: 'arxiv:2', rationale: 'A later paper adds a halting head.',
+                    evidence: { quote: 'a learned halting head', verified: false }, check: 'judged' } },
+    { gap_id: 'g2', statement: 'Only small models were tested.', kind: 'limitation',
+      evidence: { quote: '', verified: false }, resolution: { status: 'open' } },
+  ] },
+  { paper_id: 'arxiv:2', title: 'Halting Heads', year: 2026, gaps: [
+    { gap_id: 'g3', statement: 'No theory.', kind: 'future_work',
+      evidence: { quote: 'theory is left to future work', verified: true },
+      resolution: { status: 'open', rationale: 'Nothing later covers this.' } },
+  ] },
+];
+
+test('themeMembers lists each paper statement with its quote and how it was decided', async () => {
+  const { themeMembers } = await import('../../research_companion/lab/static/js/gapHelpers.js');
+  const members = themeMembers({ gap_ids: ['g1', 'g2'] }, _PAPERS);
+  assert.equal(members.length, 2);
+  assert.deepEqual(members[0], {
+    gapId: 'g1', paperId: 'arxiv:1', paperTitle: 'Looped Models', year: 2025,
+    statement: 'Halting is not learned.', quote: 'we do not learn when to halt', quoteVerified: true,
+    statusKey: 'partial', statusLabel: 'Partially addressed',
+    checkLabel: 'Compared with later papers in your library',
+    rationale: 'A later paper adds a halting head.', resolvedByTitle: 'Halting Heads',
+    resolutionQuote: 'a learned halting head', resolutionQuoteVerified: false,
+  });
+});
+
+test('themeMembers says a gap that was never compared was not compared', async () => {
+  const { themeMembers } = await import('../../research_companion/lab/static/js/gapHelpers.js');
+  const [, placeholder] = themeMembers({ gap_ids: ['g1', 'g2'] }, _PAPERS);
+  assert.equal(placeholder.statusLabel, 'Open');
+  assert.equal(placeholder.checkLabel, 'Not compared yet');
+  assert.equal(placeholder.quote, '');
+  assert.equal(placeholder.quoteVerified, false);
+});
+
+test('themeMembers does not claim a comparison for an old open result', async () => {
+  const { themeMembers } = await import('../../research_companion/lab/static/js/gapHelpers.js');
+  const [old] = themeMembers({ gap_ids: ['g3'] }, _PAPERS);
+  assert.equal(old.checkLabel, 'Not recorded whether a comparison was made');
+});
+
+test('themeMembers words every reason the server can give', async () => {
+  const { themeMembers } = await import('../../research_companion/lab/static/js/gapHelpers.js');
+  const label = (check) => themeMembers({ gap_ids: ['x'] }, [{ paper_id: 'p', title: 'P', gaps: [
+    { gap_id: 'x', statement: 's', resolution: { status: 'open', check, rationale: 'r' } }] }])[0].checkLabel;
+  assert.equal(label('no_candidates'), 'No later paper in your library to compare with');
+  assert.equal(label('no_similar'), 'Later papers exist, but none came close');
+  assert.equal(label('failed'), 'The comparison failed (try Refresh)');
+  assert.equal(label('not_run'), 'Not compared yet');
+});
+
+test('themeMembers skips ids it cannot find and survives missing input', async () => {
+  const { themeMembers } = await import('../../research_companion/lab/static/js/gapHelpers.js');
+  assert.equal(themeMembers({ gap_ids: ['gone', 'g3'] }, _PAPERS).length, 1);
+  assert.deepEqual(themeMembers(null, null), []);
+  assert.deepEqual(themeMembers({}, _PAPERS), []);
 });

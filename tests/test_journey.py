@@ -116,14 +116,65 @@ class TestRecordDraftVersion:
         assert ver is not None
         assert ver["n_sections"] == 2
 
-    def test_counts_zero_when_no_sections(self, isolated_papergraph_dir):
+    def test_counts_are_not_known_until_the_draft_has_been_read(self, isolated_papergraph_dir):
+        # This used to pin 0 and 0. A draft is recorded the moment it is
+        # chosen, before it has been read, and the zeros stayed on the Home
+        # page for good: "0 claims, 0 sections" for a draft with 5 and 28.
         from research_companion.journey import record_draft_version
         _make_paper(isolated_papergraph_dir, "local:nosections")
 
         ver = record_draft_version("local:nosections")
         assert ver is not None
-        assert ver["n_sections"] == 0
-        assert ver["n_claims"] == 0
+        assert ver["n_sections"] is None
+        assert ver["n_claims"] is None
+
+    def test_the_summary_reads_the_counts_once_the_draft_has_been_read(
+            self, isolated_papergraph_dir):
+        import hashlib
+
+        from research_companion import store
+        from research_companion.journey import journey_summary, record_draft_version
+        from research_companion.prompts import extraction_prompt_sha256
+
+        pid = "local:later"
+        _make_paper(isolated_papergraph_dir, pid, text="Intro. Method.")
+        record_draft_version(pid)
+        assert journey_summary()["versions"][0]["n_claims"] is None
+
+        store.save_sections(pid, {
+            "version": 1, "text_sha256": hashlib.sha256(b"Intro. Method.").hexdigest(),
+            "method": "heuristic",
+            "sections": [{"section_id": "s1", "title": "Intro", "level": 1, "parent": None,
+                          "char_start": 0, "char_end": 6},
+                         {"section_id": "s2", "title": "Method", "level": 1, "parent": None,
+                          "char_start": 7, "char_end": 14}]})
+        store.save_extraction(pid, {"claims": [{"text": "a"}, {"text": "b"}, {"text": "c"}]},
+                              prompt_sha=extraction_prompt_sha256())
+        version = journey_summary()["versions"][0]
+        assert version["n_sections"] == 2 and version["n_claims"] == 3
+
+    def test_a_zero_saved_by_an_older_version_is_not_shown_as_a_count(
+            self, isolated_papergraph_dir):
+        from research_companion import journey
+
+        data = journey.load_journey()
+        data["draft_versions"].append({"version": 1, "paper_id": "local:gone",
+                                       "added_at": "2026-01-01T00:00:00Z",
+                                       "n_sections": 0, "n_claims": 0})
+        journey._save_journey(data)
+        version = journey.journey_summary()["versions"][0]
+        assert version["n_sections"] is None and version["n_claims"] is None
+
+    def test_a_count_recorded_for_a_draft_that_is_gone_is_kept(self, isolated_papergraph_dir):
+        from research_companion import journey
+
+        data = journey.load_journey()
+        data["draft_versions"].append({"version": 1, "paper_id": "local:gone",
+                                       "added_at": "2026-01-01T00:00:00Z",
+                                       "n_sections": 12, "n_claims": 4})
+        journey._save_journey(data)
+        version = journey.journey_summary()["versions"][0]
+        assert version["n_sections"] == 12 and version["n_claims"] == 4
 
     def test_version_added_event_logged(self, isolated_papergraph_dir):
         from research_companion.journey import load_journey, record_draft_version

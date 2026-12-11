@@ -6894,6 +6894,46 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 }
 .gaps-citation-chip { font-size: var(--text-xs); }
 
+/* What each paper said, behind a theme. */
+.gaps-members { margin-top: var(--space-2); }
+.gaps-members > summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+.gaps-members > summary:hover,
+.gaps-members[open] > summary { color: var(--color-fg); }
+.gaps-member-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.gaps-member {
+  border-left: 2px solid var(--color-border);
+  padding-left: var(--space-3);
+}
+.gaps-member-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.gaps-member-statement { font-size: var(--text-sm); color: var(--color-fg); }
+.gaps-member-quote {
+  margin: var(--space-1) 0;
+  font-size: var(--text-sm);
+  font-style: italic;
+  color: var(--color-muted);
+}
+.gaps-member-quote-mark { font-style: normal; font-size: var(--text-xs); margin-left: var(--space-1); }
+.gaps-member-quote-mark.is-verified { color: var(--color-ok); }
+.gaps-member-quote-mark.is-unverified { color: var(--color-warn); }
+.gaps-member-line, .gaps-member-noquote { font-size: var(--text-xs); margin-top: 2px; }
+
 /* ---------------------------------------------------------------------- */
 /* Brainstorm view (feat/brainstorm-discover)                              */
 /* ---------------------------------------------------------------------- */
