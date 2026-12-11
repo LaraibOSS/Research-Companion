@@ -118,6 +118,36 @@ def _results_index(project: dict) -> tuple[results_check.SuppliedFiles, str]:
     return index, note
 
 
+_TYPOGRAPHY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+                             "\u2013": "-", "\u2014": "-", "\u00a0": " "})
+_QUOTE_MARKS = "\"'` "
+_INNER_QUOTE_RE = re.compile(r'"([^"]+)"')
+
+
+def _plain(s: str) -> str:
+    """Curly quotes and long dashes as their plain forms: a PDF and a model
+    often differ on these and nothing else."""
+    return s.translate(_TYPOGRAPHY)
+
+
+def quote_in(quote: str, passage: str) -> str:
+    """The part of *quote* that is word for word in *passage*, or ''.
+
+    A model often wraps its quote in quotation marks, or follows the quoted
+    words with its own ("\"shared across depth\" to save parameters"). The
+    words inside the marks are the claim, so they are what is looked up. A
+    match must still be at least MIN_QUOTE_WORDS long: shorter is no evidence.
+    """
+    whole = _plain(quote).strip()
+    tries = [whole.strip(_QUOTE_MARKS)] + _INNER_QUOTE_RE.findall(whole)
+    target = _plain(passage)
+    for q in tries:
+        q = q.strip()
+        if len(q.split()) >= MIN_QUOTE_WORDS and _verify_quote(q, target):
+            return q
+    return ""
+
+
 def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]) -> tuple[str, dict]:
     """*text* with markers that point nowhere removed, and what could be verified.
 
@@ -145,16 +175,28 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
     for n in sorted({int(x) for x in _MARKER_RE.findall(text)}):
         source = by_n[n]
         candidates = given.get(n, [])
-        good = next((q for q in candidates
-                     if len(q.split()) >= MIN_QUOTE_WORDS and _verify_quote(q, source["text"])), None)
+        good = next((hit for hit in (quote_in(q, source["text"]) for q in candidates) if hit), "")
+        found_in = None
         if good:
             status, quote = "verified", good
         elif candidates:
             status, quote = "quote_not_found", candidates[0]
+            # The words may be real but belong to another passage. That is a
+            # different mistake from an invented quote, so it is said apart.
+            # It is still not verified: the marker points at the wrong paper.
+            for other in sources:
+                hit = next((h for h in (quote_in(q, other["text"]) for q in candidates) if h), "")
+                if other["n"] != n and hit:
+                    status, quote, found_in = "quote_in_other_source", hit, other["n"]
+                    break
         else:
             status, quote = "no_quote", ""
-        citations.append({"n": n, "paper_id": source["paper_id"], "title": source["title"],
-                          "section": source["section"], "status": status, "quote": quote})
+        citation = {"n": n, "paper_id": source["paper_id"], "title": source["title"],
+                    "section": source["section"], "status": status, "quote": quote}
+        if found_in is not None:
+            citation["found_in"] = found_in
+            citation["found_in_title"] = by_n[found_in]["title"]
+        citations.append(citation)
 
     index, note = _results_index(project)
     cited_index = results_check.SuppliedFiles()
@@ -198,6 +240,9 @@ def problems_of(check: dict) -> list[str]:
     for c in check.get("citations") or []:
         if c["status"] == "quote_not_found":
             out.append(f"[S{c['n']}] is cited, but the quote given for it is not in that source.")
+        elif c["status"] == "quote_in_other_source":
+            out.append(f"[S{c['n']}] is cited, but the quote given for it is in [S{c['found_in']}], "
+                       f"not in [S{c['n']}]. Cite the source the words come from.")
         elif c["status"] == "no_quote":
             out.append(f"[S{c['n']}] is cited without a quote from that source.")
     for x in check.get("numbers") or []:
@@ -236,6 +281,22 @@ def _save(project: dict, section_id: str, text: str, sources: list[dict], quotes
     }
     project["sections"][section_id] = section
     return section
+
+
+def recheck_sections(project: dict) -> int:
+    """Check every written section again, as the results folder is now.
+
+    A number flagged yesterday may be in a file added today, and the reverse.
+    The text is not changed. Returns how many sections were checked.
+    """
+    n = 0
+    for section in (project.get("sections") or {}).values():
+        if not section.get("text"):
+            continue
+        _, section["check"] = check_text(project, section["text"], section.get("sources") or [],
+                                         section.get("quotes") or [])
+        n += 1
+    return n
 
 
 def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,

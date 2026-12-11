@@ -36,6 +36,8 @@ test('the counts line states its denominators', () => {
 test('an unknown status is "Not checked", not a pass', () => {
   assert.equal(H.citationStatus('verified').tone, 'ok');
   assert.equal(H.citationStatus('quote_not_found').tone, 'warn');
+  assert.deepEqual(H.citationStatus('quote_in_other_source'),
+    { label: 'Quote is in a different passage', tone: 'warn' });
   assert.deepEqual(H.citationStatus('something new'), { label: 'Not checked', tone: 'muted' });
   assert.deepEqual(H.numberStatus(undefined), { label: 'Not checked', tone: 'muted' });
   assert.equal(H.numberStatus('not_found').tone, 'warn');

@@ -213,7 +213,10 @@ def test_a_suggested_diagram_comes_back_as_text_and_is_not_saved(lab):
     assert client.post(f"/api/paper-projects/{pid}/diagram-suggest").status_code == 502
 
 
-def test_the_assembled_paper_and_its_check_are_read_only(lab):
+def test_the_assembled_paper_is_read_only_and_the_check_keeps_the_text(lab):
+    """The check used to save nothing. It now checks each section again and
+    saves those checks (see the next test), so only the paper read is pinned
+    as saving nothing, and the check is pinned as leaving the text alone."""
     client = _client(llm=_answer("Looped models are robust [S1].", [QUOTE]))
     pid = _new(client)["id"]
     client.post(f"/api/paper-projects/{pid}/write", json={"section_id": "sec-2"})
@@ -221,10 +224,25 @@ def test_the_assembled_paper_and_its_check_are_read_only(lab):
     paper = client.get(f"/api/paper-projects/{pid}/paper").json()
     assert paper["references"][0]["text"] == "Ada Lovelace. (2024). Looped Transformers."
     assert "Looped models are robust [1]." in paper["markdown"]
+    assert project.load_project(pid)["updated_at"] == saved
     check = client.post(f"/api/paper-projects/{pid}/check").json()
     assert check["citations"] == {"total": 1, "verified": 1, "problems": []}
     assert check["sections"]["written"] == 1 and len(check["sections"]["missing"]) == 8
-    assert project.load_project(pid)["updated_at"] == saved
+    assert check["project"]["sections"]["sec-2"]["text"] == "Looped models are robust [S1]."
+    assert project.load_project(pid)["sections"]["sec-2"]["status"] == "written"
+
+
+def test_the_check_looks_numbers_up_again_in_the_results_as_they_are_now(lab, results):
+    """A number that was not in the results when the section was written is
+    found once its file is added, without writing the section again."""
+    client = _client(llm=_answer("We reached 77.31 on the task.", []))
+    pid = _new(client, results_folder=str(results))["id"]
+    p = client.post(f"/api/paper-projects/{pid}/write", json={"section_id": "sec-2"}).json()
+    assert p["sections"]["sec-2"]["check"]["counts"]["numbers_not_found"] == 1
+    (results / "late.csv").write_text("run,accuracy\n1,77.31\n", encoding="utf-8")
+    check = client.post(f"/api/paper-projects/{pid}/check").json()
+    assert check["numbers"]["not_found"] == []
+    assert check["project"]["sections"]["sec-2"]["check"]["counts"]["numbers_not_found"] == 0
 
 
 def test_a_request_from_another_site_cannot_write_a_section(lab):

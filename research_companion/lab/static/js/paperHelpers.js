@@ -67,6 +67,7 @@ export function sectionCountsLine(section) {
 const CITATION_STATUS = {
   verified: { label: 'Quote found in the passage', tone: 'ok' },
   quote_not_found: { label: 'Quote not found in the passage', tone: 'warn' },
+  quote_in_other_source: { label: 'Quote is in a different passage', tone: 'warn' },
   no_quote: { label: 'No quote was given', tone: 'warn' },
 };
 

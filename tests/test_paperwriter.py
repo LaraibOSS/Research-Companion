@@ -250,6 +250,35 @@ def test_a_citation_without_a_quote_or_with_a_two_word_quote_is_not_verified(pro
     assert [c["status"] for c in check["citations"]] == ["no_quote", "quote_not_found"]
 
 
+def test_quotation_marks_and_curly_quotes_do_not_fail_a_real_quote(proj):
+    """Seen on a live run: the model wrapped its quote in quotation marks, or
+    followed the quoted words with its own. The quoted words are the claim."""
+    quotes = [{"source": "S1", "quote": '"looped models keep their accuracy when the number of loops"'},
+              {"source": "S2", "quote": "\u201ca recurrent network learn how many steps to take\u201d to save compute"}]
+    _, check = write.check_text(proj, "A [S1]. B [S2].", _sources(), quotes)
+    assert [c["status"] for c in check["citations"]] == ["verified", "verified"]
+    assert check["citations"][0]["quote"] == "looped models keep their accuracy when the number of loops"
+    assert check["citations"][1]["quote"] == "a recurrent network learn how many steps to take"
+
+
+def test_quoted_words_that_are_too_few_are_still_not_evidence(proj):
+    _, check = write.check_text(proj, "B [S2].", _sources(),
+                                [{"source": "S2", "quote": '"ponder cost" matters for long runs of steps'}])
+    assert check["citations"][0]["status"] == "quote_not_found"
+
+
+def test_a_quote_that_belongs_to_another_passage_is_named_and_not_verified(proj):
+    """Also from a live run: real words, wrong source number."""
+    quotes = [{"source": "S2", "quote": "looped models keep their accuracy when the number of loops"}]
+    _, check = write.check_text(proj, "Halting is learned [S2].", _sources(), quotes)
+    c = check["citations"][0]
+    assert (c["status"], c["found_in"], c["found_in_title"]) == ("quote_in_other_source", 1, "Looped Transformers")
+    assert check["counts"]["citations_verified"] == 0
+    assert write.problems_of(check) == [
+        "[S2] is cited, but the quote given for it is in [S1], not in [S2]. "
+        "Cite the source the words come from."]
+
+
 def test_a_marker_for_a_source_that_was_not_given_is_removed_and_counted(proj):
     text, check = write.check_text(proj, "Known [S1]. Invented [S7]. Grouped [S1, S2].", _sources(), [])
     assert "[S7]" not in text and "Invented." in text

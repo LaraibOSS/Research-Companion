@@ -203,7 +203,12 @@ async function _onClick(ev) {
     return _run('Putting the earlier text back', () => api.undoPaperSection(_pid(), sid), { keepDrafts: true });
   }
   if (act === 'check') {
-    return _run('Checking the paper', async () => { _check = await api.checkPaper(_pid()); }, { keepDrafts: true });
+    return _run('Checking the paper', async () => {
+      const found = await api.checkPaper(_pid());
+      // Sections are checked again on the server; show those same checks.
+      if (found.project) _setProject(found.project);
+      _check = found;
+    }, { keepDrafts: true });
   }
   if (act === 'download') return _download(btn.dataset.what, btn.dataset.id);
   return null;
@@ -521,7 +526,8 @@ function _sectionCheckHtml(section) {
   const cites = (check.citations || []).map(c => {
     const st = citationStatus(c.status);
     const quote = c.quote ? `<blockquote>&ldquo;${e(c.quote)}&rdquo;</blockquote>` : '';
-    return `<li><span class="paper-pill paper-pill--${e(st.tone)}">${e(st.label)}</span> [S${e(String(c.n))}] ${e(c.title)}${quote}</li>`;
+    const other = c.found_in ? `<p class="muted paper-hint">These words are in [S${e(String(c.found_in))}] ${e(c.found_in_title || '')}. Cite that passage, or change the sentence.</p>` : '';
+    return `<li><span class="paper-pill paper-pill--${e(st.tone)}">${e(st.label)}</span> [S${e(String(c.n))}] ${e(c.title)}${quote}${other}</li>`;
   }).join('');
   const nums = (check.numbers || []).map(n => {
     const st = numberStatus(n.status);

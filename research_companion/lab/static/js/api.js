@@ -735,7 +735,7 @@ export const revisePaperSection = (id, sectionId, instruction) =>
 export const setPaperSectionText = (id, sectionId, text) =>
   post(_pp(id, '/section-text'), { section_id: sectionId, text });
 export const undoPaperSection = (id, sectionId) => post(_pp(id, '/undo'), { section_id: sectionId });
-/** POST …/check — what could not be verified. Free. */
+/** POST …/check — what could not be verified, and the project with each section checked again. Free. */
 export const checkPaper = (id) => post(_pp(id, '/check'), {});
 /** GET …/paper — { blocks, markdown, latex, bibtex, figures, stats, warning } */
 export const getAssembledPaper = (id) => get(_pp(id, '/paper'));

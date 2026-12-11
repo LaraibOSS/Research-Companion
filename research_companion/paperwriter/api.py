@@ -299,10 +299,24 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         project.save_project(p)
         return public(p)
 
-    @app.post("/api/paper-projects/{pid}/check")
+    @app.post("/api/paper-projects/{pid}/check", dependencies=needs_workspace)
     async def check_paper_project(pid: str) -> dict:
-        """What could not be verified. No model, no network, nothing saved."""
-        return await asyncio.to_thread(review.check_paper, load(pid))
+        """What could not be verified. No model, no network.
+
+        Each written section is checked again first, against the results
+        folder as it is now, and those fresh checks are saved; the text is
+        not changed. The project comes back too, so the page shows the same
+        checks the report is built from.
+        """
+        p = load(pid)
+
+        def run() -> dict:
+            write.recheck_sections(p)
+            project.save_project(p)
+            return review.check_paper(p)
+
+        found = await asyncio.to_thread(run)
+        return {**found, "project": public(p)}
 
     @app.get("/api/paper-projects/{pid}/paper")
     async def get_assembled_paper(pid: str) -> dict:

@@ -4317,7 +4317,7 @@ def test_paper_view_escapes_what_it_renders():
         # HTML assembled from escaped parts, or fixed strings chosen by the view.
         "picker", "busy", "error", "body", "tabs", "panel", "options", "current", "off", "cls", "cur",
         "rows", "head", "more", "skipped", "tableList", "skippedHtml", "figures", "figureCard",
-        "tableOptions", "xOptions", "ys", "kindOptions", "list", "quote", "where", "cut", "cites",
+        "tableOptions", "xOptions", "ys", "kindOptions", "list", "quote", "other", "where", "cut", "cites",
         "nums", "offered", "citesHtml", "numsHtml", "offeredHtml", "note", "area", "saveBtn",
         "undoBtn", "revise", "cards", "items", "figs", "sid", "i",
         "_dis()", "_chartFormHtml()", "_sectionCheckHtml(section)",
