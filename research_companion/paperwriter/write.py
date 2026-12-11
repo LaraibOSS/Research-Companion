@@ -21,6 +21,7 @@ from pathlib import Path
 
 from research_companion import results_check, store
 from research_companion.paperwriter.outline import parse_json_object
+from research_companion.paperwriter.project import HANDOFF_SOURCE
 from research_companion.paperwriter.tables import table_markdown, tables_text
 from research_companion.prompts import format_paper_revise_prompt, format_paper_section_prompt
 from research_companion.qa import _verify_quote
@@ -49,22 +50,91 @@ def find_section(project: dict, section_id: str) -> dict:
     raise WriteError(f"The outline has no section {section_id!r}.")
 
 
-def retrieve_sources(query: str, *, k: int = K_SOURCES) -> list[dict]:
-    """The *k* library passages closest to *query*. The draft is left out:
-    a paper should not cite the manuscript it is replacing."""
+#: A main title (the part before a colon) this long is taken to name one
+#: paper: "Not All Recurrence Is Created Equal: ..." under two subtitles.
+MIN_MAIN_TITLE_WORDS = 4
+
+
+def _fold_title(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
+
+
+def _same_paper_title(a: str, b: str) -> bool:
+    """Whether two titles name the same paper: the same title, or the same
+    main title before a colon when that part is long enough to be distinctive."""
+    if _fold_title(a) and _fold_title(a) == _fold_title(b):
+        return True
+    main_a, main_b = _fold_title(a.split(":")[0]), _fold_title(b.split(":")[0])
+    return ":" in a and ":" in b and main_a == main_b and len(main_a.split()) >= MIN_MAIN_TITLE_WORDS
+
+
+def earlier_draft_copies() -> list:
+    """Library papers taken for earlier copies of the draft: one that was the
+    draft before, or one that carries the draft's title."""
+    draft_id = store.get_draft_paper_id()
+    draft = store.PaperMetadata.load(draft_id) if draft_id else None
+    if draft is None:
+        return []
+    try:
+        from research_companion.journey import load_journey
+        was_draft = {v.get("paper_id") for v in load_journey().get("draft_versions") or []}
+    except Exception:  # noqa: BLE001 - the title rule still applies
+        was_draft = set()
+    return [p for p in store.list_papers()
+            if p.paper_id != draft_id
+            and (p.paper_id in was_draft or _same_paper_title(p.title or "", draft.title or ""))]
+
+
+def citable_papers() -> list:
+    """The library papers a section may cite.
+
+    Left out: the draft, an earlier copy of the draft kept in the library
+    under the same title, and a paper this writer handed to the Draft page.
+    A paper should not cite the manuscript it is replacing, or itself.
+    """
+    draft_id = store.get_draft_paper_id()
+    copies = {p.paper_id for p in earlier_draft_copies()}
+    return [p for p in store.list_papers()
+            if p.paper_id != draft_id and p.paper_id not in copies
+            and getattr(p, "parse_source", "") != HANDOFF_SOURCE]
+
+
+def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None = None) -> list[dict]:
+    """The *k* library passages closest to *query*.
+
+    Each paper in *pinned* (chosen by the researcher for this section) gives
+    its best passage first, even when it shares no word with the query; that
+    passage is marked ``matched: False`` so the page can say it was not found
+    by the search. The rest are filled in by rank.
+    """
     from research_companion.qa import build_section_index
     from research_companion.rank import tokenize
     from research_companion.retrieve import rank_units
 
-    draft_id = store.get_draft_paper_id()
-    ids = [p.paper_id for p in store.list_papers() if p.paper_id != draft_id]
+    ids = [p.paper_id for p in citable_papers()]
     if not ids:
         return []
     units = build_section_index(ids)
-    ranked = rank_units(query, tokenize(query), units, k=k)
+    ranked = rank_units(query, tokenize(query), units, k=max(k, len(units)))
+    mode = ranked[0]["mode"] if ranked else "bm25"
+    chosen: list[tuple[dict, bool, bool]] = []      # (unit, pinned, matched)
+    taken: set[int] = set()
+    for pid in dict.fromkeys(pinned or []):
+        if pid not in ids or len(chosen) >= k:
+            continue
+        best = next((h["unit"] for h in ranked if h["unit"].get("paper_id") == pid), None)
+        first = best or next((u for u in units if u.get("paper_id") == pid), None)
+        if first is not None:
+            chosen.append((first, True, best is not None))
+            taken.add(id(first))
+    for hit in ranked:
+        if len(chosen) >= k:
+            break
+        if id(hit["unit"]) not in taken:
+            chosen.append((hit["unit"], False, True))
+            taken.add(id(hit["unit"]))
     sources = []
-    for n, hit in enumerate(ranked, start=1):
-        unit = hit["unit"]
+    for n, (unit, is_pinned, matched) in enumerate(chosen, start=1):
         text = unit.get("text") or ""
         sources.append({
             "n": n,
@@ -73,6 +143,9 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES) -> list[dict]:
             "section": unit.get("section_title", ""),
             "text": text[:MAX_SOURCE_CHARS],
             "shortened": len(text) > MAX_SOURCE_CHARS,
+            "pinned": is_pinned,
+            "matched": matched,
+            "mode": mode,
         })
     return sources
 
@@ -100,6 +173,48 @@ def _earlier(project: dict, section_id: str) -> str:
         if text:
             parts.append(f"{item.get('title', '')}: {text[:EARLIER_CHARS]}")
     return "\n".join(parts)
+
+
+_WORD_RE = re.compile(r"[a-z]{3,}")
+
+
+def _table_cells(project: dict) -> list[tuple[results_check.SuppliedFiles, dict]]:
+    """Each cell of each table as its own small index, with where it sits:
+    the table's caption, the column's name and the row's first cell."""
+    cells = []
+    for table in project.get("tables") or []:
+        columns = [str(c) for c in table.get("columns") or []]
+        for row in table.get("rows") or []:
+            label = str(row[0]) if row else ""
+            for i, cell in enumerate(row):
+                index = results_check.SuppliedFiles()
+                results_check.index_text(index, "your tables", str(cell))
+                if index.numbers:
+                    cells.append((index, {
+                        "table": table.get("caption", "") or table.get("id", ""),
+                        "column": columns[i] if i < len(columns) else "",
+                        "row": label if i else ""}))
+    return cells
+
+
+def _sentence(text: str, number: str) -> str:
+    """The sentence of *text* that *number* first appears in."""
+    at = text.find(number)
+    if at < 0:
+        return ""
+    start = max(text.rfind(". ", 0, at), text.rfind("\n", 0, at)) + 1
+    ends = [e for e in (text.find(". ", at + len(number)), text.find("\n", at + len(number))) if e >= 0]
+    return text[start:min(ends) if ends else len(text)]
+
+
+def _names(column: str, sentence: str) -> bool | None:
+    """Whether *sentence* uses a word of *column*'s name. None when the name
+    has no word long enough to look for (``F1``, ``k``), so nothing is said."""
+    wanted = _WORD_RE.findall(column.lower())
+    if not wanted:
+        return None
+    words = _WORD_RE.findall(sentence.lower())
+    return any(w.startswith(c) or c.startswith(w) for c in wanted for w in words)
 
 
 def _results_index(project: dict) -> tuple[results_check.SuppliedFiles, str]:
@@ -213,15 +328,28 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
     for c in citations:
         results_check.index_text(cited_index, c["title"], by_n[c["n"]]["text"])
     numbers = []
+    cells = _table_cells(project)
     for reported in results_check.reported_numbers(text):
         hit = results_check.find_number(reported, index)
+        entry = {"text": reported.text, "context": reported.context}
         if hit:
-            status, where = "in_results", hit["file"]
+            entry.update(status="in_results", where=hit["file"])
+            places = [place for cell, place in cells if results_check.find_number(reported, cell)]
+            if places:
+                # The number is in a table. Say which column and row, and
+                # whether the sentence names that column: "at 8.5 layers" for
+                # a value from the column "loops" is found, and still wrong.
+                # This is a prompt to read the sentence, never a verdict.
+                sentence = _sentence(text, reported.text) or reported.context
+                named = [_names(p["column"], sentence) for p in places]
+                entry.update(places[0])
+                entry["wording"] = ("ok" if any(n for n in named)
+                                    else "" if any(n is None for n in named) else "check")
         else:
             hit = results_check.find_number(reported, cited_index)
-            status, where = ("in_cited_source", hit["file"]) if hit else ("not_found", "")
-        numbers.append({"text": reported.text, "context": reported.context,
-                        "status": status, "where": where})
+            entry.update(status="in_cited_source" if hit else "not_found",
+                         where=hit["file"] if hit else "")
+        numbers.append(entry)
 
     known = {t["id"] for t in project.get("tables") or []} | {f["id"] for f in project.get("figures") or []}
     refs = sorted(set(_REF_RE.findall(text)))
@@ -239,6 +367,7 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
             "numbers_in_results": sum(1 for x in numbers if x["status"] == "in_results"),
             "numbers_in_cited_source": sum(1 for x in numbers if x["status"] == "in_cited_source"),
             "numbers_not_found": sum(1 for x in numbers if x["status"] == "not_found"),
+            "numbers_wording_to_check": sum(1 for x in numbers if x.get("wording") == "check"),
         },
     }
     return text.strip(), check
@@ -258,6 +387,10 @@ def problems_of(check: dict) -> list[str]:
     for x in check.get("numbers") or []:
         if x["status"] == "not_found":
             out.append(f"The number {x['text']} is not in the result tables or in a cited source.")
+        elif x.get("wording") == "check":
+            out.append(f"The number {x['text']} is in the column {x['column']!r} of the table "
+                       f"{x['table']!r}, but its sentence does not name that column. "
+                       "Say what the number measures, as the table does.")
     for r in check.get("references_unknown") or []:
         out.append(f"{{{{{r}}}}} refers to a table or figure that does not exist.")
     if check.get("todos"):
@@ -319,7 +452,7 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
     item = find_section(project, section_id)
     query = " ".join([project.get("title", ""), item.get("title", ""), *item.get("points", []),
                       project.get("idea", "")[:600]])
-    sources = retrieve_sources(query, k=k)
+    sources = retrieve_sources(query, k=k, pinned=item.get("papers") or [])
     prompt = format_paper_section_prompt(
         title=project.get("title", ""), idea=project.get("idea", ""),
         section_title=item.get("title", ""), kind=item.get("kind", "other"),
@@ -331,10 +464,17 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
 
 
 def revise_section(project: dict, section_id: str, instruction: str,
-                   llm: Callable[[str], str]) -> dict:
+                   llm: Callable[[str], str], *, only_if_better: bool = False) -> dict:
     """Revise a written section with one model call: fix what the check found
     and do what the author asked. The same passages are shown again, so a
-    citation can only be to something already offered."""
+    citation can only be to something already offered.
+
+    With *only_if_better* the revision is kept only when the check finds
+    fewer problems in it than in the text it replaces. Otherwise the earlier
+    text stays, and ``last_fix`` on the section says the revision was not
+    kept and how many problems each version had. Code decides; the model's
+    own view of its revision is not asked.
+    """
     item = find_section(project, section_id)
     current = (project.get("sections") or {}).get(section_id) or {}
     if not current.get("text"):
@@ -347,9 +487,28 @@ def revise_section(project: dict, section_id: str, instruction: str,
         instruction=(instruction or "").strip(), tables=_tables_block(project),
         sources=_sources_block(sources))
     text, quotes = _answer(llm(prompt))
+    before = len(problems_of(current.get("check") or {}))
     # Quotes given earlier still count for citations the revision kept.
-    return _save(project, section_id, text, sources, quotes + (current.get("quotes") or []),
-                 status="revised")
+    revised = _save(project, section_id, text, sources, quotes + (current.get("quotes") or []),
+                    status="revised")
+    if only_if_better:
+        after = len(problems_of(revised["check"]))
+        kept = after < before
+        if not kept:
+            revised = project["sections"][section_id] = dict(current)
+        revised["last_fix"] = {"kept": kept, "before": before, "after": after, "at": _now()}
+    return revised
+
+
+def sections_to_fix(project: dict) -> list[str]:
+    """Ids of the ticked, written sections whose check found a problem a
+    revision could fix, in outline order."""
+    out = []
+    for item in project.get("outline") or []:
+        section = (project.get("sections") or {}).get(item.get("id")) or {}
+        if item.get("include", True) and section.get("text") and problems_of(section.get("check") or {}):
+            out.append(item["id"])
+    return out
 
 
 def set_section_text(project: dict, section_id: str, text: str) -> dict:

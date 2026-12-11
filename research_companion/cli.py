@@ -2721,6 +2721,9 @@ def _build_parser() -> argparse.ArgumentParser:
     prb.add_argument("--json", action="store_true", help="JSON output")
     prb.set_defaults(func=_cmd_rebuttal)
 
+    from research_companion.paperwriter import cli as _paper_cli
+    _paper_cli.add_parser(sub, list(_LLM_PROVIDERS))
+
     psd = sub.add_parser("set-draft",
                          help="Designate a paper as the draft (the reference for alignment)")
     psd.add_argument("paper_id", nargs="?", help="Paper ID to set as draft")

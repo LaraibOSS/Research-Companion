@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from research_companion import store
 from research_companion.interop.bibtex import cite_key, paper_to_bibtex
+from research_companion.paperwriter.project import LATEX_STYLE_RE
 from research_companion.paperwriter.tables import table_markdown
 
 _MARKER_RUN_RE = re.compile(r"(?:\[S\d+\]\s*)+")
@@ -80,6 +81,9 @@ def assemble(project: dict) -> dict:
              "citations": 0, "citations_verified": 0, "numbers": 0, "numbers_not_found": 0,
              "todos": 0, "refers_to_excluded": []}
     blocks: list[dict] = [{"type": "title", "text": project.get("title", "")}]
+    authors = (project.get("authors") or "").strip()
+    if authors:
+        blocks.append({"type": "byline", "text": authors})
     tex_ref: list[tuple[str, str]] = []   # (placeholder, paper_id list) resolved once keys exist
 
     def cite(section: dict, text: str, *, latex: bool) -> str:
@@ -201,7 +205,10 @@ def assemble(project: dict) -> dict:
         bib.append(paper_to_bibtex(record, key=key))
         title = meta.title if meta is not None else ref_title.get(pid, pid)
         year = getattr(meta, "year", None)
-        text = ". ".join(p for p in (_authors(meta), f"({year})" if year else "", title) if p) + "."
+        # "Authors. Title. Year." is the order the reference checker reads a
+        # title out of. With the year in brackets before the title it took an
+        # author's name for the title of a two-word paper.
+        text = ". ".join(p for p in (_authors(meta), title.rstrip("."), str(year) if year else "") if p) + "."
         references.append({"n": ref_number[pid], "paper_id": pid, "key": key, "text": text,
                            "in_library": meta is not None})
     if references:
@@ -217,13 +224,20 @@ def assemble(project: dict) -> dict:
                f"{unverified} of {stats['citations']} citations could not be verified, "
                f"{stats['numbers_not_found']} of {stats['numbers']} numbers were not found in the results, "
                f"{stats['todos']} TODO left. Read and check every line before you submit.")
-    markdown = f"<!-- {warning} -->\n\n# {project.get('title', '')}\n\n" + "\n\n".join(md) + "\n"
-    latex = (f"% {warning}\n\\documentclass{{article}}\n\\usepackage{{graphicx}}\n"
-             f"\\title{{{tex(project.get('title', ''))}}}\n\\author{{}}\n\\date{{}}\n"
+    markdown = (f"<!-- {warning} -->\n\n# {project.get('title', '')}\n\n"
+                + (f"{authors}\n\n" if authors else "") + "\n\n".join(md) + "\n")
+    # A venue's style file is named by the author and put beside paper.tex by
+    # them; it is not shipped here. Only a plain name is accepted, so the
+    # line can never pull in a path.
+    style = (project.get("latex_style") or "").strip()
+    style_line = f"\\usepackage{{{style}}}\n" if LATEX_STYLE_RE.match(style) else ""
+    latex = (f"% {warning}\n\\documentclass{{article}}\n{style_line}\\usepackage{{graphicx}}\n"
+             f"\\title{{{tex(project.get('title', ''))}}}\n\\author{{{tex(authors)}}}\n\\date{{}}\n"
              "\\begin{document}\n\\maketitle\n\n" + latex_body
              + ("\n\n\\bibliographystyle{plain}\n\\bibliography{refs}" if references else "")
              + "\n\\end{document}\n")
     figures = {f["id"]: f.get("svg", "") for f in project.get("figures") or [] if f.get("include", True)}
     return {"title": project.get("title", ""), "blocks": blocks, "markdown": markdown, "latex": latex,
             "bibtex": "\n\n".join(bib) + ("\n" if bib else ""), "references": references,
-            "figures": figures, "stats": stats, "warning": warning}
+            "figures": figures, "stats": stats, "warning": warning,
+            "latex_style": style if style_line else ""}

@@ -1,0 +1,287 @@
+"""``research-companion paper``: the paper writer from the command line.
+
+The same steps as the Lab's Paper page, on the same saved projects. The one
+step that spends money, ``write``, prints how many model calls it will make
+and makes none until it is run again with ``--yes``.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+#: Test seam: ``{"llm": callable}`` replaces the real model.
+PAPER_CONTEXT_OVERRIDES: dict = {}
+
+_P = "research-companion:"
+
+
+def _err(message: str) -> int:
+    print(f"{_P} {message}", file=sys.stderr)
+    return 1
+
+
+def _load(project_id: str):
+    from research_companion.paperwriter import project
+
+    try:
+        p = project.load_project(project_id)
+    except project.ProjectError as exc:
+        _err(str(exc))
+        return None
+    if p is None:
+        _err(f"there is no paper project {project_id}. See them with: research-companion paper list")
+    return p
+
+
+def _llm(args: argparse.Namespace):
+    if PAPER_CONTEXT_OVERRIDES.get("llm") is not None:
+        return PAPER_CONTEXT_OVERRIDES["llm"]
+    from research_companion import llm
+    from research_companion.settings import get_settings
+
+    settings = get_settings()
+    return llm.text_callable(args.provider or settings.get("provider"),
+                             args.model or settings.get("model"), json_mode=True)
+
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import project
+
+    projects = project.list_projects()
+    if args.json:
+        print(json.dumps(projects, indent=2, ensure_ascii=False))
+        return 0
+    if not projects:
+        print('No paper project yet. Start one with: research-companion paper new "Working title"')
+        return 0
+    for p in projects:
+        if p.get("unreadable"):
+            print(f"{p['id']}  (could not be read)")
+        else:
+            print(f"{p['id']}  {p['n_written']} of {p['n_sections']} sections written  {p['title']}")
+    return 0
+
+
+def _cmd_new(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import outline, project
+
+    idea = ""
+    if args.idea_file:
+        path = Path(args.idea_file)
+        if not path.is_file():
+            return _err(f"idea file not found: {path}")
+        idea = path.read_text(encoding="utf-8")
+    try:
+        p = project.new_project(args.title, idea, venue=args.venue or "",
+                                results_folder=args.results or "")
+    except project.ProjectError as exc:
+        return _err(str(exc))
+    p["outline"] = outline.standard_outline()
+    project.save_project(p)
+    print(f"{_P} created {p['id']} with the standard outline ({len(p['outline'])} sections).")
+    return 0
+
+
+def _cmd_tables(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import project, tables
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    folder = (p.get("results_folder") or "").strip()
+    if not folder:
+        return _err("this project has no results folder. Start it with --results FOLDER.")
+    try:
+        found = tables.find_tables(folder)
+    except FileNotFoundError:
+        return _err(f"that results folder does not exist: {folder}")
+    p["tables"] = tables.merge_found(p.get("tables") or [], found["tables"])
+    p["tables_skipped"] = found["files_skipped"]
+    p["tables_files_read"] = len(found["files_read"])
+    project.save_project(p)
+    print(f"{len(p['tables'])} tables from {len(found['files_read'])} files read.")
+    for t in p["tables"]:
+        print(f"  {t['id']}  {len(t.get('rows') or [])} rows  {t.get('caption', '')}  ({t.get('source', '')})")
+    for name, reason in found["files_skipped"]:
+        print(f"  not used: {name}: {reason}")
+    return 0
+
+
+def _counts_line(section: dict) -> str:
+    c = (section.get("check") or {}).get("counts") or {}
+    return (f"{c.get('citations_verified', 0)} of {c.get('citations', 0)} citations verified, "
+            f"{c.get('numbers_not_found', 0)} of {c.get('numbers', 0)} numbers not found")
+
+
+def _cmd_show(args: argparse.Namespace) -> int:
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    print(f"{p['id']}  {p['title']}")
+    for item in p.get("outline") or []:
+        section = (p.get("sections") or {}).get(item["id"]) or {}
+        state = _counts_line(section) if section.get("text") else "not written"
+        ticked = "" if item.get("include", True) else "  (left out of the paper)"
+        print(f"  {item['id']}  {item['title']}: {state}{ticked}")
+    return 0
+
+
+def _cmd_write(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import project, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    outline = p.get("outline") or []
+    if args.section:
+        ids = [s["id"] for s in outline if s["id"] == args.section]
+        if not ids:
+            return _err(f"the outline has no section {args.section}. See them with: "
+                        f"research-companion paper show {p['id']}")
+    else:
+        ids = [s["id"] for s in outline if s.get("include", True)
+               and not ((p.get("sections") or {}).get(s["id"]) or {}).get("text")]
+    if not ids:
+        print("Every ticked section is already written. Name one with --section to write it again.")
+        return 0
+    titles = {s["id"]: s["title"] for s in outline}
+    calls = f"{len(ids)} model call" + ("" if len(ids) == 1 else "s")
+    print(f"{len(ids)} section{'' if len(ids) == 1 else 's'} to write, one model call each: {calls}.")
+    for sid in ids:
+        print(f"  {sid}  {titles[sid]}")
+    if not args.yes:
+        print("Nothing was written and no model was called. Run again with --yes to write them.")
+        return 0
+    llm = _llm(args)
+    for done, sid in enumerate(ids):
+        try:
+            section = write.write_section(p, sid, llm)
+        except write.WriteError as exc:
+            return _err(f"stopped at {titles[sid]}: {exc} {done} of {len(ids)} were written.")
+        project.save_project(p)
+        print(f"{titles[sid]}: {_counts_line(section)}")
+    print(f"Written. Read what could not be verified with: research-companion paper check {p['id']}")
+    return 0
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import project, review, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    write.recheck_sections(p)
+    project.save_project(p)
+    found = review.check_paper(p)
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+        return 0
+    s, c, n = found["sections"], found["citations"], found["numbers"]
+    print(f"Sections: {s['written']} of {s['included']} written.")
+    for title in s["missing"]:
+        print(f"  not written: {title}")
+    print(f"Citations: {c['verified']} of {c['total']} verified.")
+    for item in c["problems"]:
+        print(f"  {item['section']}: {item['title']} ({item['status'].replace('_', ' ')})")
+    print(f"Numbers: {len(n['not_found'])} of {n['total']} not found in your results.")
+    for item in n["not_found"]:
+        print(f"  {item['section']}: {item['text']}  ...{item['context']}...")
+    print(f"Note: {n['note']}")
+    if found["todos"]:
+        print(f"TODO left for you: {found['todos']}.")
+    for name, label in (("library", "Often-cited papers"), ("overlap", "Matching wording"),
+                        ("venue", "Venue rules")):
+        part = found[name]
+        if not part.get("checked"):
+            print(f"{label}: not checked. {part.get('reason', '')}")
+        elif name == "library":
+            print(f"{label}: {len(part['missing'])} papers that at least {review.OFTEN_CITED} library "
+                  f"papers cite are not cited here ({part['cited']} of {part['papers']} library "
+                  "papers are cited).")
+            for m in part["missing"][:10]:
+                print(f"  {m['title']} (cited by {m['cited_by']} library papers)")
+        elif name == "overlap":
+            print(f"{label}: {len(part['findings'])} passages match a library paper "
+                  f"({part['papers_compared']} papers compared).")
+        else:
+            counts = part.get("counts") or {}
+            print(f"{label} ({part['venue']}): " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    from research_companion import store
+    from research_companion.paperwriter.api import README
+    from research_companion.paperwriter.assemble import assemble
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    paper = assemble(p)
+    out = Path(args.out)
+    style = paper.get("latex_style", "")
+    files = {
+        "README.txt": README.format(
+            warning=paper["warning"],
+            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
+                   if style else "")),
+        "paper.tex": paper["latex"], "paper.md": paper["markdown"], "refs.bib": paper["bibtex"],
+        **{f"figures/{fid}.svg": svg for fid, svg in paper["figures"].items()},
+    }
+    existing = [name for name in files if (out / name).exists()]
+    if existing and not args.force:
+        return _err(f"{out} already holds {', '.join(existing[:4])}. "
+                    "Nothing was written. Use --force to replace them.")
+    for name, text in files.items():
+        path = out / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        store.atomic_write_text(path, text)
+    print(f"{len(files)} files written to {out}.")
+    print(paper["warning"])
+    return 0
+
+
+def add_parser(sub, providers: list[str]) -> None:
+    pp = sub.add_parser("paper", help="Write a draft paper from an idea, result files and the library")
+    psub = pp.add_subparsers(dest="paper_cmd", required=True)
+
+    one = psub.add_parser("list", help="List the paper projects of the open research")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.set_defaults(func=_cmd_list)
+
+    one = psub.add_parser("new", help="Start a paper project with the standard outline")
+    one.add_argument("title", help="Working title")
+    one.add_argument("--idea-file", help="A text file with your idea and findings, in your own words")
+    one.add_argument("--venue", help="Target venue, for example ACL")
+    one.add_argument("--results", help="Folder with your result files and logs")
+    one.set_defaults(func=_cmd_new)
+
+    one = psub.add_parser("tables", help="Read the tables in the results folder. Free.")
+    one.add_argument("project_id")
+    one.set_defaults(func=_cmd_tables)
+
+    one = psub.add_parser("show", help="The outline, and what each written section's check found")
+    one.add_argument("project_id")
+    one.set_defaults(func=_cmd_show)
+
+    one = psub.add_parser(
+        "write", help="Write sections: one paid model call each. Prints the plan; spends only with --yes.")
+    one.add_argument("project_id")
+    one.add_argument("--section", help="Write (or write again) this one section, by id")
+    one.add_argument("--yes", action="store_true", help="Make the model calls the plan lists")
+    one.add_argument("--provider", choices=providers, default=None)
+    one.add_argument("--model", default=None, help="Model override")
+    one.set_defaults(func=_cmd_write)
+
+    one = psub.add_parser("check", help="What could not be verified. Free: no model, no network.")
+    one.add_argument("project_id")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.set_defaults(func=_cmd_check)
+
+    one = psub.add_parser("export", help="Write paper.tex, paper.md, refs.bib and figures/ to a folder")
+    one.add_argument("project_id")
+    one.add_argument("--out", required=True, help="Folder to write to")
+    one.add_argument("--force", action="store_true", help="Replace files already there")
+    one.set_defaults(func=_cmd_export)

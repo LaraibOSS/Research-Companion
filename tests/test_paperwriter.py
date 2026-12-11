@@ -414,7 +414,7 @@ def test_an_edit_by_the_author_is_checked_again_without_a_model(proj):
     assert section["status"] == "edited"
     assert section["check"]["counts"] == {"citations": 1, "citations_verified": 1, "numbers": 1,
                                           "numbers_in_results": 0, "numbers_in_cited_source": 0,
-                                          "numbers_not_found": 1}
+                                          "numbers_not_found": 1, "numbers_wording_to_check": 0}
 
 
 # -- assembling ------------------------------------------------------------------
@@ -444,7 +444,7 @@ def test_the_paper_is_assembled_in_outline_order_with_numbered_references(proj):
     assert [r["paper_id"] for r in paper["references"]] == ["arxiv:2", "arxiv:1"]
     assert paper["blocks"][2]["text"] == "Depth matters [1]. Looped models are robust [2, 1]."
     assert "Table 1, Figure 1" in paper["blocks"][4]["text"]
-    assert paper["references"][0]["text"] == "Alex Graves. (2016). Adaptive Computation Time."
+    assert paper["references"][0]["text"] == "Alex Graves. Adaptive Computation Time. 2016."
 
 
 def test_the_counts_say_what_is_not_verified_and_what_is_missing(proj):
@@ -464,7 +464,7 @@ def test_markdown_latex_and_bibtex_agree(proj):
     assert "**Table 1.** Accuracy by depth" in paper["markdown"]
     assert "| 4 | 84.25 |" in paper["markdown"]
     assert "![Figure 1. Accuracy by depth](figures/fig-1.svg)" in paper["markdown"]
-    assert "[1] Alex Graves. (2016). Adaptive Computation Time." in paper["markdown"]
+    assert "[1] Alex Graves. Adaptive Computation Time. 2016." in paper["markdown"]
     assert "\\cite{Graves2016}" in paper["latex"] and "\\cite{Lovelace2024,Graves2016}" in paper["latex"]
     assert "@@CITE" not in paper["latex"]
     assert "@article{Graves2016," in paper["bibtex"] and "@article{Lovelace2024," in paper["bibtex"]
