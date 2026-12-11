@@ -4324,7 +4324,7 @@ def test_paper_view_escapes_what_it_renders():
         "c.section ? e(c.section) : 'No section of the paper was named'",
         "model ? 'Ask again' : 'Ask for a reviewer\\'s read'",
         "_dis()", "_chartFormHtml()", "_sectionCheckHtml(section)",
-        "has ? 'btn-secondary' : 'btn-primary'", "has ? 'Write again' : 'Write this section'",
+        "has ? 'btn-secondary' : 'btn-accent'", "has ? 'Write again' : 'Write this section'",
         "skipped.length === 1 ? '' : 's'", "i === 0 ? ' disabled' : ''",
         "i === n - 1 ? ' disabled' : ''", "_busy || !dirty ? ' disabled' : ''",
         "_busy || plan.n === 0 ? ' disabled' : ''", "_paper.bibtex ? '' : ' disabled'",
@@ -4338,3 +4338,16 @@ def test_paper_view_escapes_what_it_renders():
         if expr.startswith(("tables.map(", "skipped.map(", "r.map(", "r.items.map(")):
             continue
         raise AssertionError(f"unescaped interpolation in views/paper.js: ${{{expr}}}")
+
+
+def test_paper_view_uses_button_classes_the_stylesheet_defines():
+    """Seen in the browser: the page's main buttons used a class the Lab's
+    stylesheet does not have, so they fell back to the browser's own look."""
+    import re
+
+    src = (STATIC_DIR / "js" / "views" / "paper.js").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    used = set(re.findall(r"\bbtn-[a-z]+\b", src))
+    assert used, "the Paper page has buttons"
+    missing = sorted(c for c in used if not re.search(rf"\.{c}\b[^{{]*\{{", css))
+    assert not missing, f"button classes with no style: {missing}"

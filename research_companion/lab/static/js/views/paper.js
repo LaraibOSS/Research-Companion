@@ -396,7 +396,7 @@ function _ideaHtml() {
       <label class="paper-label" for="paper-results">Folder with your results (optional)</label>
       <p class="muted paper-hint">A folder on this computer with your result files (.csv, .tsv, .json, .jsonl, .md) and logs. Tables are read from it, and every number in the paper is looked up in it. Nothing in it is sent anywhere.</p>
       <input id="paper-results" class="add-input paper-wide" data-draft="results_folder" placeholder="The full path of the folder" value="${e(_d('results_folder', p.results_folder))}">
-      <div class="paper-actions"><button class="btn btn-primary" data-act="save-idea"${_dis()}>Save</button></div>
+      <div class="paper-actions"><button class="btn btn-accent" data-act="save-idea"${_dis()}>Save</button></div>
     </div>`;
 }
 
@@ -478,7 +478,7 @@ function _evidenceHtml() {
   return `
     <div class="paper-card">
       <h3>Tables from your results</h3>
-      <div class="paper-actions"><button class="btn btn-primary" data-act="tables"${_dis()}>Read tables from the results folder</button>${_free('Reads files on this computer. Every cell is kept as written.')}</div>
+      <div class="paper-actions"><button class="btn btn-accent" data-act="tables"${_dis()}>Read tables from the results folder</button>${_free('Reads files on this computer. Every cell is kept as written.')}</div>
       ${tableList}
       ${skippedHtml}
     </div>
@@ -528,7 +528,7 @@ function _outlineHtml() {
       <ul class="paper-list">${list}</ul>
       <div class="paper-actions">
         <button class="btn btn-secondary btn-sm" data-act="outline-add">Add a section</button>
-        <button class="btn btn-primary" data-act="outline-save"${_dis()}>Save outline</button>
+        <button class="btn btn-accent" data-act="outline-save"${_dis()}>Save outline</button>
       </div>
       <div class="paper-actions">
         <button class="btn btn-secondary btn-sm" data-act="outline-standard"${_dis()}>Replace with the standard outline</button>${_free('The usual nine sections.')}
@@ -604,7 +604,7 @@ function _sectionCardHtml(s) {
         ${head}
         ${area}
         <div class="paper-actions">
-          <button class="btn ${has ? 'btn-secondary' : 'btn-primary'} btn-sm" data-act="write" data-sid="${sid}"${_dis()}>${has ? 'Write again' : 'Write this section'}</button>
+          <button class="btn ${has ? 'btn-secondary' : 'btn-accent'} btn-sm" data-act="write" data-sid="${sid}"${_dis()}>${has ? 'Write again' : 'Write this section'}</button>
           ${saveBtn}
           ${undoBtn}
         </div>${revise}
@@ -618,7 +618,7 @@ function _writeHtml() {
     <div class="paper-card">
       <p class="paper-hint">${_paid(`Write, Write again and Revise each use ${ONE_CALL}. Saving your own edit is free.`)}</p>
       <div class="paper-actions">
-        <button class="btn btn-primary" data-act="write-all"${_busy || plan.n === 0 ? ' disabled' : ''}>Write all unwritten sections</button>
+        <button class="btn btn-accent" data-act="write-all"${_busy || plan.n === 0 ? ' disabled' : ''}>Write all unwritten sections</button>
         <span class="muted">${e(plan.line)}</span>
       </div>
     </div>
@@ -659,7 +659,7 @@ function _checkHtml() {
   const reviewList = model ? `<p class="paper-hint">${e(model.summary)}</p><ul class="paper-list">${concerns}</ul>` : '';
   return `
     <div class="paper-card">
-      <div class="paper-actions"><button class="btn btn-primary" data-act="check"${_dis()}>Check the paper</button>${_free('Runs on this computer. No model, no network.')}</div>
+      <div class="paper-actions"><button class="btn btn-accent" data-act="check"${_dis()}>Check the paper</button>${_free('Runs on this computer. No model, no network.')}</div>
       <p class="muted paper-hint">Looks at the ticked sections as they are now: citations, numbers, sections not written, papers your library cites often that this paper does not, wording that matches a library paper, and the venue's rules.</p>
     </div>
     ${list}
@@ -681,7 +681,7 @@ function _paperHtml() {
       <p class="paper-stats paper-stats--${e(line.tone)}">${e(line.text)}</p>
       <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it. The zip holds the LaTeX, the references, the Markdown and the figures; the LaTeX compiles as it is.</p>
       <div class="paper-actions">
-        <a class="btn btn-primary btn-sm" href="${e(api.paperZipUrl(_pid()))}" download="paper.zip">Download everything (.zip)</a>
+        <a class="btn btn-accent btn-sm" href="${e(api.paperZipUrl(_pid()))}" download="paper.zip">Download everything (.zip)</a>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="markdown">Download Markdown</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="latex">Download LaTeX</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="bibtex"${_paper.bibtex ? '' : ' disabled'}>Download references (.bib)</button>

@@ -8008,3 +8008,4 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-preview .paper-figure img { max-width: 100%; height: auto; }
 .paper-preview .paper-refs { list-style: none; padding: 0; margin: 0; font-size: 14px; }
 .paper-preview .paper-refs li { margin-bottom: 6px; }
+.paper-actions a.btn { text-decoration: none; }
