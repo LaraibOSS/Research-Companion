@@ -490,6 +490,9 @@ research-companion paper new "Working title" [--idea-file FILE] [--venue SLUG] [
 research-companion paper list | show <project-id> | tables <project-id>   # free
 research-companion paper write <project-id> [--section ID] [--yes]       # prints the plan; calls a model only with --yes
 research-companion paper check <project-id> [--json]                     # what could not be verified; free
+research-companion paper find <project-id> [--query "a few words" ...]   # search public catalogues for papers to cite; free, sends only the search words
+research-companion paper found <project-id> [--all] [--json]             # what the last search found, and which papers are in use
+research-companion paper use <project-id> KEY [KEY ...] | --none         # found papers the writer may cite, from their abstracts only
 research-companion paper export <project-id> --out FOLDER [--force]      # paper.html, paper.tex, paper.md, refs.bib, figures/
 research-companion paper export <project-id> --out FOLDER --pdf [--style-dir DIR]  # also build paper.pdf with the LaTeX tool on this computer
 

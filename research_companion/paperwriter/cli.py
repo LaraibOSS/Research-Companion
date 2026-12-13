@@ -11,7 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-#: Test seam: ``{"llm": callable}`` replaces the real model.
+#: Test seam: ``{"llm": callable}`` replaces the real model, and
+#: ``{"search_fn": callable}`` the catalogue search.
 PAPER_CONTEXT_OVERRIDES: dict = {}
 
 _P = "research-companion:"
@@ -222,6 +223,96 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _found_line(c: dict) -> str:
+    from research_companion.paperwriter import literature
+
+    if c.get("use"):
+        state = "in use, cited from its abstract only"
+    elif c.get("in_library"):
+        state = "already in your library"
+    elif not literature.usable(c):
+        state = "no abstract in the catalogue, cannot be cited from it"
+    else:
+        state = "not in use"
+    year = f" ({c['year']})" if c.get("year") else ""
+    return f"  {c['key']}  {c['title']}{year}: {state}"
+
+
+def _print_found(found: dict, *, limit: int) -> None:
+    candidates = found.get("candidates") or []
+    for c in candidates[:limit]:
+        print(_found_line(c))
+    if len(candidates) > limit:
+        print(f"  ... {len(candidates) - limit} more not shown. See them all with --all.")
+    in_use = sum(1 for c in candidates if c.get("use"))
+    print(f"{in_use} of {len(candidates)} found papers in use. A paper in use is cited from its "
+          "abstract only; it was not read.")
+
+
+def _cmd_find(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import literature, project
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    queries = args.query or literature.default_queries(p)
+    if not queries:
+        return _err('there is nothing to search for. Give a search with --query "a few words".')
+    print(f"{len(queries)} search{'' if len(queries) == 1 else 'es'} of the public catalogues. "
+          "Free; only the words of each search are sent.")
+    try:
+        found = literature.search(p, queries, search_fn=PAPER_CONTEXT_OVERRIDES.get("search_fn"))
+    except literature.LiteratureError as exc:
+        return _err(str(exc))
+    project.save_project(p)
+    for run in found["runs"]:
+        # A search that failed is said as failed: it is not the same as "found nothing".
+        print(f"  {run['query']}: " + (f"{run['found']} found" if run["ok"]
+                                       else f"could not be run ({run['reason']})"))
+    failed = sum(1 for r in found["runs"] if not r["ok"])
+    print(f"{len(found['runs']) - failed} of {len(found['runs'])} searches ran. "
+          f"{found['found']} papers found, {found['shown']} kept.")
+    _print_found(found, limit=len(found["candidates"]) if args.all else 15)
+    print(f"Choose the ones to cite with: research-companion paper use {p['id']} KEY [KEY ...]")
+    return 0
+
+
+def _cmd_found(args: argparse.Namespace) -> int:
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    found = p.get("literature")
+    if args.json:
+        print(json.dumps(found or {}, indent=2, ensure_ascii=False))
+        return 0
+    if not found:
+        print(f"No literature search has been run for this paper. Run: research-companion paper find {p['id']}")
+        return 0
+    _print_found(found, limit=len(found["candidates"]) if args.all else 15)
+    return 0
+
+
+def _cmd_use(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import literature, project
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    if bool(args.keys) == bool(args.none):
+        return _err("name the found papers to use by their keys, or give --none to use none.")
+    try:
+        literature.set_used(p, [] if args.none else args.keys)
+    except literature.LiteratureError as exc:
+        return _err(str(exc))
+    project.save_project(p)
+    chosen = literature.used(p)
+    print(f"{len(chosen)} found paper{'' if len(chosen) == 1 else 's'} in use. Each is cited from its "
+          "abstract only; it was not read, and the references and the check say so.")
+    for c in chosen:
+        print(f"  {c['title']}")
+    return 0
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     from research_companion import store
     from research_companion.paperwriter import pdf
@@ -296,6 +387,26 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("--provider", choices=providers, default=None)
     one.add_argument("--model", default=None, help="Model override")
     one.set_defaults(func=_cmd_write)
+
+    one = psub.add_parser(
+        "find", help="Search the public catalogues for papers to cite. Free; sends only the words of each search.")
+    one.add_argument("project_id")
+    one.add_argument("--query", action="append",
+                     help="A search of a few words. Repeat for more. Default: searches from the title and outline")
+    one.add_argument("--all", action="store_true", help="List every paper kept, not the first 15")
+    one.set_defaults(func=_cmd_find)
+
+    one = psub.add_parser("found", help="The papers the last search found, and which are in use")
+    one.add_argument("project_id")
+    one.add_argument("--all", action="store_true", help="List every paper kept, not the first 15")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.set_defaults(func=_cmd_found)
+
+    one = psub.add_parser("use", help="Choose which found papers the writer may cite, from their abstracts only")
+    one.add_argument("project_id")
+    one.add_argument("keys", nargs="*", help="Keys of found papers, as 'paper find' lists them")
+    one.add_argument("--none", action="store_true", help="Use none of the found papers")
+    one.set_defaults(func=_cmd_use)
 
     one = psub.add_parser("check", help="What could not be verified. Free: no model, no network.")
     one.add_argument("project_id")
