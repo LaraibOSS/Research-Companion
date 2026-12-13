@@ -136,12 +136,29 @@ README = """This folder was assembled by Research Companion. It is a draft for y
 paper.html   the paper as one page. Open it in a browser and print it to get a PDF.
              Tables and figures are in place; nothing else is needed.
 paper.tex    the paper in LaTeX. It compiles as it is: pdflatex, bibtex, pdflatex, pdflatex.
+             Figures are drawn by LaTeX from figures/*.tex, so keep that folder beside it.
 {style}refs.bib     the references the paper cites.
 paper.md     the same paper in Markdown.
-figures/     each figure as SVG. LaTeX cannot read SVG: convert a figure to PDF with the
-             same name (figures/fig-1.pdf) and it appears in the paper. Until then the
-             paper shows a box in its place.
-"""
+figures/     each figure twice: as SVG, and as TikZ (.tex) that LaTeX draws itself.
+             To use your own drawing instead, save it as a PDF of the same name
+             (figures/fig-1.pdf); the paper uses that first.
+{not_drawn}"""
+
+
+def not_drawn_note(paper: dict) -> str:
+    """Said in the README when a figure could not be written for LaTeX."""
+    missing = (paper.get("stats") or {}).get("figures_not_in_latex") or []
+    if not missing:
+        return ""
+    return ("             Not written for LaTeX, so the paper shows a box in its place: "
+            + ", ".join(m["id"] for m in missing) + ".\n")
+
+
+def figure_files(paper: dict) -> dict[str, str]:
+    """Every figure file of the export, by its path in the folder."""
+    files = {f"figures/{fid}.svg": svg for fid, svg in (paper.get("figures") or {}).items()}
+    files.update({f"figures/{fid}.tex": text for fid, text in (paper.get("figures_tikz") or {}).items()})
+    return files
 
 
 def paper_zip(paper: dict) -> bytes:
@@ -150,7 +167,7 @@ def paper_zip(paper: dict) -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         style = paper.get("latex_style", "")
         z.writestr("README.txt", README.format(
-            warning=paper.get("warning", ""),
+            warning=paper.get("warning", ""), not_drawn=not_drawn_note(paper),
             style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
                    "             That file comes from the venue; it is not in this folder.\n"
                    if style else "")))
@@ -158,8 +175,8 @@ def paper_zip(paper: dict) -> bytes:
         z.writestr("paper.md", paper.get("markdown", ""))
         z.writestr("paper.html", paper.get("html", ""))
         z.writestr("refs.bib", paper.get("bibtex", ""))
-        for fid, svg in (paper.get("figures") or {}).items():
-            z.writestr(f"figures/{fid}.svg", svg)
+        for name, text in figure_files(paper).items():
+            z.writestr(name, text)
     return buf.getvalue()
 
 

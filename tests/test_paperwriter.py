@@ -469,10 +469,12 @@ def test_markdown_latex_and_bibtex_agree(proj):
     assert "@@CITE" not in paper["latex"]
     assert "@article{Graves2016," in paper["bibtex"] and "@article{Lovelace2024," in paper["bibtex"]
     assert "4 & 84.25 \\\\" in paper["latex"]
-    assert "must be converted to PDF" in paper["latex"]
-    # The paper compiles before the figure is converted: a box stands in for it.
+    # The figure used to be a box asking the author to convert the SVG. It is
+    # drawn by this package, so it is now written as TikZ and LaTeX draws it;
+    # a PDF of the same name, if the author made one, is still used first.
     assert "\\IfFileExists{figures/fig-1.pdf}" in paper["latex"]
-    assert "Figure not included yet" in paper["latex"]
+    assert "\\input{figures/fig-1.tex}" in paper["latex"] and "Figure not included yet" not in paper["latex"]
+    assert paper["stats"]["figures_not_in_latex"] == [] and list(paper["figures_tikz"]) == ["fig-1"]
     assert list(paper["figures"]) == ["fig-1"]
 
 

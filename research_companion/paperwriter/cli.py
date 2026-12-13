@@ -224,7 +224,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 def _cmd_export(args: argparse.Namespace) -> int:
     from research_companion import store
-    from research_companion.paperwriter.api import README
+    from research_companion.paperwriter.api import README, figure_files, not_drawn_note
     from research_companion.paperwriter.assemble import assemble
 
     p = _load(args.project_id)
@@ -235,12 +235,12 @@ def _cmd_export(args: argparse.Namespace) -> int:
     style = paper.get("latex_style", "")
     files = {
         "README.txt": README.format(
-            warning=paper["warning"],
+            warning=paper["warning"], not_drawn=not_drawn_note(paper),
             style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
                    if style else "")),
         "paper.tex": paper["latex"], "paper.md": paper["markdown"], "refs.bib": paper["bibtex"],
         "paper.html": paper["html"],
-        **{f"figures/{fid}.svg": svg for fid, svg in paper["figures"].items()},
+        **figure_files(paper),
     }
     existing = [name for name in files if (out / name).exists()]
     if existing and not args.force:
