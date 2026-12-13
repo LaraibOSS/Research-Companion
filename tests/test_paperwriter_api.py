@@ -260,7 +260,7 @@ def test_the_paper_downloads_as_one_folder(lab):
     r = client.get(f"/api/paper-projects/{pid}/paper.zip")
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
     with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-        assert sorted(z.namelist()) == ["README.txt", "figures/fig-1.svg", "paper.md", "paper.tex", "refs.bib"]
+        assert sorted(z.namelist()) == ["README.txt", "figures/fig-1.svg", "paper.html", "paper.md", "paper.tex", "refs.bib"]
         assert "\\cite{Lovelace2024}" in z.read("paper.tex").decode("utf-8")
         assert "could not be verified" in z.read("README.txt").decode("utf-8")
         assert z.read("figures/fig-1.svg").decode("utf-8").startswith("<svg")

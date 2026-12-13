@@ -507,8 +507,8 @@ def test_the_command_line_export_writes_the_folder_and_does_not_replace_files(la
     pid = _cli_new(capsys, tmp_path)
     out_dir = tmp_path / "out"
     assert cli.main(["paper", "export", pid, "--out", str(out_dir)]) == 0
-    assert "4 files written" in capsys.readouterr().out
-    assert sorted(p.name for p in out_dir.iterdir()) == ["README.txt", "paper.md", "paper.tex", "refs.bib"]
+    assert "5 files written" in capsys.readouterr().out
+    assert sorted(p.name for p in out_dir.iterdir()) == ["README.txt", "paper.html", "paper.md", "paper.tex", "refs.bib"]
     assert "\\documentclass{article}" in (out_dir / "paper.tex").read_text(encoding="utf-8")
     (out_dir / "paper.tex").write_text("mine", encoding="utf-8")
     assert cli.main(["paper", "export", pid, "--out", str(out_dir)]) == 1

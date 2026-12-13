@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from research_companion import store
 from research_companion.interop.bibtex import cite_key, paper_to_bibtex
+from research_companion.paperwriter.html import paper_html
 from research_companion.paperwriter.literature import record_for
 from research_companion.paperwriter.project import LATEX_STYLE_RE
 from research_companion.paperwriter.tables import table_markdown
@@ -253,7 +254,9 @@ def assemble(project: dict) -> dict:
              + ("\n\n\\bibliographystyle{plain}\n\\bibliography{refs}" if references else "")
              + "\n\\end{document}\n")
     figures = {f["id"]: f.get("svg", "") for f in project.get("figures") or [] if f.get("include", True)}
-    return {"title": project.get("title", ""), "blocks": blocks, "markdown": markdown, "latex": latex,
-            "bibtex": "\n\n".join(bib) + ("\n" if bib else ""), "references": references,
-            "figures": figures, "stats": stats, "warning": warning,
-            "latex_style": style if style_line else ""}
+    paper = {"title": project.get("title", ""), "blocks": blocks, "markdown": markdown, "latex": latex,
+             "bibtex": "\n\n".join(bib) + ("\n" if bib else ""), "references": references,
+             "figures": figures, "stats": stats, "warning": warning,
+             "latex_style": style if style_line else ""}
+    paper["html"] = paper_html(paper)
+    return paper
