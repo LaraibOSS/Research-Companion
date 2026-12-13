@@ -6,6 +6,7 @@ that could not run says so instead of reporting nothing found.
 from __future__ import annotations
 
 from research_companion import store
+from research_companion.paperwriter import literature
 from research_companion.paperwriter.assemble import assemble
 
 OFTEN_CITED = 2
@@ -82,7 +83,7 @@ def check_paper(project: dict) -> dict:
     """Everything the paper's checks found, section by section and as a whole."""
     paper = assemble(project)
     outline = {s["id"]: s for s in project.get("outline") or []}
-    citation_problems, numbers_not_found, written_text = [], [], []
+    citation_problems, numbers_not_found, written_text, abstract_only = [], [], [], []
     abstract = ""
     cited: set[str] = set()
     for sid, section in (project.get("sections") or {}).items():
@@ -95,6 +96,8 @@ def check_paper(project: dict) -> dict:
         check = section.get("check") or {}
         for c in check.get("citations") or []:
             cited.add(c["paper_id"])
+            if c.get("basis") == "abstract" and c["title"] not in abstract_only:
+                abstract_only.append(c["title"])
             if c["status"] != "verified":
                 citation_problems.append({"section": item.get("title", ""), "title": c["title"],
                                           "status": c["status"], "quote": c.get("quote", "")})
@@ -108,7 +111,10 @@ def check_paper(project: dict) -> dict:
         "sections": {"included": stats["sections_included"], "written": stats["sections_written"],
                      "missing": stats["sections_missing"]},
         "citations": {"total": stats["citations"], "verified": stats["citations_verified"],
-                      "problems": citation_problems},
+                      "problems": citation_problems,
+                      "abstract_only": stats["citations_abstract_only"],
+                      "abstract_only_papers": abstract_only},
+        "found_papers": literature.coverage(project, cited),
         "numbers": {"total": stats["numbers"], "not_found": numbers_not_found, "note": NUMBERS_NOTE},
         "todos": stats["todos"],
         "refers_to_excluded": stats["refers_to_excluded"],

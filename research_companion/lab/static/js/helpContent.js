@@ -143,14 +143,16 @@ const _HELP = {
       + 'number is looked up in your results. What could not be verified is shown, not hidden. '
       + 'You can also ask for a reviewer\'s read: a model lists its concerns, each with a quote '
       + 'from your paper that this page looks up. For each section you can choose the papers it '
-      + 'must draw on, search the public catalogues for more papers to add, and have flagged '
+      + 'must draw on, run several searches of the public catalogues at once, and have flagged '
       + 'sections revised; a revision is kept only when the check finds fewer problems in it. '
+      + 'A found paper you tick is cited from its abstract only: it was not read, and the '
+      + 'references and the check say so. '
       + 'When the paper is ready, make it your draft and the Agents page can check it.',
     basedOn: 'Your own description, the result files in the folder you name, and passages from '
       + 'the papers in your library. Writing or revising a section, suggesting an outline or a '
       + 'diagram, fixing flagged sections, and the reviewer\'s read use your model provider; '
       + 'tables, figures, the check, the downloads and making the paper your draft do not. '
-      + 'Searching for papers sends only the words you type to public catalogues.',
+      + 'Searching for papers sends only the words of each search to public catalogues.',
     aiUsed: true,
   },
   agents: {
