@@ -130,3 +130,22 @@ def test_the_lab_gives_the_same_counts_on_a_read_only_address(lab):
     assert client.get(base, params={"against": "arxiv:404"}).json()["against"]["checked"] is False
     assert project.load_project(mine["id"])["updated_at"] == saved
     assert client.get("/api/paper-projects/pp-0123456789/score").status_code == 404
+
+
+def test_a_word_broken_across_lines_still_matches():
+    # Both were seen in titles read from real PDFs.
+    assert score._fold("generalization perfor￾mance") == "generalization performance"
+    assert score._fold("Adap­tivity and Modularity") == "adaptivity and modularity"
+
+
+def test_an_entry_whose_title_is_a_venue_is_counted_as_not_read(lab, monkeypatch):
+    from research_companion.refcheck import parse as refparse
+
+    _as_library_paper(_project("The Real Paper", [0, 1, 3]), "arxiv:9")
+    real = refparse.cited_title
+    # What the parser gave for some entries of real lists: the venue, or nothing.
+    bad = {"Adaptive Computation Time": "arXiv preprint arXiv:2006.05205, 2020.", "Universal Transformers": ""}
+    monkeypatch.setattr(refparse, "cited_title", lambda r: bad.get(real(r), real(r)))
+    got = score.against(_project("Mine", [0, 2]), "arxiv:9")
+    assert (got["their_references"], got["their_entries_not_read"], got["cited_here"]) == (1, 2, 1)
+    assert got["not_cited"] == []

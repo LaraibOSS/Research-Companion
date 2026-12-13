@@ -18,8 +18,17 @@ NOTE = ("These are counts, not a judgement of quality. A citation counts as veri
 MIN_WORDS_TO_CONTAIN = 4
 
 
+#: Marks a PDF leaves where a word was broken across lines. They sit inside a
+#: word ("perfor\ufffemance"), so they are removed, not turned into a space.
+_BREAKS_RE = re.compile("[\u00ad\ufffe\uffff]")
+#: An entry whose "title" is really where it was published: the parser took
+#: the wrong part. Seen on real reference lists ("arXiv preprint arXiv:...").
+_VENUE_RE = re.compile(r"^(arxiv preprint|advances in neural|in proceedings|proceedings of|"
+                       r"journal of|transactions on|international conference on)\b")
+
+
 def _fold(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+    return re.sub(r"[^a-z0-9]+", " ", _BREAKS_RE.sub("", text or "").lower()).strip()
 
 
 def _share(part: int, whole: int) -> float | None:
@@ -99,10 +108,14 @@ def against(project: dict, paper_id: str) -> dict:
         return {"checked": False, "reason": f"“{meta.title}” has no text in your library, "
                                             "so its reference list cannot be read."}
     refs, unparsed, _source = refparse.references_for_paper(text, None)
-    theirs = list(dict.fromkeys(t for t in (_fold(refparse.cited_title(r)) for r in refs) if t))
+    folded = [_fold(refparse.cited_title(r)) for r in refs]
+    # An entry with no title, or with a venue where the title should be,
+    # cannot be matched to anything: it is counted as not read, not as not cited.
+    no_title = sum(1 for t in folded if not t or _VENUE_RE.match(t))
+    theirs = list(dict.fromkeys(t for t in folded if t and not _VENUE_RE.match(t)))
     if not theirs:
         return {"checked": False, "reason": f"No reference list could be read from “{meta.title}”."}
-    shown = {_fold(refparse.cited_title(r)): refparse.cited_title(r) for r in refs}
+    shown = {_fold(refparse.cited_title(r)): _BREAKS_RE.sub("", refparse.cited_title(r)) for r in refs}
     card = scorecard(project)
     mine = [_fold(t) for t in card["cited_titles"]]
     library = [_fold(p.title) for p in store.list_papers() if p.paper_id != paper_id]
@@ -110,7 +123,7 @@ def against(project: dict, paper_id: str) -> dict:
     in_library = [t for t in theirs if any(_same(t, m) for m in library)]
     return {
         "checked": True, "paper_id": paper_id, "title": meta.title,
-        "their_references": len(theirs), "their_entries_not_read": len(unparsed),
+        "their_references": len(theirs), "their_entries_not_read": len(unparsed) + no_title,
         "cited_here": len(cited_here), "cited_share": _share(len(cited_here), len(theirs)),
         # The writer cites from full text only what is in the library, so this
         # is the most of their list it could have cited that way.
