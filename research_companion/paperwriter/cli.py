@@ -224,7 +224,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 def _cmd_export(args: argparse.Namespace) -> int:
     from research_companion import store
-    from research_companion.paperwriter.api import README, figure_files, not_drawn_note
+    from research_companion.paperwriter import pdf
+    from research_companion.paperwriter.api import export_files
     from research_companion.paperwriter.assemble import assemble
 
     p = _load(args.project_id)
@@ -232,16 +233,9 @@ def _cmd_export(args: argparse.Namespace) -> int:
         return 1
     paper = assemble(p)
     out = Path(args.out)
-    style = paper.get("latex_style", "")
-    files = {
-        "README.txt": README.format(
-            warning=paper["warning"], not_drawn=not_drawn_note(paper),
-            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
-                   if style else "")),
-        "paper.tex": paper["latex"], "paper.md": paper["markdown"], "refs.bib": paper["bibtex"],
-        "paper.html": paper["html"],
-        **figure_files(paper),
-    }
+    files = export_files(paper)
+    if args.style_dir and not args.pdf:
+        return _err("--style-dir is only used with --pdf.")
     existing = [name for name in files if (out / name).exists()]
     if existing and not args.force:
         return _err(f"{out} already holds {', '.join(existing[:4])}. "
@@ -251,7 +245,23 @@ def _cmd_export(args: argparse.Namespace) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         store.atomic_write_text(path, text)
     print(f"{len(files)} files written to {out}.")
+    for missing in paper["stats"].get("figures_not_in_latex") or []:
+        print(f"Not drawn in the LaTeX paper: {missing['id']} ({missing['reason']}). A box stands in for it.")
     print(paper["warning"])
+    if not args.pdf:
+        return 0
+    # Asked for and not built is a failure, with the reason; never a quiet skip.
+    try:
+        if args.style_dir:
+            copied = pdf.copy_style_files(args.style_dir, out)
+            print(f"{len(copied)} style files copied from {args.style_dir}.")
+        tool = pdf.find_tool()
+        if tool is not None:
+            print(f"Building paper.pdf with {tool['name']}. {tool['note']}".rstrip())
+        done = pdf.build(out, tool=tool, style=paper.get("latex_style", ""))
+    except pdf.PdfError as exc:
+        return _err(str(exc))
+    print(f"paper.pdf written ({done['bytes']} bytes, {done['seconds']} seconds, {done['tool']}).")
     return 0
 
 
@@ -296,4 +306,7 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("project_id")
     one.add_argument("--out", required=True, help="Folder to write to")
     one.add_argument("--force", action="store_true", help="Replace files already there")
+    one.add_argument("--pdf", action="store_true",
+                     help="Also build paper.pdf with the LaTeX tool on this computer (latexmk, pdflatex or tectonic)")
+    one.add_argument("--style-dir", help="With --pdf: a folder with the venue's style files, copied beside paper.tex")
     one.set_defaults(func=_cmd_export)

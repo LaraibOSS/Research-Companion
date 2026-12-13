@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import tempfile
 import zipfile
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
@@ -22,6 +24,7 @@ from research_companion.paperwriter import (
     handoff,
     literature,
     outline,
+    pdf,
     project,
     review,
     reviewer,
@@ -85,6 +88,10 @@ class _SearchBody(BaseModel):
 
 class _UseBody(BaseModel):
     keys: list[str] = Field(default_factory=list)
+
+
+class _PdfBody(BaseModel):
+    style_folder: str = Field(default="", max_length=1000)
 
 
 class _RemoveBody(BaseModel):
@@ -161,23 +168,40 @@ def figure_files(paper: dict) -> dict[str, str]:
     return files
 
 
+def export_files(paper: dict) -> dict[str, str]:
+    """Every file of the exported folder, by its path. The zip, the
+    command-line export and the PDF build all write exactly these."""
+    style = paper.get("latex_style", "")
+    return {
+        "README.txt": README.format(
+            warning=paper.get("warning", ""), not_drawn=not_drawn_note(paper),
+            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
+                   "             That file comes from the venue; it is not in this folder.\n"
+                   if style else "")),
+        "paper.tex": paper.get("latex", ""), "paper.md": paper.get("markdown", ""),
+        "paper.html": paper.get("html", ""), "refs.bib": paper.get("bibtex", ""),
+        **figure_files(paper),
+    }
+
+
 def paper_zip(paper: dict) -> bytes:
     """The assembled *paper* as the bytes of a zip file."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        style = paper.get("latex_style", "")
-        z.writestr("README.txt", README.format(
-            warning=paper.get("warning", ""), not_drawn=not_drawn_note(paper),
-            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
-                   "             That file comes from the venue; it is not in this folder.\n"
-                   if style else "")))
-        z.writestr("paper.tex", paper.get("latex", ""))
-        z.writestr("paper.md", paper.get("markdown", ""))
-        z.writestr("paper.html", paper.get("html", ""))
-        z.writestr("refs.bib", paper.get("bibtex", ""))
-        for name, text in figure_files(paper).items():
+        for name, text in export_files(paper).items():
             z.writestr(name, text)
     return buf.getvalue()
+
+
+def build_pdf(paper: dict, style_folder: str = "") -> tuple[bytes, dict]:
+    """Compile the paper in a throwaway folder. Returns the PDF and what was
+    done; raises ``pdf.PdfError`` with the reason when no PDF was built."""
+    with tempfile.TemporaryDirectory(prefix="rc-paper-") as tmp:
+        out = Path(tmp)
+        pdf.write_files(export_files(paper), out)
+        copied = pdf.copy_style_files(style_folder, out) if style_folder.strip() else []
+        done = pdf.build(out, style=paper.get("latex_style", ""))
+        return Path(done["pdf"]).read_bytes(), {**done, "style_files": copied}
 
 
 def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
@@ -525,6 +549,29 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
     async def get_assembled_paper(pid: str) -> dict:
         """The paper built from what is ticked. Read-only."""
         return await asyncio.to_thread(assemble, load(pid))
+
+    @app.get("/api/paper-pdf-tool")
+    async def get_paper_pdf_tool() -> dict:
+        """Which LaTeX tool on this machine would build the PDF. Read-only; runs nothing."""
+        tool = pdf.find_tool()
+        if tool is None:
+            return {"found": False, "reason": pdf.NO_TOOL}
+        return {"found": True, "name": tool["name"], "note": tool["note"]}
+
+    @app.post("/api/paper-projects/{pid}/pdf", dependencies=needs_workspace)
+    async def build_paper_pdf(pid: str, body: _PdfBody) -> Response:
+        """Compile the paper with the LaTeX tool on this machine and return the
+        PDF. No model. The project is not changed. Not built means an error
+        with the reason, never an empty or stale file."""
+        paper = await asyncio.to_thread(assemble, load(pid))
+        try:
+            data, done = await asyncio.to_thread(build_pdf, paper, body.style_folder)
+        except pdf.PdfError as exc:
+            raise HTTPException(status_code=409 if str(exc) == pdf.NO_TOOL else 422,
+                                detail=str(exc)) from exc
+        return Response(content=data, media_type="application/pdf",
+                        headers={"Content-Disposition": 'attachment; filename="paper.pdf"',
+                                 "X-Paper-Pdf-Tool": done["tool"]})
 
     @app.get("/api/paper-projects/{pid}/paper.zip")
     async def get_paper_zip(pid: str) -> Response:

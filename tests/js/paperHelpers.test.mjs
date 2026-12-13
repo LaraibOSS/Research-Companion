@@ -453,3 +453,28 @@ test('a flagged section comes before the check, and a reviewed paper points at t
     '1 section has a problem the check found. Read it, or use Fix flagged sections.');
   assert.equal(H.nextStep(built({ ...all, review: { concerns: [] } })).tab, 'paper');
 });
+
+// -- building the PDF ------------------------------------------------------------
+test('the PDF card never offers a build that cannot run', () => {
+  assert.equal(H.pdfBuildModel(null, '').canBuild, false);
+  const none = H.pdfBuildModel({ found: false, reason: 'No LaTeX tool was found.' }, 'neurips_2026');
+  assert.deepEqual(none, { canBuild: false, text: 'No LaTeX tool was found.', styleHint: '' });
+});
+
+test('the PDF card names the tool, what it will do, and the style it needs', () => {
+  const plain = H.pdfBuildModel({ found: true, name: 'latexmk', note: '' }, '');
+  assert.equal(plain.canBuild, true);
+  assert.equal(plain.text, 'Builds the PDF with latexmk, which is installed on this computer. No model is called.');
+  assert.match(plain.styleHint, /^Only needed if the paper uses a venue style/);
+  const tect = H.pdfBuildModel({ found: true, name: 'tectonic', note: 'Tectonic downloads the LaTeX packages it needs the first time it runs.' }, 'acl');
+  assert.match(tect.text, /No model is called\. Tectonic downloads/);
+  assert.equal(tect.styleHint, 'This paper asks for the style acl. Give the folder that holds acl.sty; without it no PDF is built.');
+});
+
+test('a figure LaTeX cannot draw is said, and none is not', () => {
+  assert.equal(H.figuresNotDrawnLine({ figures_not_in_latex: [] }), '');
+  assert.equal(H.figuresNotDrawnLine(undefined), '');
+  assert.equal(H.figuresNotDrawnLine({ figures_not_in_latex: [{ id: 'fig-2', reason: 'x' }] }),
+    '1 figure could not be written for LaTeX (fig-2): the LaTeX paper and its PDF show a box in its place. The print page shows every figure.');
+  assert.match(H.figuresNotDrawnLine({ figures_not_in_latex: [{ id: 'fig-2' }, { id: 'fig-3' }] }), /2 figures .*fig-2, fig-3.* in their place/);
+});
