@@ -422,3 +422,34 @@ test('suggested charts say they come from a rule, not from a model', () => {
   assert.equal(s.line, '2 charts can be drawn from your tables as they are. Worked out by rule from the columns; no model looks at your results.');
   assert.deepEqual(H.chartSuggestions(undefined), { n: 0, items: [], line: '' });
 });
+
+// -- the next step -------------------------------------------------------------
+const built = (extra = {}) => ({
+  idea: 'An idea.', results_folder: '', tables: [], figures: [], chart_suggestions: [], to_fix: [],
+  outline: [{ id: 's1', include: true }, { id: 's2', include: true }, { id: 's3', include: false }],
+  sections: {}, ...extra,
+});
+
+test('the next step is the first thing not done, in the order a paper is built', () => {
+  assert.equal(H.nextStep({}).tab, 'idea');
+  assert.equal(H.nextStep(built({ results_folder: 'C:/runs' })).tab, 'evidence');
+  assert.equal(H.nextStep(built({ results_folder: 'C:/runs', tables_files_read: 0 })).tab, 'write');
+  const charts = H.nextStep(built({ tables: [{}], chart_suggestions: [{}, {}] }));
+  assert.deepEqual(charts, { tab: 'evidence', text: '2 charts can be drawn from your tables in one click.' });
+  assert.equal(H.nextStep(built({ tables: [{}], figures: [{}], chart_suggestions: [{}] })).tab, 'write');
+  assert.equal(H.nextStep(built({ outline: [] })).tab, 'outline');
+});
+
+test('an unticked section is not counted as left to write', () => {
+  const one = H.nextStep(built({ sections: { s1: { text: 'x' } } }));
+  assert.deepEqual(one, { tab: 'write', text: '1 of 2 sections written. Write the rest.' });
+  const all = built({ sections: { s1: { text: 'x' }, s2: { text: 'y' } } });
+  assert.equal(H.nextStep(all).tab, 'check');
+});
+
+test('a flagged section comes before the check, and a reviewed paper points at the Paper step', () => {
+  const all = { sections: { s1: { text: 'x' }, s2: { text: 'y' } } };
+  assert.equal(H.nextStep(built({ ...all, to_fix: ['s1'] })).text,
+    '1 section has a problem the check found. Read it, or use Fix flagged sections.');
+  assert.equal(H.nextStep(built({ ...all, review: { concerns: [] } })).tab, 'paper');
+});

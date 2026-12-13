@@ -261,6 +261,45 @@ export function fixPlan(project) {
   };
 }
 
+/**
+ * The one thing to do next, read off the project. It points at a step; it
+ * does nothing itself. The order is the order a paper is built in, and the
+ * first thing not done wins.
+ */
+export function nextStep(project) {
+  const p = project || {};
+  const outline = Array.isArray(p.outline) ? p.outline.filter(s => s && s.include !== false) : [];
+  const sections = p.sections || {};
+  const written = outline.filter(s => sections[s.id] && sections[s.id].text).length;
+  const tables = Array.isArray(p.tables) ? p.tables : [];
+  const figures = Array.isArray(p.figures) ? p.figures : [];
+  const suggested = Array.isArray(p.chart_suggestions) ? p.chart_suggestions.length : 0;
+  const toFix = Array.isArray(p.to_fix) ? p.to_fix.length : 0;
+  if (!String(p.idea || '').trim()) {
+    return { tab: 'idea', text: 'Describe your idea and findings. Everything written is built from that, your tables and your library.' };
+  }
+  if (String(p.results_folder || '').trim() && p.tables_files_read == null) {
+    return { tab: 'evidence', text: 'Read the tables from your results folder. They are the only source of the paper\'s own numbers.' };
+  }
+  if (tables.length && !figures.length && suggested) {
+    return { tab: 'evidence', text: `${plural(suggested, 'chart')} can be drawn from your tables in one click.` };
+  }
+  if (!outline.length) return { tab: 'outline', text: 'Set the outline: the sections of the paper and what each must cover.' };
+  if (!written) {
+    return { tab: 'write', text: 'Find the literature, then have the sections written. Each section is one model call.' };
+  }
+  if (written < outline.length) {
+    return { tab: 'write', text: `${written} of ${plural(outline.length, 'section')} written. Write the rest.` };
+  }
+  if (toFix) {
+    return { tab: 'write', text: `${plural(toFix, 'section')} ha${toFix === 1 ? 's' : 've'} a problem the check found. Read ${toFix === 1 ? 'it' : 'them'}, or use Fix flagged sections.` };
+  }
+  if (!p.review) {
+    return { tab: 'check', text: 'Every section is written. Check the whole paper, and ask for a reviewer\'s read if you want one.' };
+  }
+  return { tab: 'paper', text: 'Read the paper as a whole, then download it or make it your draft for the agents to check.' };
+}
+
 /** The charts the rules suggest from the tables, as lines the page can list. */
 export function chartSuggestions(project) {
   const list = (project && Array.isArray(project.chart_suggestions)) ? project.chart_suggestions : [];

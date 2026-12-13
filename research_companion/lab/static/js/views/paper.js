@@ -14,7 +14,7 @@ import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
-  togglePinned, fixPlan, addressPlan, chartSuggestions, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
+  togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -558,7 +558,10 @@ function _projectHtml() {
   const panels = { idea: _ideaHtml, evidence: _evidenceHtml, outline: _outlineHtml,
                    write: _writeHtml, check: _checkHtml, paper: _paperHtml };
   const panel = panels[_tab]();
-  return `<div class="paper-tabs" role="group" aria-label="Steps">${tabs}</div><div class="paper-body">${panel}</div>`;
+  const step = nextStep(_project);
+  const go = step.tab === _tab ? '' : `<button class="btn btn-secondary btn-sm" data-act="tab" data-tab="${e(step.tab)}">Go there</button>`;
+  const next = `<p class="paper-next" role="status"><b>Next:</b> ${e(step.text)} ${go}</p>`;
+  return `<div class="paper-tabs" role="group" aria-label="Steps">${tabs}</div>${next}<div class="paper-body">${panel}</div>`;
 }
 
 function _ideaHtml() {
