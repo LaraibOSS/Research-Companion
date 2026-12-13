@@ -516,3 +516,29 @@ def test_the_command_line_export_writes_the_folder_and_does_not_replace_files(la
     assert (out_dir / "paper.tex").read_text(encoding="utf-8") == "mine"
     assert cli.main(["paper", "export", pid, "--out", str(out_dir), "--force"]) == 0
     assert (out_dir / "paper.tex").read_text(encoding="utf-8") != "mine"
+
+
+# -- the unit put on a row's label -------------------------------------------
+
+def test_a_sentence_that_puts_another_unit_on_the_rows_label_is_flagged_to_read(proj):
+    # From the first live run: the draft said "at 8 layers"; the table says loops.
+    _, check = write.check_text(proj, "Accuracy falls to 10.50 at 8 layers.", [], [])
+    number = check["numbers"][0]
+    assert (number["status"], number["wording"]) == ("in_results", "ok")
+    assert (number["row"], number["row_column"], number["row_said"]) == ("8", "loops", "layers")
+    assert check["counts"]["numbers_wording_to_check"] == 1
+    assert ("The number 10.50 is in the row where 'loops' is 8, but its sentence says \"8 layers\". "
+            "Use the table's word, 'loops', or correct the sentence.") in write.problems_of(check)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Accuracy falls to 10.50 at 8 loops.",       # the table's own word
+    "Accuracy falls to 10.50 with 8 loop iterations.",
+    "Accuracy falls to 10.50, and 8 and 4 differ.",   # not a unit
+    "Accuracy falls to 10.50 in the deeper setting.",  # the label is not used
+    "Accuracy is 10.50 after 18 layers.",        # 18 is not the label 8
+])
+def test_the_tables_own_word_or_no_unit_at_all_is_not_flagged(proj, sentence):
+    _, check = write.check_text(proj, sentence, [], [])
+    assert "row_said" not in check["numbers"][0]
+    assert not any("its sentence says" in p for p in write.problems_of(check))

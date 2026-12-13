@@ -187,6 +187,11 @@ def _earlier(project: dict, section_id: str) -> str:
 _WORD_RE = re.compile(r"[a-z]{3,}")
 
 
+#: Words that follow a number without being its unit ("8 and", "8 with").
+_NOT_UNITS = frozenset({"and", "the", "for", "with", "from", "than", "but", "are", "was", "were", "which",
+                        "that", "this", "while", "when", "where", "has", "had", "have", "not", "our"})
+
+
 def _table_cells(project: dict) -> list[tuple[results_check.SuppliedFiles, dict]]:
     """Each cell of each table as its own small index, with where it sits:
     the table's caption, the column's name and the row's first cell."""
@@ -202,7 +207,8 @@ def _table_cells(project: dict) -> list[tuple[results_check.SuppliedFiles, dict]
                     cells.append((index, {
                         "table": table.get("caption", "") or table.get("id", ""),
                         "column": columns[i] if i < len(columns) else "",
-                        "row": label if i else ""}))
+                        "row": label if i else "",
+                        "row_column": columns[0] if i and columns else ""}))
     return cells
 
 
@@ -224,6 +230,27 @@ def _names(column: str, sentence: str) -> bool | None:
         return None
     words = _WORD_RE.findall(sentence.lower())
     return any(w.startswith(c) or c.startswith(w) for c in wanted for w in words)
+
+
+def _row_said(place: dict, sentence: str) -> str:
+    """The word the sentence puts after the row's label, when it is not the
+    name the table gives that label. ``66.41 at 8 layers`` for a row whose
+    first column is ``loops = 8`` gives ``layers``. '' when the sentence does
+    not use the label that way, or uses the table's own word.
+
+    Only a label that is a number is looked for: "8 layers" is a unit put on
+    a setting, while a word label followed by a word ("baseline model") is
+    ordinary prose.
+    """
+    row, name = place.get("row", ""), place.get("row_column", "")
+    if not re.fullmatch(r"\d+(\.\d+)?", row) or not name:
+        return ""
+    for word in re.findall(rf"(?<![\w.]){re.escape(row)}[ -]([A-Za-z]{{3,}})", sentence):
+        if word.lower() in _NOT_UNITS:
+            continue
+        if _names(name, word) is False:
+            return word
+    return ""
 
 
 def _results_index(project: dict) -> tuple[results_check.SuppliedFiles, str]:
@@ -355,6 +382,11 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
                 entry.update(places[0])
                 entry["wording"] = ("ok" if any(n for n in named)
                                     else "" if any(n is None for n in named) else "check")
+                # The row is checked apart from the column: the sentence can
+                # name the column and still put the wrong unit on the row.
+                said = _row_said(places[0], sentence)
+                if said:
+                    entry["row_said"] = said
         else:
             hit = results_check.find_number(reported, cited_index)
             entry.update(status="in_cited_source" if hit else "not_found",
@@ -377,7 +409,8 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
             "numbers_in_results": sum(1 for x in numbers if x["status"] == "in_results"),
             "numbers_in_cited_source": sum(1 for x in numbers if x["status"] == "in_cited_source"),
             "numbers_not_found": sum(1 for x in numbers if x["status"] == "not_found"),
-            "numbers_wording_to_check": sum(1 for x in numbers if x.get("wording") == "check"),
+            "numbers_wording_to_check": sum(1 for x in numbers
+                                            if x.get("wording") == "check" or x.get("row_said")),
         },
     }
     return text.strip(), check
@@ -401,6 +434,10 @@ def problems_of(check: dict) -> list[str]:
             out.append(f"The number {x['text']} is in the column {x['column']!r} of the table "
                        f"{x['table']!r}, but its sentence does not name that column. "
                        "Say what the number measures, as the table does.")
+        if x["status"] != "not_found" and x.get("row_said"):
+            out.append(f"The number {x['text']} is in the row where {x['row_column']!r} is {x['row']}, "
+                       f"but its sentence says \"{x['row']} {x['row_said']}\". "
+                       f"Use the table's word, {x['row_column']!r}, or correct the sentence.")
     for r in check.get("references_unknown") or []:
         out.append(f"{{{{{r}}}}} refers to a table or figure that does not exist.")
     if check.get("todos"):

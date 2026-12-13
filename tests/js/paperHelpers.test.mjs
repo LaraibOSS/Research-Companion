@@ -386,3 +386,12 @@ test('a reference cited from an abstract is marked in the preview', () => {
     { n: 1, text: 'A. One. 2020.', basis: 'abstract' }, { n: 2, text: 'B. Two. 2021.', basis: 'text' }] }], esc);
   assert.equal(html.split('Cited from its abstract only; not read.').length - 1, 1);
 });
+
+test('a unit put on a row that the table calls something else is said, beside the column note', () => {
+  assert.equal(H.wordingNote({ wording: 'ok', row: '8', row_column: 'loops', row_said: 'layers' }),
+    'The table calls this row “loops” = 8; the sentence says “8 layers”. '
+    + 'Read the sentence again: it may name the wrong setting.');
+  const both = H.wordingNote({ wording: 'check', column: 'accuracy', row: '8', row_column: 'loops', row_said: 'layers' });
+  assert.ok(both.startsWith('This value is in the column “accuracy”') && both.includes('“8 layers”'));
+  assert.equal(H.wordingNote({ wording: 'ok' }), '');
+});

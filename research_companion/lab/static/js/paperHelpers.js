@@ -111,9 +111,17 @@ export function numberPlace(n) {
  * sentence is wrong. '' when there is nothing to say.
  */
 export function wordingNote(n) {
-  if (!n || n.wording !== 'check') return '';
-  return `This value is in the column “${n.column}”, and the sentence does not use that word. `
-    + 'Read the sentence again: it may describe a different quantity.';
+  if (!n) return '';
+  const notes = [];
+  if (n.wording === 'check') {
+    notes.push(`This value is in the column “${n.column}”, and the sentence does not use that word. `
+      + 'Read the sentence again: it may describe a different quantity.');
+  }
+  if (n.row_said) {
+    notes.push(`The table calls this row “${n.row_column}” = ${n.row}; the sentence says “${n.row} ${n.row_said}”. `
+      + 'Read the sentence again: it may name the wrong setting.');
+  }
+  return notes.join(' ');
 }
 
 /** How a passage came to be offered to the model. '' for one the search found. */
