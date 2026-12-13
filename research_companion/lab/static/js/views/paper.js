@@ -15,7 +15,7 @@ import {
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
   togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
-  pdfBuildModel, figuresNotDrawnLine,
+  pdfBuildModel, figuresNotDrawnLine, scoreModel,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -37,6 +37,7 @@ let _openPickers = new Set();   // sections whose paper list is open, kept acros
 let _lit = null;         // the found papers for this project; null until loaded
 let _added = [];         // found papers sent to the library in this visit
 let _handoff = null;     // what POST …/make-draft answered
+let _score = null;       // GET …/score, once asked for
 let _pdfTool = null;     // which LaTeX tool would build the PDF; null until asked
 let _styleFolder = '';   // the folder of venue style files typed for the PDF build
 
@@ -89,6 +90,7 @@ function _setProject(project) {
   _project = project;
   _outline = null;
   _check = null;
+  _score = null;
   _paper = null;
   _handoff = null;
   try { sessionStorage.setItem(LAST_KEY, project.id); } catch { /* noop */ }
@@ -167,7 +169,7 @@ async function _onClick(ev) {
     _tab = btn.dataset.tab;
     _render();
     if (_tab === 'write' && _lit === null) _loadLiterature();
-    if (_tab === 'write' && _library === null) return _loadLibrary();
+    if ((_tab === 'write' || _tab === 'check') && _library === null) return _loadLibrary();
     return _tab === 'paper' ? _loadPaper() : null;
   }
   if (act === 'fix-all') return _fixAll();
@@ -244,6 +246,11 @@ async function _onClick(ev) {
       if (found.project) _setProject(found.project);
       _check = found;
     }, { keepDrafts: true });
+  }
+  if (act === 'score') {
+    const pick = _el.querySelector('#paper-score-against');
+    const against = pick ? pick.value : '';
+    return _run('Counting', async () => { _score = await api.getPaperScore(_pid(), against); }, { keepDrafts: true });
   }
   if (act === 'reviewer') {
     const kept = _check;
@@ -953,12 +960,31 @@ function _checkHtml() {
   const off = _busy || plan.n === 0 ? ' disabled' : '';
   const addressHtml = model
     ? `<div class="paper-actions"><button class="btn btn-secondary" data-act="address-all"${off}>Answer the reviewer's concerns</button><span class="muted">${e(plan.line)}</span></div>` : '';
+  const sm = scoreModel(_score);
+  const scoreLines = sm ? `<ul class="paper-plain">${sm.lines.map(l => `<li>${e(l)}</li>`).join('')}</ul>` : '';
+  const besideLines = sm && sm.beside ? `<ul class="paper-plain">${sm.beside.lines.map(l => `<li>${e(l)}</li>`).join('')}</ul>` : '';
+  const notCited = sm && sm.beside && sm.beside.notCited.length
+    ? `<details><summary>${e(String(sm.beside.notCited.length))} of its references not cited here</summary><ul class="paper-plain">${sm.beside.notCited.map(t => `<li>${e(t)}</li>`).join('')}</ul></details>` : '';
+  const scoreNote = sm ? `<p class="muted paper-hint">${e(sm.note)}</p>` : '';
+  const realOptions = (_library || []).filter(r => r.has_text)
+    .map(r => `<option value="${e(r.paper_id)}">${e(r.title)}</option>`).join('');
   return `
     <div class="paper-card">
       <div class="paper-actions"><button class="btn btn-accent" data-act="check"${_dis()}>Check the paper</button>${_free('Runs on this computer. No model, no network.')}</div>
       <p class="muted paper-hint">Looks at the ticked sections as they are now: citations, numbers, sections not written, papers your library cites often that this paper does not, wording that matches a library paper, and the venue's rules.</p>
     </div>
     ${list}
+    <div class="paper-card">
+      <h3>The paper in counts</h3>
+      <p class="muted paper-hint">Counts what is written and what the checks found. Choose a paper from your library to see how many of its references this draft also cites: a way to test the writer on a paper whose answer you know.</p>
+      <label class="paper-label" for="paper-score-against">Beside a real paper (optional)</label>
+      <select id="paper-score-against" class="add-input paper-wide"><option value="">No comparison</option>${realOptions}</select>
+      <div class="paper-actions"><button class="btn btn-secondary" data-act="score"${_dis()}>Count</button>${_free('Runs on this computer. No model, no network.')}</div>
+      ${scoreLines}
+      ${besideLines}
+      ${notCited}
+      ${scoreNote}
+    </div>
     <div class="paper-card">
       <h3>A reviewer's read</h3>
       <div class="paper-actions"><button class="btn btn-secondary" data-act="reviewer"${_dis()}>${model ? 'Ask again' : 'Ask for a reviewer\'s read'}</button>${_paid(`Uses ${ONE_CALL}.`)}</div>

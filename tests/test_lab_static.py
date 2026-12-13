@@ -4337,6 +4337,9 @@ def test_paper_view_escapes_what_it_renders():
         "ONE_CALL",  # a fixed phrase from paperHelpers.js, passed on to _paid(), which escapes
         # Added with the PDF build: a fixed string, and a paragraph built from e(...).
         "noBuild", "notDrawnHtml",
+        # Added with the paper in counts: each is built from e(...) parts.
+        "scoreLines", "besideLines", "notCited", "scoreNote", "realOptions",
+        "sm.lines.map(l => `<li>", "sm.beside.lines.map(l => `<li>", "sm.beside.notCited.map(t => `<li>",
     }
     for expr in re.findall(r"\$\{([^{}]+)\}", body):
         expr = expr.strip()

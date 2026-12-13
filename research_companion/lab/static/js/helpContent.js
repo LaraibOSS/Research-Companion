@@ -149,6 +149,8 @@ const _HELP = {
       + 'the check finds no new problem in it, and whether it answers the concern is for you to read. '
       + 'A found paper you tick is cited from its abstract only: it was not read, and the '
       + 'references and the check say so. '
+      + 'The Check step can also put the paper in counts, and beside a paper from your library: '
+      + 'how many of that paper\'s references this draft also cites. These are counts, not a quality score. '
       + 'The LaTeX paper draws its figures itself, and the Paper step can build the PDF with a '
       + 'LaTeX tool already installed on this computer; if there is none it says so and builds nothing. '
       + 'When the paper is ready, make it your draft and the Agents page can check it.',

@@ -28,6 +28,7 @@ from research_companion.paperwriter import (
     project,
     review,
     reviewer,
+    score,
     tables,
     write,
 )
@@ -533,6 +534,18 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
 
         found = await asyncio.to_thread(run)
         return {**found, "project": public(p)}
+
+    @app.get("/api/paper-projects/{pid}/score")
+    async def get_paper_score(pid: str, against: str = "") -> dict:
+        """The paper in counts, and beside a library paper's reference list when
+        *against* names one. Read-only: no model, no network, nothing saved."""
+        p = load(pid)
+
+        def run() -> dict:
+            return {**score.scorecard(p),
+                    "against": score.against(p, against.strip()) if against.strip() else None}
+
+        return await asyncio.to_thread(run)
 
     @app.post("/api/paper-projects/{pid}/reviewer", dependencies=needs_workspace)
     async def reviewer_read_paper(pid: str) -> dict:

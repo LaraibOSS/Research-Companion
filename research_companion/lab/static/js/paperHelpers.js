@@ -371,6 +371,41 @@ export function foundModel(results, added) {
   });
 }
 
+const _pct = (share) => (share == null ? '' : ` (${Math.round(share * 100)}%)`);
+
+/**
+ * GET …/score in words. `lines` are the counts of this paper; `beside` is the
+ * comparison with a real paper, or null when none was asked for. A comparison
+ * that could not be made says why: it is never shown as "0 in common".
+ */
+export function scoreModel(score) {
+  if (!score) return null;
+  const s = score.sections || {}, c = score.citations || {}, r = score.references || {}, n = score.numbers || {};
+  const lines = [
+    `${s.written || 0} of ${s.included || 0} sections written, ${plural(score.words || 0, 'word')}.`,
+    `${c.verified || 0} of ${c.total || 0} citations verified${_pct(c.verified_share)}; ${c.abstract_only || 0} rest on an abstract only.`,
+    `${plural(r.total || 0, 'paper')} cited: ${r.from_library || 0} from your library, ${r.from_catalogue_abstracts || 0} from catalogue abstracts.`,
+    `${n.found || 0} of ${n.total || 0} numbers found in your results${_pct(n.found_share)}; ${n.wording_to_check || 0} to read for their wording.`,
+  ];
+  const a = score.against;
+  let beside = null;
+  if (a && !a.checked) beside = { ok: false, lines: [`Not compared: ${a.reason}`], notCited: [] };
+  else if (a) {
+    const out = [
+      `${a.cited_here} of the ${plural(a.their_references, 'reference')} in “${a.title}” are cited here${_pct(a.cited_share)}.`,
+      `${a.their_references_in_library} of its references are in your library; the writer reads only those in full.`,
+      `${plural(a.cited_here_not_in_theirs, 'paper')} cited here ${a.cited_here_not_in_theirs === 1 ? 'is' : 'are'} not in its list.`,
+      `It has ${plural(a.their_words, 'word')}; this draft has ${a.words_here}.`,
+    ];
+    if (a.their_entries_not_read) out.push(a.their_entries_not_read === 1
+      ? '1 entry of its reference list could not be read and is not counted.'
+      : `${a.their_entries_not_read} entries of its reference list could not be read and are not counted.`);
+    if (a.cites_the_paper_itself) out.push('This draft cites that paper itself, so this is not a fair test of the writer.');
+    beside = { ok: true, lines: out, notCited: a.not_cited || [] };
+  }
+  return { lines, beside, note: score.note || '' };
+}
+
 /**
  * What the "Build the PDF" card says. `tool` is GET /api/paper-pdf-tool's answer,
  * or null while it is not known. Without a tool the button is off and the
