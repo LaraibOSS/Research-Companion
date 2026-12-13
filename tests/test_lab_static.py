@@ -4333,7 +4333,7 @@ def test_paper_view_escapes_what_it_renders():
         "i === n - 1 ? ' disabled' : ''", "_busy || !dirty ? ' disabled' : ''",
         "_busy || plan.n === 0 ? ' disabled' : ''", "_paper.bibtex ? '' : ' disabled'",
         # Added with the literature step: each is built from e(...) parts or is a fixed string.
-        "failed", "tick", "why", "by", "none", "inUse",
+        "failed", "tick", "why", "by", "none", "inUse", "addressHtml",
         "ONE_CALL",  # a fixed phrase from paperHelpers.js, passed on to _paid(), which escapes
     }
     for expr in re.findall(r"\$\{([^{}]+)\}", body):

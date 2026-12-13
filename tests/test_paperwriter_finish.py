@@ -542,3 +542,71 @@ def test_the_tables_own_word_or_no_unit_at_all_is_not_flagged(proj, sentence):
     _, check = write.check_text(proj, sentence, [], [])
     assert "row_said" not in check["numbers"][0]
     assert not any("its sentence says" in p for p in write.problems_of(check))
+
+
+# -- answering the reviewer --------------------------------------------------
+
+from research_companion.paperwriter import reviewer  # noqa: E402
+
+
+def _reviewed(proj):
+    """A written results section and a review of it, as reviewer_read stores one."""
+    text = "Accuracy reaches 84.25 at 4 loops. This proves looping always helps."
+    write._save(proj, "sec-3", text, [], [], status="written")
+    proj["sections"]["sec-3"]["updated_at"] = "2026-12-01T00:00:00Z"
+    proj["review"] = {"at": "2026-12-02T00:00:00Z", "concerns": [
+        {"section_id": "sec-3", "section": "x", "severity": "major", "concern": "Overclaims.",
+         "suggestion": "Say what was measured.", "quote": "This proves looping always helps", "quote_found": True},
+        {"section_id": "sec-3", "section": "x", "severity": "minor", "concern": "Vague.",
+         "suggestion": "", "quote": "words that are not there", "quote_found": False},
+        {"section_id": "", "section": "", "severity": "minor", "concern": "No section named.",
+         "suggestion": "", "quote": "", "quote_found": False}]}
+    return proj
+
+
+def test_only_a_concern_quoted_from_the_paper_is_passed_on_and_the_rest_are_counted(proj):
+    assert reviewer.to_address(_reviewed(proj)) == {
+        "sections": [{"section_id": "sec-3", "concerns": 1}], "concerns": 1,
+        "left_out_not_quoted": 2, "left_out_changed": 0}
+
+
+def test_a_section_changed_since_the_review_is_not_revised_for_it(proj):
+    _reviewed(proj)["sections"]["sec-3"]["updated_at"] = "2026-12-03T00:00:00Z"
+    plan = reviewer.to_address(proj)
+    assert plan["sections"] == [] and plan["left_out_changed"] == 1
+    with pytest.raises(write.WriteError, match="no concern quoted from this section"):
+        reviewer.address(proj, "sec-3", _llm("x"))
+
+
+def test_the_model_is_given_the_quoted_concern_and_told_to_add_nothing(proj):
+    seen = []
+
+    def llm(prompt):
+        seen.append(prompt)
+        return json.dumps({"text": "Accuracy reaches 84.25 at 4 loops. Looping helped in this setting.", "quotes": []})
+    section = reviewer.address(_reviewed(proj), "sec-3", llm)
+    assert 'About the words "This proves looping always helps": Overclaims. Suggested: Say what was measured.' in seen[0]
+    assert "Do not add results, numbers or citations." in seen[0]
+    assert "words that are not there" not in seen[0]
+    assert section["text"].endswith("Looping helped in this setting.")
+    assert section["last_fix"] == {"kept": True, "before": 0, "after": 0, "at": section["last_fix"]["at"],
+                                   "why": "reviewer:1"}
+
+
+def test_an_answer_that_brings_in_a_number_not_in_the_results_is_not_kept(proj):
+    before = _reviewed(proj)["sections"]["sec-3"]["text"]
+    section = reviewer.address(proj, "sec-3", _llm("Accuracy reaches 84.25 at 4 loops and 99.99 elsewhere."))
+    assert section["text"] == before
+    assert (section["last_fix"]["kept"], section["last_fix"]["before"], section["last_fix"]["after"]) == (False, 0, 1)
+
+
+def test_the_lab_answers_the_reviewer_on_a_post_and_reports_what_is_left(proj):
+    project.save_project(_reviewed(proj))
+    client = _client(_llm("Accuracy reaches 84.25 at 4 loops. Looping helped in this setting."))
+    base = f"/api/paper-projects/{proj['id']}"
+    assert client.get(base).json()["to_address"]["concerns"] == 1
+    assert client.get(f"{base}/address").status_code == 405
+    body = client.post(f"{base}/address", json={"section_id": "sec-3"}).json()
+    assert body["sections"]["sec-3"]["last_fix"]["kept"] is True
+    # The section changed, so the same concern is not passed on a second time.
+    assert body["to_address"] == {"sections": [], "concerns": 0, "left_out_not_quoted": 2, "left_out_changed": 1}

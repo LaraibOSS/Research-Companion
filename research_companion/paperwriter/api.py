@@ -103,6 +103,7 @@ def public(p: dict) -> dict:
     # The found papers come from their own endpoint; the project carries only the count.
     out.pop("literature", None)
     out["found_in_use"] = len(literature.used(p))
+    out["to_address"] = reviewer.to_address(p)
     return out
 
 
@@ -354,6 +355,15 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
                                         only_if_better=body.only_if_better)
 
         await call(run, model())
+        project.save_project(p)
+        return public(p)
+
+    @app.post("/api/paper-projects/{pid}/address", dependencies=needs_workspace)
+    async def address_reviewer_concerns(pid: str, body: _SectionBody) -> dict:
+        """Revise one section to answer the reviewer's concerns about it, with
+        ONE model call. Kept only when the check finds no more problems in it."""
+        p = load(pid)
+        await call(lambda llm: reviewer.address(p, body.section_id, llm), model())
         project.save_project(p)
         return public(p)
 

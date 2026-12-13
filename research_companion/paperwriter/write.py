@@ -513,7 +513,8 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
 
 
 def revise_section(project: dict, section_id: str, instruction: str,
-                   llm: Callable[[str], str], *, only_if_better: bool = False) -> dict:
+                   llm: Callable[[str], str], *, only_if_better: bool = False,
+                   only_if_no_worse: bool = False, why: str = "") -> dict:
     """Revise a written section with one model call: fix what the check found
     and do what the author asked. The same passages are shown again, so a
     citation can only be to something already offered.
@@ -540,12 +541,17 @@ def revise_section(project: dict, section_id: str, instruction: str,
     # Quotes given earlier still count for citations the revision kept.
     revised = _save(project, section_id, text, sources, quotes + (current.get("quotes") or []),
                     status="revised")
-    if only_if_better:
+    if only_if_better or only_if_no_worse:
+        # *only_if_no_worse* is for a change the check cannot score, such as
+        # answering a reviewer's concern: the revision may not add a problem
+        # the check can see, and need not remove one.
         after = len(problems_of(revised["check"]))
-        kept = after < before
+        kept = after < before if only_if_better else after <= before
         if not kept:
             revised = project["sections"][section_id] = dict(current)
         revised["last_fix"] = {"kept": kept, "before": before, "after": after, "at": _now()}
+        if why:
+            revised["last_fix"]["why"] = why
     return revised
 
 

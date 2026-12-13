@@ -395,3 +395,19 @@ test('a unit put on a row that the table calls something else is said, beside th
   assert.ok(both.startsWith('This value is in the column “accuracy”') && both.includes('“8 layers”'));
   assert.equal(H.wordingNote({ wording: 'ok' }), '');
 });
+
+test('answering the reviewer states its cost and what is left out, and never claims the concern is answered', () => {
+  const plan = H.addressPlan({ to_address: { sections: [{ section_id: 's1', concerns: 2 }, { section_id: 's2', concerns: 1 }],
+    concerns: 3, left_out_not_quoted: 1, left_out_changed: 2 } });
+  assert.deepEqual(plan.ids, ['s1', 's2']);
+  assert.equal(plan.line, '3 concerns in 2 sections: 2 model calls, one per section. '
+    + 'A revision is kept only when the check finds no more problems in it. '
+    + 'Left out: 1 concern with no quote found in a written section; 2 concerns about a section changed since the review.');
+  assert.equal(H.addressPlan({}).line, 'No concern is quoted from a section as it stands now.');
+  assert.equal(H.addressPlan(undefined).n, 0);
+  const kept = H.lastFixLine({ last_fix: { kept: true, before: 0, after: 0, why: 'reviewer:1' } });
+  assert.equal(kept, 'Revised to answer the reviewer. The check finds 0 problems in it, 0 before. '
+    + 'Whether it answers the concern is for you to read; the earlier text can be put back.');
+  assert.ok(H.lastFixLine({ last_fix: { kept: false, before: 0, after: 1, why: 'reviewer:1' } })
+    .startsWith('A revision to answer the reviewer was not kept: it had 1 problem and this text has 0.'));
+});
