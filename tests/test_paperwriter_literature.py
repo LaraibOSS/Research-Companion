@@ -285,3 +285,77 @@ def test_the_command_line_check_says_nothing_about_found_papers_when_none_is_in_
     assert cli.main(["paper", "check", proj["id"]]) == 0
     out = capsys.readouterr().out
     assert "abstract only" not in out and "Found papers" not in out
+
+
+# -- the command line ---------------------------------------------------------
+from research_companion import cli  # noqa: E402
+from research_companion.paperwriter import cli as paper_cli  # noqa: E402
+
+
+def test_the_command_line_searches_says_what_failed_and_lists_keys(proj, capsys, monkeypatch):
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn", _catalogue({
+        "weight tying": [_found("Tied Weights", arxiv="2302.00002"),
+                         _found("No Abstract Here", arxiv="2302.00003", abstract=""),
+                         _found("Looped Transformers", arxiv="2301.00001")],
+        "depth": RuntimeError("catalogue down"),
+    }))
+    assert cli.main(["paper", "find", proj["id"], "--query", "weight tying", "--query", "depth"]) == 0
+    out = capsys.readouterr().out
+    assert "2 searches of the public catalogues. Free; only the words of each search are sent." in out
+    assert "weight tying: 3 found" in out
+    # A search that failed is not shown as one that found nothing.
+    assert "depth: could not be run (RuntimeError: catalogue down)" in out
+    assert "1 of 2 searches ran. 3 papers found, 3 kept." in out
+    assert "Tied Weights (2023): not in use" in out
+    assert "No Abstract Here (2023): no abstract in the catalogue, cannot be cited from it" in out
+    assert "Looped Transformers (2023): already in your library" in out
+    assert "0 of 3 found papers in use." in out
+    # Saved to the same project the Lab reads.
+    saved = project.load_project(proj["id"])["literature"]
+    assert [r["ok"] for r in saved["runs"]] == [True, False]
+
+
+def test_the_command_line_does_not_save_when_every_search_failed(proj, capsys, monkeypatch):
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn",
+                        _catalogue({"depth": RuntimeError("catalogue down")}))
+    assert cli.main(["paper", "find", proj["id"], "--query", "depth"]) == 1
+    assert "None of the searches could be run" in capsys.readouterr().err
+    assert "literature" not in project.load_project(proj["id"])
+    assert cli.main(["paper", "found", proj["id"]]) == 0
+    assert "No literature search has been run for this paper." in capsys.readouterr().out
+
+
+def test_the_command_line_searches_from_the_title_when_no_search_is_given(proj, capsys, monkeypatch):
+    asked = []
+
+    def search(query, *, limit=15):
+        asked.append(query)
+        return []
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn", search)
+    assert cli.main(["paper", "find", proj["id"]]) == 0
+    assert asked == literature.default_queries(proj) and asked[0] == "Weight tying across depth"
+
+
+def test_the_command_line_chooses_found_papers_and_refuses_what_cannot_be_cited(proj, capsys, monkeypatch):
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn", _catalogue({
+        "weight tying": [_found("Tied Weights", arxiv="2302.00002"),
+                         _found("No Abstract Here", arxiv="2302.00003", abstract="")]}))
+    cli.main(["paper", "find", proj["id"], "--query", "weight tying"])
+    capsys.readouterr()
+    keys = {c["title"]: c["key"] for c in project.load_project(proj["id"])["literature"]["candidates"]}
+    assert cli.main(["paper", "use", proj["id"], keys["No Abstract Here"]]) == 1
+    assert "cannot be cited from an abstract" in capsys.readouterr().err
+    assert cli.main(["paper", "use", proj["id"]]) == 1
+    assert "or give --none" in capsys.readouterr().err
+    assert cli.main(["paper", "use", proj["id"], keys["Tied Weights"]]) == 0
+    out = capsys.readouterr().out
+    assert "1 found paper in use. Each is cited from its abstract only; it was not read" in out
+    assert [c["title"] for c in literature.used(project.load_project(proj["id"]))] == ["Tied Weights"]
+    assert cli.main(["paper", "found", proj["id"]]) == 0
+    out = capsys.readouterr().out
+    assert "Tied Weights (2023): in use, cited from its abstract only" in out and "1 of 2 found papers in use." in out
+    assert cli.main(["paper", "found", proj["id"], "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["queries"] == ["weight tying"]
+    assert cli.main(["paper", "use", proj["id"], "--none"]) == 0
+    assert "0 found papers in use." in capsys.readouterr().out
