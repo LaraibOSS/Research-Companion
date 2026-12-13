@@ -7982,6 +7982,7 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-pins label { font-size: var(--text-base); }
 .paper-found { max-height: 420px; overflow-y: auto; }
 .paper-found li { margin-bottom: var(--space-3); }
+.paper-next { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--color-accent); background: var(--color-panel); border-radius: var(--radius-md); font-size: var(--text-base); color: var(--color-fg); }
 .paper-check-label { font-size: var(--text-base); margin-right: var(--space-2); }
 .paper-card a:not(.btn) { color: var(--color-accent); }
 .paper-preview .paper-byline { text-align: center; margin: -12px 0 24px; color: #1c1d21; }

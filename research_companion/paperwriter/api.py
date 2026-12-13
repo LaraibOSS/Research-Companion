@@ -104,6 +104,7 @@ def public(p: dict) -> dict:
     out.pop("literature", None)
     out["found_in_use"] = len(literature.used(p))
     out["to_address"] = reviewer.to_address(p)
+    out["chart_suggestions"] = figures.suggest_charts(p)
     return out
 
 
@@ -291,6 +292,27 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         p.setdefault("figures", []).append(figure)
         project.save_project(p)
         return public(p)
+
+    @app.post("/api/paper-projects/{pid}/figures/suggested", dependencies=needs_workspace)
+    async def draw_suggested_figures(pid: str) -> dict:
+        """Draw every chart the rules suggest from the ticked tables. No model.
+        A suggestion that cannot be drawn is reported, not skipped quietly."""
+        p = load(pid)
+        tables_by_id = {t["id"]: t for t in p.get("tables") or []}
+        drawn, failed = 0, []
+        for s in figures.suggest_charts(p):
+            try:
+                svg, meta = figures.chart_svg(tables_by_id[s["table_id"]], s["x"], s["ys"], kind=s["chart_kind"])
+            except figures.FigureError as exc:
+                failed.append({"caption": s["caption"], "reason": str(exc)})
+                continue
+            p.setdefault("figures", []).append({
+                "kind": "chart", "svg": svg, "table_id": s["table_id"], "x": s["x"], "ys": s["ys"],
+                "chart_kind": s["chart_kind"], **meta, "caption": s["caption"], "suggested": True,
+                "id": project.next_id(p.get("figures") or [], "fig"), "include": True, "section": ""})
+            drawn += 1
+        project.save_project(p)
+        return {"drawn": drawn, "failed": failed, "project": public(p)}
 
     @app.post("/api/paper-projects/{pid}/figures/remove", dependencies=needs_workspace)
     async def remove_paper_figure(pid: str, body: _RemoveBody) -> dict:

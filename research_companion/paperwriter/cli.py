@@ -185,6 +185,17 @@ def _cmd_check(args: argparse.Namespace) -> int:
     print(f"Citations: {c['verified']} of {c['total']} verified.")
     for item in c["problems"]:
         print(f"  {item['section']}: {item['title']} ({item['status'].replace('_', ' ')})")
+    if c.get("abstract_only"):
+        # Said here too: a project built in the Lab may cite papers found in a
+        # catalogue, and those were not read.
+        print(f"  {c['abstract_only']} of the citations rest on an abstract only; those papers "
+              f"were not read: {'; '.join(c.get('abstract_only_papers') or [])}")
+    fp = found["found_papers"]
+    if fp.get("checked") and (fp["in_use"] or fp["searches_failed"]):
+        print(f"Found papers: {fp['cited']} of {fp['in_use']} in use are cited; "
+              f"{fp['searches_failed']} of {fp['searches']} searches could not be run.")
+        for title in fp["not_cited"]:
+            print(f"  in use, not cited: {title}")
     print(f"Numbers: {len(n['not_found'])} of {n['total']} not found in your results.")
     for item in n["not_found"]:
         print(f"  {item['section']}: {item['text']}  ...{item['context']}...")

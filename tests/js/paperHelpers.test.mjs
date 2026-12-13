@@ -411,3 +411,45 @@ test('answering the reviewer states its cost and what is left out, and never cla
   assert.ok(H.lastFixLine({ last_fix: { kept: false, before: 0, after: 1, why: 'reviewer:1' } })
     .startsWith('A revision to answer the reviewer was not kept: it had 1 problem and this text has 0.'));
 });
+
+test('suggested charts say they come from a rule, not from a model', () => {
+  const s = H.chartSuggestions({ chart_suggestions: [
+    { chart_kind: 'line', x: 'loops', ys: ['accuracy'], why: 'loops rises down the rows, so a line shows the trend.' },
+    { chart_kind: 'bar', x: 'model', ys: ['train', 'test'], why: '' }] });
+  assert.equal(s.n, 2);
+  assert.deepEqual(s.items, ['Lines: accuracy by loops. loops rises down the rows, so a line shows the trend.',
+    'Bars: train, test by model.']);
+  assert.equal(s.line, '2 charts can be drawn from your tables as they are. Worked out by rule from the columns; no model looks at your results.');
+  assert.deepEqual(H.chartSuggestions(undefined), { n: 0, items: [], line: '' });
+});
+
+// -- the next step -------------------------------------------------------------
+const built = (extra = {}) => ({
+  idea: 'An idea.', results_folder: '', tables: [], figures: [], chart_suggestions: [], to_fix: [],
+  outline: [{ id: 's1', include: true }, { id: 's2', include: true }, { id: 's3', include: false }],
+  sections: {}, ...extra,
+});
+
+test('the next step is the first thing not done, in the order a paper is built', () => {
+  assert.equal(H.nextStep({}).tab, 'idea');
+  assert.equal(H.nextStep(built({ results_folder: 'C:/runs' })).tab, 'evidence');
+  assert.equal(H.nextStep(built({ results_folder: 'C:/runs', tables_files_read: 0 })).tab, 'write');
+  const charts = H.nextStep(built({ tables: [{}], chart_suggestions: [{}, {}] }));
+  assert.deepEqual(charts, { tab: 'evidence', text: '2 charts can be drawn from your tables in one click.' });
+  assert.equal(H.nextStep(built({ tables: [{}], figures: [{}], chart_suggestions: [{}] })).tab, 'write');
+  assert.equal(H.nextStep(built({ outline: [] })).tab, 'outline');
+});
+
+test('an unticked section is not counted as left to write', () => {
+  const one = H.nextStep(built({ sections: { s1: { text: 'x' } } }));
+  assert.deepEqual(one, { tab: 'write', text: '1 of 2 sections written. Write the rest.' });
+  const all = built({ sections: { s1: { text: 'x' }, s2: { text: 'y' } } });
+  assert.equal(H.nextStep(all).tab, 'check');
+});
+
+test('a flagged section comes before the check, and a reviewed paper points at the Paper step', () => {
+  const all = { sections: { s1: { text: 'x' }, s2: { text: 'y' } } };
+  assert.equal(H.nextStep(built({ ...all, to_fix: ['s1'] })).text,
+    '1 section has a problem the check found. Read it, or use Fix flagged sections.');
+  assert.equal(H.nextStep(built({ ...all, review: { concerns: [] } })).tab, 'paper');
+});

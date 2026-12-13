@@ -298,3 +298,57 @@ def diagram_svg(spec: dict) -> str:
                        f'font-size="13" fill="{_INK}" {_FONT}>{escape(line)}</text>')
     out.append("</svg>")
     return "".join(out)
+
+
+#: Columns on one chart must be of like size, or the small one is a flat line.
+SAME_SCALE = 10.0
+MIN_ROWS_TO_SUGGEST = 2
+MAX_SUGGESTED_PER_TABLE = 2
+
+
+def suggest_charts(project: dict) -> list[dict]:
+    """Charts worth drawing from the ticked tables, worked out by rule.
+
+    No model looks at the tables. For each table the first column is taken as
+    what the rows vary across, and the columns that are numbers in every row
+    are plotted against it. Columns of very different size get a chart each,
+    because on one axis the smaller would be a flat line. Lines are suggested
+    only when the first column is itself a rising number; otherwise bars.
+    A chart already drawn from the same columns is not suggested again.
+    """
+    drawn = {(f.get("table_id"), f.get("x"), tuple(f.get("ys") or []))
+             for f in project.get("figures") or [] if f.get("kind") == "chart"}
+    out: list[dict] = []
+    for table in project.get("tables") or []:
+        columns = [str(c) for c in table.get("columns") or []]
+        rows = table.get("rows") or []
+        if not table.get("include", True) or len(columns) < 2 or len(rows) < MIN_ROWS_TO_SUGGEST:
+            continue
+        x = columns[0]
+        numeric: list[tuple[str, float]] = []
+        for i, name in enumerate(columns[1:], start=1):
+            values = [_number(row[i]) if i < len(row) else None for row in rows]
+            if all(v is not None for v in values):
+                numeric.append((name, max(abs(v) for v in values)))
+        groups: list[list[tuple[str, float]]] = []
+        for name, size in numeric:
+            home = next((g for g in groups if len(g) < MAX_SERIES and g[0][1] and size
+                         and max(size, g[0][1]) / min(size, g[0][1]) <= SAME_SCALE), None)
+            if home is None:
+                groups.append([(name, size)])
+            else:
+                home.append((name, size))
+        xs = [_number(row[0]) if row else None for row in rows]
+        rising = (len(rows) >= 3 and all(v is not None for v in xs)
+                  and all(b > a for a, b in zip(xs, xs[1:], strict=False)))
+        for group in groups[:MAX_SUGGESTED_PER_TABLE]:
+            ys = [name for name, _ in group]
+            if (table["id"], x, tuple(ys)) in drawn:
+                continue
+            out.append({
+                "table_id": table["id"], "x": x, "ys": ys, "chart_kind": "line" if rising else "bar",
+                "caption": f"{', '.join(ys)} by {x} ({table.get('caption', '')})",
+                "why": (f"{x} rises down the rows, so a line shows the trend." if rising
+                        else f"{x} names the rows, so bars compare them."),
+            })
+    return out
