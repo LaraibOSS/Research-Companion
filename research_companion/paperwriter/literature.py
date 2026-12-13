@@ -54,14 +54,32 @@ def clean_queries(queries: list[str]) -> list[str]:
 
 def default_queries(project: dict) -> list[str]:
     """Searches read off the project, with no model: the title, then the
-    points the outline gives for related work, the introduction and the
-    method. The author edits them before anything is sent."""
+    points the author (or a suggested outline) gave for related work, the
+    introduction and the method. The author edits them before anything is sent."""
+    from research_companion.paperwriter.outline import standard_outline
+
+    # The standard outline's points say what any paper's section covers
+    # ("The closest prior work and how this paper differs."). They are not
+    # about this paper, so they are not searches.
+    stock = {_fold(point) for item in standard_outline() for point in item.get("points") or []}
     queries = [project.get("title", "")]
     for kind in _QUERY_KINDS:
         for item in project.get("outline") or []:
             if item.get("kind") == kind and item.get("include", True):
-                queries.extend(item.get("points") or [])
+                queries.extend(p for p in item.get("points") or [] if _fold(p) not in stock)
     return clean_queries(queries)
+
+
+def _match(candidate: dict) -> float:
+    """The largest share of one search's words found in the title or abstract."""
+    have = set(_fold(f"{candidate['title']} {candidate['abstract']}").split())
+    best = 0.0
+    for query in candidate["found_by"]:
+        words = {w for w in _fold(query).split() if len(w) > 2}
+        if words:
+            best = max(best, sum(1 for w in words if w in have or w.rstrip("s") in have
+                                 or w + "s" in have) / len(words))
+    return round(best, 3)
 
 
 def _ids(rec: dict) -> set[str]:
@@ -151,10 +169,14 @@ def search(project: dict, queries: list[str], *, per_query: int = PER_QUERY,
 
     earlier = {c["key"]: c for c in (project.get("literature") or {}).get("candidates") or []}
     by_id, by_title = _library_index()
-    # Found by more of the searches first; then in the order the catalogue
-    # gave, which is its own judgement of closeness to the words. Ordering by
-    # citations instead put well-known papers on other topics at the top.
-    candidates = sorted(merged.values(), key=lambda c: (-len(c["found_by"]), c["position"],
+    # Found by more of the searches first; then by how many of a search's
+    # words the title and abstract actually contain; then in the order the
+    # catalogue gave. Ordering by citations put well-known papers on other
+    # topics at the top, and the catalogue's order alone put a survey that
+    # shares one word with the search first. Both were seen on live searches.
+    for c in merged.values():
+        c["match"] = _match(c)
+    candidates = sorted(merged.values(), key=lambda c: (-len(c["found_by"]), -c["match"], c["position"],
                                                         -c["citation_count"], c["title"]))
     kept = candidates[:MAX_CANDIDATES]
     # A paper the author already chose stays, even when this search did not return it.

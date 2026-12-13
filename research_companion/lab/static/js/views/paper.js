@@ -831,7 +831,7 @@ function _writeHtml() {
     </div>
     <div class="paper-card">
       <h3>Find the literature</h3>
-      <p class="muted paper-hint">One search per line. They start from your title and outline; change them freely. A paper you tick is cited from its abstract only. To have one cited from its full text, add it to your library.</p>
+      <p class="muted paper-hint">One search per line, a few words each: add a line for each topic, method or dataset your paper touches. They start from your title and the points you gave the outline. A paper you tick is cited from its abstract only. To have one cited from its full text, add it to your library.</p>
       <textarea class="add-input paper-textarea" rows="4" data-draft="findWords" aria-label="Searches, one per line">${e(_searchText())}</textarea>
       <div class="paper-actions">
         <button class="btn btn-secondary btn-sm" data-act="find-papers"${_dis()}>Search the catalogues</button>

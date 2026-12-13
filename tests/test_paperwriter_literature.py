@@ -239,3 +239,22 @@ def test_papers_keep_the_catalogues_order_not_the_order_of_their_citations(proj)
         _found("Close To The Words", arxiv="2401.00001", cites=2),
         _found("Famous But Elsewhere", arxiv="2401.00002", cites=5000)]}))
     assert [c["title"] for c in lit["candidates"]] == ["Close To The Words", "Famous But Elsewhere"]
+
+
+def test_a_paper_holding_more_of_the_searchs_words_comes_before_one_the_catalogue_put_first(proj):
+    # Seen on a live search for looped transformers: a time-series survey came first.
+    lit = literature.search(proj, ["looped transformers weight tying"], search_fn=_catalogue(
+        {"looped transformers weight tying": [
+            _found("Transformers in Time Series: A Survey", arxiv="2202.07125",
+                   abstract="We review transformer models for forecasting and anomaly detection in "
+                            "series data, covering architectures, applications and open problems in the field."),
+            _found("On the Power of Looped Transformers", arxiv="2502.17416")]}))
+    assert [c["title"] for c in lit["candidates"]] == [
+        "On the Power of Looped Transformers", "Transformers in Time Series: A Survey"]
+    assert lit["candidates"][0]["match"] > lit["candidates"][1]["match"]
+
+
+def test_the_standard_outlines_stock_points_are_not_offered_as_searches(proj):
+    # Seen in the browser: "The closest prior work and how this paper differs."
+    # was offered as a search. It describes any paper's section, not this paper.
+    assert literature.default_queries(proj) == ["Weight tying across depth"]
