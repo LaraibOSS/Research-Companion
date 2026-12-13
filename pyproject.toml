@@ -48,7 +48,7 @@ server = [
     # telemetry calls it the old way, so every request raises TypeError and
     # the Lab answers 500. It arrives through anthropic, not through us.
     # Remove this cap once a FastAPI release works with 1.46.
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
 ]
 demo = [
     "fastapi>=0.110",
@@ -57,7 +57,7 @@ demo = [
     # telemetry calls it the old way, so every request raises TypeError and
     # the Lab answers 500. It arrives through anthropic, not through us.
     # Remove this cap once a FastAPI release works with 1.46.
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
 ]
 docling = [
     "docling>=2",
@@ -87,7 +87,7 @@ dev = [
     # telemetry calls it the old way, so every request raises TypeError and
     # the Lab answers 500. It arrives through anthropic, not through us.
     # Remove this cap once a FastAPI release works with 1.46.
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
 ]
 
 [project.scripts]
