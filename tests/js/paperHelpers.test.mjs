@@ -478,3 +478,47 @@ test('a figure LaTeX cannot draw is said, and none is not', () => {
     '1 figure could not be written for LaTeX (fig-2): the LaTeX paper and its PDF show a box in its place. The print page shows every figure.');
   assert.match(H.figuresNotDrawnLine({ figures_not_in_latex: [{ id: 'fig-2' }, { id: 'fig-3' }] }), /2 figures .*fig-2, fig-3.* in their place/);
 });
+
+// -- the paper in counts ---------------------------------------------------------
+const SCORE = {
+  sections: { written: 3, included: 9 }, words: 1200,
+  citations: { total: 8, verified: 6, verified_share: 0.75, abstract_only: 2 },
+  references: { total: 5, from_library: 3, from_catalogue_abstracts: 2 },
+  numbers: { total: 0, found: 0, not_found: 0, found_share: null, wording_to_check: 0 },
+  note: 'These are counts, not a judgement of quality.', against: null,
+};
+
+test('the counts are said with their totals, and none of none has no percentage', () => {
+  assert.equal(H.scoreModel(null), null);
+  const m = H.scoreModel(SCORE);
+  assert.deepEqual(m.lines, [
+    '3 of 9 sections written, 1200 words.',
+    '6 of 8 citations verified (75%); 2 rest on an abstract only.',
+    '5 papers cited: 3 from your library, 2 from catalogue abstracts.',
+    '0 of 0 numbers found in your results; 0 to read for their wording.',
+  ]);
+  assert.equal(m.beside, null);
+  assert.equal(m.note, 'These are counts, not a judgement of quality.');
+});
+
+test('a comparison that could not be made says why, never zero in common', () => {
+  const m = H.scoreModel({ ...SCORE, against: { checked: false, reason: 'No reference list could be read from “X”.' } });
+  assert.deepEqual(m.beside, { ok: false, lines: ['Not compared: No reference list could be read from “X”.'], notCited: [] });
+});
+
+test('beside a real paper: what is shared, what the library holds, and an unfair test is said', () => {
+  const against = { checked: true, title: 'Real', their_references: 40, cited_here: 10, cited_share: 0.25,
+    their_references_in_library: 12, cited_here_not_in_theirs: 1, their_words: 6000, words_here: 1200,
+    their_entries_not_read: 1, cites_the_paper_itself: true, not_cited: ['A', 'B'] };
+  const b = H.scoreModel({ ...SCORE, against }).beside;
+  assert.equal(b.ok, true);
+  assert.deepEqual(b.lines, [
+    '10 of the 40 references in “Real” are cited here (25%).',
+    '12 of its references are in your library; the writer reads only those in full.',
+    '1 paper cited here is not in its list.',
+    'It has 6000 words; this draft has 1200.',
+    '1 entry of its reference list could not be read and is not counted.',
+    'This draft cites that paper itself, so this is not a fair test of the writer.',
+  ]);
+  assert.deepEqual(b.notCited, ['A', 'B']);
+});

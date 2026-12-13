@@ -757,6 +757,10 @@ export const checkPaper = (id) => post(_pp(id, '/check'), {});
 export const reviewPaper = (id) => post(_pp(id, '/reviewer'), {});
 /** The address of GET …/paper.zip: paper.tex, paper.md, refs.bib and figures/ as one download. */
 export const paperZipUrl = (id) => _pp(id, '/paper.zip');
+/** GET …/score[?against=PAPER_ID] — the paper in counts, and beside a library paper's
+ *  reference list. Read-only: no model, no network. */
+export const getPaperScore = (id, against) =>
+  get(_pp(id, '/score') + (against ? `?against=${encodeURIComponent(against)}` : ''));
 /** GET /api/paper-pdf-tool — { found, name, note } or { found: false, reason }. Runs nothing. */
 export const getPaperPdfTool = () => get('/api/paper-pdf-tool');
 /** POST …/pdf — compiles the paper with the LaTeX tool on this machine. Resolves to

@@ -223,6 +223,52 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pct(share) -> str:
+    return "" if share is None else f" ({round(share * 100)}%)"
+
+
+def _cmd_score(args: argparse.Namespace) -> int:
+    from research_companion.paperwriter import project, score, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    write.recheck_sections(p)
+    project.save_project(p)
+    card = score.scorecard(p)
+    beside = score.against(p, args.against) if args.against else None
+    if args.json:
+        print(json.dumps({**card, "against": beside}, indent=2, ensure_ascii=False))
+        return 0 if beside is None or beside["checked"] else 1
+    s, c, r, n = card["sections"], card["citations"], card["references"], card["numbers"]
+    print(f"Sections: {s['written']} of {s['included']} written, {card['words']} words.")
+    print(f"Citations: {c['verified']} of {c['total']} verified{_pct(c['verified_share'])}; "
+          f"{c['abstract_only']} rest on an abstract only.")
+    print(f"References: {r['total']} papers cited: {r['from_library']} from your library, "
+          f"{r['from_catalogue_abstracts']} from catalogue abstracts.")
+    print(f"Numbers: {n['found']} of {n['total']} found in your results{_pct(n['found_share'])}; "
+          f"{n['wording_to_check']} to read for their wording.")
+    print(f"Tables: {card['tables']}. Figures: {card['figures']}. TODO left for you: {card['todos']}.")
+    if beside is not None:
+        if not beside["checked"]:
+            print(card["note"])
+            return _err(f"not compared: {beside['reason']}")
+        print(f"Beside “{beside['title']}” ({beside['their_words']} words; this draft has {beside['words_here']}):")
+        print(f"  {beside['cited_here']} of its {beside['their_references']} references are cited here"
+              f"{_pct(beside['cited_share'])}; {beside['their_references_in_library']} of them are in your library.")
+        if beside["their_entries_not_read"]:
+            print(f"  {beside['their_entries_not_read']} entries of its reference list could not be read and are not counted.")
+        print(f"  {beside['cited_here_not_in_theirs']} papers cited here are not in its list.")
+        if beside["cites_the_paper_itself"]:
+            print("  This draft cites that paper itself, so the comparison is not a fair test of the writer.")
+        for title in beside["not_cited"][: None if args.all else 10]:
+            print(f"  not cited here: {title}")
+        if not args.all and len(beside["not_cited"]) > 10:
+            print(f"  ... {len(beside['not_cited']) - 10} more. See them all with --all.")
+    print(card["note"])
+    return 0
+
+
 def _found_line(c: dict) -> str:
     from research_companion.paperwriter import literature
 
@@ -407,6 +453,15 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("keys", nargs="*", help="Keys of found papers, as 'paper find' lists them")
     one.add_argument("--none", action="store_true", help="Use none of the found papers")
     one.set_defaults(func=_cmd_use)
+
+    one = psub.add_parser(
+        "score", help="The paper in counts, optionally beside a real paper's reference list. Free: no model, no network.")
+    one.add_argument("project_id")
+    one.add_argument("--against", metavar="PAPER_ID",
+                     help="A paper in your library: how many of its references this draft also cites")
+    one.add_argument("--all", action="store_true", help="With --against: list every reference not cited here")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.set_defaults(func=_cmd_score)
 
     one = psub.add_parser("check", help="What could not be verified. Free: no model, no network.")
     one.add_argument("project_id")
