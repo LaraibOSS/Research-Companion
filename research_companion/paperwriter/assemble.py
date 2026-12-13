@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from research_companion import store
 from research_companion.interop.bibtex import cite_key, paper_to_bibtex
+from research_companion.paperwriter.literature import record_for
 from research_companion.paperwriter.project import LATEX_STYLE_RE
 from research_companion.paperwriter.tables import table_markdown
 
@@ -29,11 +30,15 @@ def tex(text: str) -> str:
     return "".join(_TEX_ESCAPES.get(ch, ch) for ch in str(text))
 
 
-def _authors(meta) -> str:
-    names = list(getattr(meta, "authors", None) or [])
+def _author_names(names: list[str]) -> str:
+    names = list(names or [])
     if not names:
         return ""
     return ", ".join(names[:6]) + (" et al." if len(names) > 6 else "")
+
+
+def _authors(meta) -> str:
+    return _author_names(getattr(meta, "authors", None) or [])
 
 
 def _placement(project: dict, included: list[dict]) -> tuple[dict[str, list[dict]], list[dict]]:
@@ -78,7 +83,8 @@ def assemble(project: dict) -> dict:
     ref_number: dict[str, int] = {}
     ref_title: dict[str, str] = {}
     stats = {"sections_included": len(included), "sections_written": 0, "sections_missing": [],
-             "citations": 0, "citations_verified": 0, "numbers": 0, "numbers_not_found": 0,
+             "citations": 0, "citations_verified": 0, "citations_abstract_only": 0,
+             "numbers": 0, "numbers_not_found": 0,
              "todos": 0, "refers_to_excluded": []}
     blocks: list[dict] = [{"type": "title", "text": project.get("title", "")}]
     authors = (project.get("authors") or "").strip()
@@ -176,6 +182,9 @@ def assemble(project: dict) -> dict:
             counts = (section.get("check") or {}).get("counts") or {}
             stats["citations"] += counts.get("citations", 0)
             stats["citations_verified"] += counts.get("citations_verified", 0)
+            stats["citations_abstract_only"] += sum(
+                1 for c in (section.get("check") or {}).get("citations") or []
+                if c.get("basis") == "abstract")
             stats["numbers"] += counts.get("numbers", 0)
             stats["numbers_not_found"] += counts.get("numbers_not_found", 0)
             stats["todos"] += (section.get("check") or {}).get("todos", 0)
@@ -195,22 +204,26 @@ def assemble(project: dict) -> dict:
     keys: dict[str, str] = {}
     references, bib = [], []
     for pid in ordered:
-        meta = store.PaperMetadata.load(pid)
-        record = meta if meta is not None else {"paper_id": pid, "title": ref_title.get(pid, pid),
-                                                 "authors": [], "year": None}
+        found = record_for(project, pid)
+        meta = None if found else store.PaperMetadata.load(pid)
+        record = found or (meta if meta is not None else
+                           {"paper_id": pid, "title": ref_title.get(pid, pid), "authors": [], "year": None})
         base = cite_key(record)
         used[base] = used.get(base, 0) + 1
         key = base if used[base] == 1 else f"{base}{chr(ord('a') + used[base] - 1)}"
         keys[pid] = key
         bib.append(paper_to_bibtex(record, key=key))
-        title = meta.title if meta is not None else ref_title.get(pid, pid)
-        year = getattr(meta, "year", None)
+        title = found["title"] if found else meta.title if meta is not None else ref_title.get(pid, pid)
+        year = found["year"] if found else getattr(meta, "year", None)
+        names = _author_names(found["authors"]) if found else _authors(meta)
         # "Authors. Title. Year." is the order the reference checker reads a
         # title out of. With the year in brackets before the title it took an
         # author's name for the title of a two-word paper.
-        text = ". ".join(p for p in (_authors(meta), title.rstrip("."), str(year) if year else "") if p) + "."
+        text = ". ".join(p for p in (names, title.rstrip("."), str(year) if year else "") if p) + "."
+        # A paper found in a catalogue was cited from its abstract; it was not read.
         references.append({"n": ref_number[pid], "paper_id": pid, "key": key, "text": text,
-                           "in_library": meta is not None})
+                           "in_library": meta is not None,
+                           "basis": "abstract" if found else "text"})
     if references:
         blocks.append({"type": "references", "items": references})
         md.append("## References\n\n" + "\n".join(f"[{r['n']}] {r['text']}" for r in references))
@@ -223,7 +236,10 @@ def assemble(project: dict) -> dict:
     warning = (f"Draft assembled by Research Companion on {stamp}. "
                f"{unverified} of {stats['citations']} citations could not be verified, "
                f"{stats['numbers_not_found']} of {stats['numbers']} numbers were not found in the results, "
-               f"{stats['todos']} TODO left. Read and check every line before you submit.")
+               f"{stats['todos']} TODO left. "
+               + (f"{stats['citations_abstract_only']} of the citations rest on an abstract only; "
+                  "those papers were not read. " if stats["citations_abstract_only"] else "")
+               + "Read and check every line before you submit.")
     markdown = (f"<!-- {warning} -->\n\n# {project.get('title', '')}\n\n"
                 + (f"{authors}\n\n" if authors else "") + "\n\n".join(md) + "\n")
     # A venue's style file is named by the author and put beside paper.tex by

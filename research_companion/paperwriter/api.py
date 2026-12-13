@@ -14,12 +14,13 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from research_companion import store
 from research_companion.paperwriter import (
     figures,
     handoff,
+    literature,
     outline,
     project,
     review,
@@ -78,6 +79,14 @@ class _SectionBody(BaseModel):
     only_if_better: bool = False
 
 
+class _SearchBody(BaseModel):
+    queries: list[str] = Field(default_factory=list)
+
+
+class _UseBody(BaseModel):
+    keys: list[str] = Field(default_factory=list)
+
+
 class _RemoveBody(BaseModel):
     figure_id: str = ""
 
@@ -91,6 +100,9 @@ def public(p: dict) -> dict:
         for sid, s in (p.get("sections") or {}).items()}
     out["section_kinds"] = list(PAPER_SECTION_KINDS)
     out["to_fix"] = write.sections_to_fix(p)
+    # The found papers come from their own endpoint; the project carries only the count.
+    out.pop("literature", None)
+    out["found_in_use"] = len(literature.used(p))
     return out
 
 
@@ -356,6 +368,34 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
                     "earlier_draft_copies": [m.title for m in write.earlier_draft_copies()]}
 
         return await asyncio.to_thread(run)
+
+    @app.get("/api/paper-projects/{pid}/literature")
+    async def get_paper_literature(pid: str) -> dict:
+        """The found papers and the searches that would be run. Read-only; sends nothing."""
+        return literature.public(load(pid))
+
+    @app.post("/api/paper-projects/{pid}/literature/search", dependencies=needs_workspace)
+    async def search_paper_literature(pid: str, body: _SearchBody) -> dict:
+        """Run the searches against the public catalogues. Free; only the
+        words of each search are sent. A search that failed is listed as failed."""
+        p = load(pid)
+        try:
+            await asyncio.to_thread(literature.search, p, body.queries)
+        except literature.LiteratureError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        project.save_project(p)
+        return {"literature": literature.public(p), "project": public(p)}
+
+    @app.post("/api/paper-projects/{pid}/literature/use", dependencies=needs_workspace)
+    async def use_paper_literature(pid: str, body: _UseBody) -> dict:
+        """Choose which found papers the writer may cite from their abstracts."""
+        p = load(pid)
+        try:
+            literature.set_used(p, body.keys)
+        except literature.LiteratureError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        project.save_project(p)
+        return {"literature": literature.public(p), "project": public(p)}
 
     @app.post("/api/paper-projects/{pid}/make-draft", dependencies=needs_workspace)
     async def make_paper_draft(pid: str) -> dict:

@@ -7980,7 +7980,9 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .paper-warn { color: var(--color-warn, #d29922); margin: 2px 0 0; }
 .paper-pins { list-style: none; padding-left: 0; max-height: 220px; overflow-y: auto; }
 .paper-pins label { font-size: var(--text-base); }
-.paper-found li { margin-bottom: var(--space-2); }
+.paper-found { max-height: 420px; overflow-y: auto; }
+.paper-found li { margin-bottom: var(--space-3); }
+.paper-check-label { font-size: var(--text-base); margin-right: var(--space-2); }
 .paper-card a:not(.btn) { color: var(--color-accent); }
 .paper-preview .paper-byline { text-align: center; margin: -12px 0 24px; color: #1c1d21; }
 .paper-pill--warn { color: var(--color-warn); }

@@ -302,3 +302,87 @@ test('the picker names the earlier copies of the draft it left out', () => {
   assert.equal(H.leftOutLine([]), '');
   assert.equal(H.leftOutLine(undefined), '');
 });
+
+// -- the literature step ------------------------------------------------------
+// Shapes are what GET /api/paper-projects/{id}/literature returns.
+const lit = (extra = {}) => ({
+  searched: true, found: 2, max_used: 40,
+  runs: [{ query: 'weight tying', ok: true, found: 2 }],
+  candidates: [
+    { key: 'a1', title: 'Universal Transformers', authors: ['M. Dehghani', 'S. Gouws', 'O. Vinyals', 'J. Uszkoreit'],
+      year: 2019, venue: 'ICLR', arxiv_id: '1807.03819', has_abstract: true, in_library: null, use: true,
+      found_by: ['weight tying', 'looping'] },
+    { key: 'b2', title: 'Looped Transformers', authors: ['A. Lovelace'], year: 2024, venue: '',
+      arxiv_id: '2301.00001', has_abstract: true, in_library: 'arxiv:2301.00001', use: false, found_by: ['weight tying'] },
+    { key: 'c3', title: 'No Abstract Here', authors: [], year: null, venue: '', has_abstract: false,
+      in_library: null, use: false, found_by: ['weight tying'] },
+  ],
+  ...extra,
+});
+
+test('searches are read one per line, without blanks or repeats', () => {
+  assert.deepEqual(H.queriesFromText(' weight  tying \n\nWeight tying\nlooped models\n'), ['weight tying', 'looped models']);
+  assert.deepEqual(H.queriesFromText(undefined), []);
+});
+
+test('a found paper in use says it is cited from its abstract and was not read', () => {
+  const m = H.literatureModel(lit());
+  assert.equal(m.inUse, 1);
+  assert.equal(m.inUseLine, '1 found paper in use. It is cited from the abstract only: '
+    + 'the paper itself was not read, and a quote is checked against the abstract.');
+  assert.equal(m.rows[0].meta, 'M. Dehghani, S. Gouws, O. Vinyals et al. · 2019 · ICLR');
+  assert.equal(m.rows[0].foundBy, 'found by 2 of your searches');
+  assert.equal(m.runsLine, '1 of 1 search ran and returned 2 papers.');
+});
+
+test('a paper in the library, or with no abstract, cannot be ticked and says why', () => {
+  const m = H.literatureModel(lit());
+  assert.deepEqual([m.rows[1].canUse, m.rows[1].why], [false, 'In your library: it is cited from its full text.']);
+  assert.deepEqual([m.rows[2].canUse, m.rows[2].why],
+    [false, 'The catalogue has no abstract for it, so there is nothing to quote.']);
+  // A stale tick on a paper that cannot be used is not shown as in use.
+  const stale = lit(); stale.candidates[1].use = true;
+  assert.equal(H.literatureModel(stale).inUse, 1);
+});
+
+test('a search that failed is named, and an empty list is not shown as searched-and-empty', () => {
+  const m = H.literatureModel(lit({ found: 0, candidates: [], runs: [
+    { query: 'a', ok: true, found: 0 }, { query: 'b', ok: false, found: 0, reason: 'HTTPStatusError: 429' }] }));
+  assert.equal(m.runsLine, '1 of 2 searches ran and returned 0 papers.');
+  assert.deepEqual(m.failed, ['“b” could not be searched: HTTPStatusError: 429']);
+  assert.equal(H.literatureModel(undefined).searched, false);
+  assert.deepEqual(H.literatureModel({ searched: false }).rows, []);
+});
+
+test('a passage that is an abstract says so, with or without being chosen', () => {
+  assert.equal(H.sourceNote({ basis: 'abstract' }), 'abstract only; the paper was not read');
+  assert.equal(H.sourceNote({ basis: 'abstract', pinned: true, matched: true }),
+    'abstract only; the paper was not read; chosen by you');
+  assert.equal(H.sourceNote({ basis: 'text' }), '');
+});
+
+test('the check says how many citations rest on an abstract, and which found papers go uncited', () => {
+  const rows = H.checkRows({
+    citations: { total: 3, verified: 3, problems: [], abstract_only: 1, abstract_only_papers: ['Universal Transformers'] },
+    found_papers: { checked: true, in_use: 2, cited: 1, not_cited: ['Deep Equilibrium Models'], searches: 3, searches_failed: 1 },
+  });
+  const cit = rows.find(r => r.label === 'Citations');
+  assert.equal(cit.note, '1 citation rests on an abstract only (Universal Transformers). '
+    + 'Those papers were not read: read each before you rely on it.');
+  const fp = rows.find(r => r.label === 'Found papers');
+  assert.equal(fp.tone, 'warn');
+  assert.equal(fp.text, '1 of 2 found papers in use is cited. 1 of 3 searches could not be run, so the list may be short.');
+  assert.deepEqual(fp.items, ['Deep Equilibrium Models: in use, not cited']);
+});
+
+test('with no found paper in use the check has no row for them', () => {
+  assert.equal(H.checkRows({ found_papers: { checked: false, reason: 'x' } }).some(r => r.label === 'Found papers'), false);
+  assert.equal(H.checkRows({ found_papers: { checked: true, in_use: 0, cited: 0, not_cited: [], searches: 1, searches_failed: 0 } })
+    .some(r => r.label === 'Found papers'), false);
+});
+
+test('a reference cited from an abstract is marked in the preview', () => {
+  const html = H.blocksHtml([{ type: 'references', items: [
+    { n: 1, text: 'A. One. 2020.', basis: 'abstract' }, { n: 2, text: 'B. Two. 2021.', basis: 'text' }] }], esc);
+  assert.equal(html.split('Cited from its abstract only; not read.').length - 1, 1);
+});

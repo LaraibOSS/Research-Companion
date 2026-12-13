@@ -30,6 +30,7 @@ export function kindLabel(kind) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const searches = (n) => (n === 1 ? '1 search' : `${n} searches`);
 
 /** Where a section stands. "Not written" is never shown as anything else. */
 export function sectionStatus(section) {
@@ -118,8 +119,74 @@ export function wordingNote(n) {
 /** How a passage came to be offered to the model. '' for one the search found. */
 export function sourceNote(source) {
   const s = source || {};
-  if (!s.pinned) return '';
-  return s.matched === false ? 'chosen by you; the search did not find it' : 'chosen by you';
+  const notes = [];
+  // A paper found in a catalogue was not read: only its abstract was offered.
+  if (s.basis === 'abstract') notes.push('abstract only; the paper was not read');
+  if (s.pinned) notes.push(s.matched === false ? 'chosen by you; the search did not find it' : 'chosen by you');
+  return notes.join('; ');
+}
+
+/** The searches typed one per line, as they will be sent. */
+export function queriesFromText(text) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of String(text || '').split('\n')) {
+    const q = raw.replace(/\s+/g, ' ').trim();
+    if (q && !seen.has(q.toLowerCase())) { seen.add(q.toLowerCase()); out.push(q); }
+  }
+  return out;
+}
+
+/**
+ * The found papers as the page shows them. A search that failed is counted
+ * and named: an empty list after a failed search is not "nothing found".
+ */
+export function literatureModel(literature, added) {
+  const lit = literature || {};
+  const done = new Set(Array.isArray(added) ? added : []);
+  const runs = Array.isArray(lit.runs) ? lit.runs : [];
+  const failed = runs.filter(r => r && r.ok === false);
+  const candidates = Array.isArray(lit.candidates) ? lit.candidates : [];
+  const rows = candidates.filter(c => c && typeof c === 'object').map(c => {
+    const authors = Array.isArray(c.authors) ? c.authors.filter(a => typeof a === 'string' && a) : [];
+    const who = authors.length > 3 ? `${authors.slice(0, 3).join(', ')} et al.` : authors.join(', ');
+    const by = Array.isArray(c.found_by) ? c.found_by.length : 0;
+    const target = addTargetFor(c);
+    let why = '';
+    if (c.in_library) why = 'In your library: it is cited from its full text.';
+    else if (!c.has_abstract) why = 'The catalogue has no abstract for it, so there is nothing to quote.';
+    return {
+      key: String(c.key || ''),
+      title: String(c.title || 'Untitled'),
+      meta: [who, c.year, c.venue].filter(Boolean).join(' · '),
+      foundBy: by > 1 ? `found by ${by} of your searches` : '',
+      inLibrary: Boolean(c.in_library),
+      canUse: !why,
+      use: c.use === true && !why,
+      why,
+      target,
+      added: done.has(target),
+    };
+  });
+  const inUse = rows.filter(r => r.use).length;
+  let runsLine = '';
+  if (runs.length) {
+    runsLine = `${runs.length - failed.length} of ${searches(runs.length)} ran`
+      + ` and returned ${plural(lit.found || 0, 'paper')}`
+      + ((lit.found || 0) > rows.length ? `; the first ${rows.length} are shown.` : '.');
+  }
+  return {
+    searched: lit.searched === true,
+    rows,
+    inUse,
+    max: lit.max_used || 40,
+    runsLine,
+    failed: failed.map(r => `“${r.query}” could not be searched: ${r.reason || 'no reason given'}`),
+    inUseLine: inUse
+      ? `${plural(inUse, 'found paper')} in use. ${inUse === 1 ? 'It is' : 'They are'} cited from the abstract only: `
+        + 'the paper itself was not read, and a quote is checked against the abstract.'
+      : '',
+  };
 }
 
 /** How the passages of a section were matched. '' when it was not recorded. */
@@ -312,7 +379,9 @@ export function blocksHtml(blocks, esc) {
       out.push(`<figure class="paper-figure"><img alt="${esc(b.caption || '')}" src="${esc(svgDataUri(b.svg))}">`
         + `<figcaption><b>Figure ${esc(String(b.number))}.</b> ${esc(b.caption || '')}</figcaption></figure>`);
     } else if (b.type === 'references') {
-      const items = (b.items || []).map(r => `<li>[${esc(String(r.n))}] ${esc(r.text || '')}</li>`).join('');
+      const items = (b.items || []).map(r => `<li>[${esc(String(r.n))}] ${esc(r.text || '')}`
+        + (r.basis === 'abstract' ? ' <span class="paper-note">Cited from its abstract only; not read.</span>' : '')
+        + '</li>').join('');
       out.push(`<h2 class="paper-heading">References</h2><ol class="paper-refs">${items}</ol>`);
     }
   }
@@ -381,7 +450,21 @@ export function checkRows(check) {
       ? `${cit.verified || 0} of ${cit.total} citations are verified by a quote found in the cited passage.`
       : 'The paper cites nothing yet.',
     items: (cit.problems || []).map(p => `${p.section}: ${p.title} — ${citationStatus(p.status).label.toLowerCase()}`),
+    note: cit.abstract_only
+      ? `${plural(cit.abstract_only, 'citation')} rest${cit.abstract_only === 1 ? 's' : ''} on an abstract only `
+        + `(${(cit.abstract_only_papers || []).join('; ')}). Those papers were not read: read each before you rely on it.`
+      : '',
   });
+  const fp = c.found_papers || {};
+  if (fp.checked && (fp.in_use || fp.searches_failed)) {
+    rows.push({
+      label: 'Found papers',
+      tone: (fp.not_cited || []).length || fp.searches_failed ? 'warn' : 'ok',
+      text: `${fp.cited} of ${plural(fp.in_use, 'found paper')} in use ${fp.cited === 1 ? 'is' : 'are'} cited.`
+        + (fp.searches_failed ? ` ${fp.searches_failed} of ${searches(fp.searches)} could not be run, so the list may be short.` : ''),
+      items: (fp.not_cited || []).map(t => `${t}: in use, not cited`),
+    });
+  }
   const num = c.numbers || {};
   rows.push({
     label: 'Numbers',

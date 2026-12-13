@@ -226,7 +226,9 @@ def test_the_assembled_paper_is_read_only_and_the_check_keeps_the_text(lab):
     assert "Looped models are robust [1]." in paper["markdown"]
     assert project.load_project(pid)["updated_at"] == saved
     check = client.post(f"/api/paper-projects/{pid}/check").json()
-    assert check["citations"] == {"total": 1, "verified": 1, "problems": []}
+    # A citation now also says whether it rests on an abstract only (none here).
+    assert check["citations"] == {"total": 1, "verified": 1, "problems": [],
+                                  "abstract_only": 0, "abstract_only_papers": []}
     assert check["sections"]["written"] == 1 and len(check["sections"]["missing"]) == 8
     assert check["project"]["sections"]["sec-2"]["text"] == "Looped models are robust [S1]."
     assert project.load_project(pid)["sections"]["sec-2"]["status"] == "written"

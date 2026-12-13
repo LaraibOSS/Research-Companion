@@ -99,22 +99,30 @@ def citable_papers() -> list:
             and getattr(p, "parse_source", "") != HANDOFF_SOURCE]
 
 
-def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None = None) -> list[dict]:
+def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None = None,
+                     extra_units: list[dict] | None = None) -> list[dict]:
     """The *k* library passages closest to *query*.
 
     Each paper in *pinned* (chosen by the researcher for this section) gives
     its best passage first, even when it shares no word with the query; that
     passage is marked ``matched: False`` so the page can say it was not found
     by the search. The rest are filled in by rank.
+
+    *extra_units* are passages from outside the library: the abstracts of
+    papers the author chose from a catalogue search. They compete by rank
+    with the library's passages and keep their ``basis`` ("abstract"), so a
+    citation to one is never shown as resting on the paper's text.
     """
     from research_companion.qa import build_section_index
     from research_companion.rank import tokenize
     from research_companion.retrieve import rank_units
 
     ids = [p.paper_id for p in citable_papers()]
-    if not ids:
+    extra = list(extra_units or [])
+    if not ids and not extra:
         return []
-    units = build_section_index(ids)
+    units = (build_section_index(ids) if ids else []) + [
+        {**u, "tokens": tokenize(f"{u.get('paper_title', '')} {u.get('text', '')}")} for u in extra]
     ranked = rank_units(query, tokenize(query), units, k=max(k, len(units)))
     mode = ranked[0]["mode"] if ranked else "bm25"
     chosen: list[tuple[dict, bool, bool]] = []      # (unit, pinned, matched)
@@ -146,6 +154,7 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None
             "pinned": is_pinned,
             "matched": matched,
             "mode": mode,
+            "basis": unit.get("basis", "text"),
         })
     return sources
 
@@ -317,7 +326,8 @@ def check_text(project: dict, text: str, sources: list[dict], quotes: list[dict]
         else:
             status, quote = "no_quote", ""
         citation = {"n": n, "paper_id": source["paper_id"], "title": source["title"],
-                    "section": source["section"], "status": status, "quote": quote}
+                    "section": source["section"], "status": status, "quote": quote,
+                    "basis": source.get("basis", "text")}
         if found_in is not None:
             citation["found_in"] = found_in
             citation["found_in_title"] = by_n[found_in]["title"]
@@ -452,7 +462,9 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
     item = find_section(project, section_id)
     query = " ".join([project.get("title", ""), item.get("title", ""), *item.get("points", []),
                       project.get("idea", "")[:600]])
-    sources = retrieve_sources(query, k=k, pinned=item.get("papers") or [])
+    from research_companion.paperwriter.literature import abstract_units
+    sources = retrieve_sources(query, k=k, pinned=item.get("papers") or [],
+                               extra_units=abstract_units(project))
     prompt = format_paper_section_prompt(
         title=project.get("title", ""), idea=project.get("idea", ""),
         section_title=item.get("title", ""), kind=item.get("kind", "other"),

@@ -14,7 +14,7 @@ import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
-  togglePinned, fixPlan, lastFixLine, handoffLine, foundModel, leftOutLine,
+  togglePinned, fixPlan, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -33,7 +33,8 @@ let _paper = null;
 let _library = null;     // papers a section may draw on; null until loaded
 let _copies = [];        // titles of earlier copies of the draft, left out of that list
 let _openPickers = new Set();   // sections whose paper list is open, kept across renders
-let _found = null;       // { results, error, added } from the last search of the catalogues
+let _lit = null;         // the found papers for this project; null until loaded
+let _added = [];         // found papers sent to the library in this visit
 let _handoff = null;     // what POST …/make-draft answered
 
 export function mount(el) {
@@ -71,8 +72,10 @@ async function _loadList() {
 async function _open(id) {
   try {
     _setProject(await api.getPaperProject(id));
+    _lit = null;
+    _added = [];
     _error = '';
-    if (_tab === 'write') _loadLibrary();
+    if (_tab === 'write') { _loadLibrary(); _loadLiterature(); }
   } catch (err) {
     _error = `That paper project could not be opened: ${err.message}`;
   }
@@ -160,11 +163,13 @@ async function _onClick(ev) {
   if (act === 'tab') {
     _tab = btn.dataset.tab;
     _render();
+    if (_tab === 'write' && _lit === null) _loadLiterature();
     if (_tab === 'write' && _library === null) return _loadLibrary();
     return _tab === 'paper' ? _loadPaper() : null;
   }
   if (act === 'fix-all') return _fixAll();
   if (act === 'find-papers') return _findPapers();
+  if (act === 'use-found') return _useFound(btn.dataset.key);
   if (act === 'add-found') return _addFound(btn.dataset.target);
   if (act === 'make-draft') return ensureActiveResearch(() => _makeDraft());
   if (act === 'new') return ensureActiveResearch(() => _create());
@@ -352,14 +357,42 @@ async function _fixAll() {
     kept ? 'success' : 'info');
 }
 
-/** Search the public catalogues. Only the words in the box are sent. */
+async function _loadLiterature() {
+  if (!_project) return;
+  try {
+    _lit = await api.getPaperLiterature(_pid());
+  } catch (err) {
+    _lit = null;
+    _error = `The found papers could not be listed: ${err.message}`;
+  }
+  _render();
+}
+
+function _searchText() {
+  return _d('findWords', ((_lit && _lit.queries) || [_project.title]).join('\n'));
+}
+
+/** Search the public catalogues. Only the words of each search are sent. */
 async function _findPapers() {
-  const q = (_d('findWords', _project.title) || '').trim();
-  if (!q) { _error = 'Type the words to search for first.'; return _render(); }
-  const added = _found ? _found.added : [];
+  const queries = queriesFromText(_searchText());
+  if (!queries.length) { _error = 'Type at least one search first, a few words on a line.'; return _render(); }
   await _run('Searching the public catalogues', async () => {
-    const data = await api.discover({ q, limit: 8 });
-    _found = { results: data.results || [], error: data.error || '', added, q };
+    const data = await api.searchPaperLiterature(_pid(), queries);
+    _lit = data.literature;
+    if (data.project) _setProject(data.project);
+  }, { keepDrafts: true });
+  return null;
+}
+
+/** Tick or untick one found paper to be cited from its abstract. */
+async function _useFound(key) {
+  if (!key || !_lit) return null;
+  const now = (_lit.candidates || []).filter(c => c.use).map(c => c.key);
+  const next = now.includes(key) ? now.filter(k => k !== key) : [...now, key];
+  await _run('Saving your choice', async () => {
+    const data = await api.usePaperLiterature(_pid(), next);
+    _lit = data.literature;
+    if (data.project) _setProject(data.project);
   }, { keepDrafts: true });
   return null;
 }
@@ -367,8 +400,8 @@ async function _findPapers() {
 async function _addFound(target) {
   if (!target) return null;
   const ok = await _run('Adding the paper to your library', () => api.addPaper(target), { keepDrafts: true });
-  if (ok && _found) {
-    _found.added = [..._found.added, target];
+  if (ok) {
+    _added = [..._added, target];
     _render();
     _loadLibrary();
     showToast('Added. It is read in the background and can be cited once the Library shows it as read.', 'success');
@@ -759,17 +792,25 @@ function _sectionCardHtml(s) {
 }
 
 function _foundHtml() {
-  if (!_found) return '';
-  if (_found.error) return `<p class="paper-error">${e(_found.error)}</p>`;
-  const rows = foundModel(_found.results, _found.added).map(r => {
-    let state = '<span class="muted">Nothing to add it by</span>';
+  if (!_lit || !_lit.searched) return '';
+  const m = literatureModel(_lit, _added);
+  const items = m.failed.map(f => `<li>${e(f)}</li>`).join('');
+  const failed = items ? `<ul class="paper-plain paper-warn">${items}</ul>` : '';
+  const rows = m.rows.map(r => {
+    let state = '';
     if (r.inLibrary) state = '<span class="paper-pill paper-pill--ok">In your library</span>';
-    else if (r.added) state = '<span class="paper-pill paper-pill--ok">Added</span>';
+    else if (r.added) state = '<span class="paper-pill paper-pill--ok">Added to library</span>';
     else if (r.target) state = `<button class="btn btn-secondary btn-sm" data-act="add-found" data-target="${e(r.target)}"${_dis()}>Add to library</button>`;
-    return `<li><b>${e(r.title)}</b> <span class="muted">${e(r.meta)}</span> ${state}</li>`;
+    const off = _busy || !r.canUse || (!r.use && m.inUse >= m.max) ? ' disabled' : '';
+    const tick = `<label class="paper-check-label"><input type="checkbox" data-act="use-found" data-key="${e(r.key)}"${_chk(r.use)}${off}> Cite from its abstract</label>`;
+    const why = r.why ? `<span class="muted">${e(r.why)}</span>` : '';
+    const by = r.foundBy ? ` <span class="muted">(${e(r.foundBy)})</span>` : '';
+    return `<li><b>${e(r.title)}</b> <span class="muted">${e(r.meta)}</span>${by}<br>${tick} ${why} ${state}</li>`;
   }).join('');
-  if (!rows) return `<p class="muted paper-hint">The catalogues returned nothing for “${e(_found.q)}”. That is not the same as there being no such paper: try other words.</p>`;
-  return `<ul class="paper-plain paper-found">${rows}</ul>`;
+  const none = rows ? '' : '<p class="muted paper-hint">The catalogues returned nothing for these searches. That is not the same as there being no such paper: try other words.</p>';
+  const inUse = m.inUseLine ? `<p class="paper-hint paper-warn">${e(m.inUseLine)}</p>` : '';
+  const list = rows ? `<ul class="paper-plain paper-found">${rows}</ul>` : '';
+  return `<p class="muted paper-hint">${e(m.runsLine)}</p>${failed}${inUse}${none}${list}`;
 }
 
 function _writeHtml() {
@@ -789,12 +830,12 @@ function _writeHtml() {
       </div>
     </div>
     <div class="paper-card">
-      <h3>Find papers to cite</h3>
-      <p class="muted paper-hint">The writer can only cite papers in your library. Search the public catalogues for more, and add the ones you want.</p>
+      <h3>Find the literature</h3>
+      <p class="muted paper-hint">One search per line, a few words each: add a line for each topic, method or dataset your paper touches. They start from your title and the points you gave the outline. A paper you tick is cited from its abstract only. To have one cited from its full text, add it to your library.</p>
+      <textarea class="add-input paper-textarea" rows="4" data-draft="findWords" aria-label="Searches, one per line">${e(_searchText())}</textarea>
       <div class="paper-actions">
-        <input class="add-input paper-caption" data-draft="findWords" aria-label="Words to search for" placeholder="Words to search for" value="${e(_d('findWords', _project.title))}">
-        <button class="btn btn-secondary btn-sm" data-act="find-papers"${_dis()}>Search</button>
-        <span class="paper-cost">Free. Sends only the words in this box to public catalogues. No model.</span>
+        <button class="btn btn-secondary btn-sm" data-act="find-papers"${_dis()}>Search the catalogues</button>
+        <span class="paper-cost">Free. Sends only these words to public catalogues. No model.</span>
       </div>
       ${_foundHtml()}
     </div>
