@@ -111,9 +111,17 @@ export function numberPlace(n) {
  * sentence is wrong. '' when there is nothing to say.
  */
 export function wordingNote(n) {
-  if (!n || n.wording !== 'check') return '';
-  return `This value is in the column “${n.column}”, and the sentence does not use that word. `
-    + 'Read the sentence again: it may describe a different quantity.';
+  if (!n) return '';
+  const notes = [];
+  if (n.wording === 'check') {
+    notes.push(`This value is in the column “${n.column}”, and the sentence does not use that word. `
+      + 'Read the sentence again: it may describe a different quantity.');
+  }
+  if (n.row_said) {
+    notes.push(`The table calls this row “${n.row_column}” = ${n.row}; the sentence says “${n.row} ${n.row_said}”. `
+      + 'Read the sentence again: it may name the wrong setting.');
+  }
+  return notes.join(' ');
 }
 
 /** How a passage came to be offered to the model. '' for one the search found. */
@@ -253,10 +261,38 @@ export function fixPlan(project) {
   };
 }
 
+/** Which sections a revision could answer the reviewer in, and what it costs. */
+export function addressPlan(project) {
+  const t = (project && project.to_address) || {};
+  const sections = Array.isArray(t.sections) ? t.sections : [];
+  const n = sections.length;
+  const left = [];
+  if (t.left_out_not_quoted) left.push(`${plural(t.left_out_not_quoted, 'concern')} with no quote found in a written section`);
+  if (t.left_out_changed) left.push(`${plural(t.left_out_changed, 'concern')} about a section changed since the review`);
+  const leftOut = left.length ? ` Left out: ${left.join('; ')}.` : '';
+  return {
+    ids: sections.map(s => s.section_id),
+    n,
+    line: n === 0
+      ? `No concern is quoted from a section as it stands now.${leftOut}`
+      : `${plural(t.concerns || 0, 'concern')} in ${plural(n, 'section')}: ${plural(n, 'model call')}, one per section. `
+        + `A revision is kept only when the check finds no more problems in it.${leftOut}`,
+  };
+}
+
 /** What happened to the last automatic fix of a section. '' when there was none. */
 export function lastFixLine(section) {
   const f = section && section.last_fix;
   if (!f) return '';
+  if (typeof f.why === 'string' && f.why.startsWith('reviewer')) {
+    // The check cannot score an answer to a reviewer. It only says the
+    // revision added no problem it can see.
+    return f.kept
+      ? `Revised to answer the reviewer. The check finds ${plural(f.after, 'problem')} in it, ${f.before} before. `
+        + 'Whether it answers the concern is for you to read; the earlier text can be put back.'
+      : `A revision to answer the reviewer was not kept: it had ${plural(f.after, 'problem')} and this text has ${f.before}. `
+        + 'This is the earlier text.';
+  }
   return f.kept
     ? `The last fix was kept: ${plural(f.before, 'problem')} before, ${f.after} after.`
     : `The last fix was not kept: it had ${plural(f.after, 'problem')} and this text has ${f.before}. `

@@ -103,6 +103,7 @@ def public(p: dict) -> dict:
     # The found papers come from their own endpoint; the project carries only the count.
     out.pop("literature", None)
     out["found_in_use"] = len(literature.used(p))
+    out["to_address"] = reviewer.to_address(p)
     return out
 
 
@@ -131,6 +132,8 @@ README = """This folder was assembled by Research Companion. It is a draft for y
 
 {warning}
 
+paper.html   the paper as one page. Open it in a browser and print it to get a PDF.
+             Tables and figures are in place; nothing else is needed.
 paper.tex    the paper in LaTeX. It compiles as it is: pdflatex, bibtex, pdflatex, pdflatex.
 {style}refs.bib     the references the paper cites.
 paper.md     the same paper in Markdown.
@@ -152,6 +155,7 @@ def paper_zip(paper: dict) -> bytes:
                    if style else "")))
         z.writestr("paper.tex", paper.get("latex", ""))
         z.writestr("paper.md", paper.get("markdown", ""))
+        z.writestr("paper.html", paper.get("html", ""))
         z.writestr("refs.bib", paper.get("bibtex", ""))
         for fid, svg in (paper.get("figures") or {}).items():
             z.writestr(f"figures/{fid}.svg", svg)
@@ -354,6 +358,15 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         project.save_project(p)
         return public(p)
 
+    @app.post("/api/paper-projects/{pid}/address", dependencies=needs_workspace)
+    async def address_reviewer_concerns(pid: str, body: _SectionBody) -> dict:
+        """Revise one section to answer the reviewer's concerns about it, with
+        ONE model call. Kept only when the check finds no more problems in it."""
+        p = load(pid)
+        await call(lambda llm: reviewer.address(p, body.section_id, llm), model())
+        project.save_project(p)
+        return public(p)
+
     @app.get("/api/paper-projects/{pid}/library")
     async def get_paper_library(pid: str) -> dict:
         """The library papers a section of this paper may draw on. Read-only."""
@@ -476,7 +489,7 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
 
     @app.get("/api/paper-projects/{pid}/paper.zip")
     async def get_paper_zip(pid: str) -> Response:
-        """The same paper as one folder: paper.tex, paper.md, refs.bib and
+        """The same paper as one folder: paper.html, paper.tex, paper.md, refs.bib and
         figures/. Read-only; nothing is saved and no model is called."""
         paper = await asyncio.to_thread(assemble, load(pid))
         return Response(content=paper_zip(paper), media_type="application/zip",

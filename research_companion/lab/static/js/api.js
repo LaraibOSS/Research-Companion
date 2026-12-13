@@ -731,6 +731,8 @@ export const writePaperSection = (id, sectionId) => post(_pp(id, '/write'), { se
 /** POST …/revise — one section, one model call. */
 export const fixPaperSection = (id, sectionId) =>
   post(_pp(id, '/revise'), { section_id: sectionId, only_if_better: true });
+/** POST …/address — one section revised to answer the reviewer, one model call. */
+export const addressPaperSection = (id, sectionId) => post(_pp(id, '/address'), { section_id: sectionId });
 /** GET …/library — { papers: [{paper_id, title, year, has_text}] } a section may draw on. */
 export const getPaperLibrary = (id) => get(_pp(id, '/library'));
 /** GET …/literature — the found papers and the searches that would run. Sends nothing. */

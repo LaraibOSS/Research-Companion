@@ -228,6 +228,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
             style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
                    if style else "")),
         "paper.tex": paper["latex"], "paper.md": paper["markdown"], "refs.bib": paper["bibtex"],
+        "paper.html": paper["html"],
         **{f"figures/{fid}.svg": svg for fid, svg in paper["figures"].items()},
     }
     existing = [name for name in files if (out / name).exists()]
@@ -280,7 +281,7 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("--json", action="store_true", help="JSON output")
     one.set_defaults(func=_cmd_check)
 
-    one = psub.add_parser("export", help="Write paper.tex, paper.md, refs.bib and figures/ to a folder")
+    one = psub.add_parser("export", help="Write paper.html, paper.tex, paper.md, refs.bib and figures/ to a folder")
     one.add_argument("project_id")
     one.add_argument("--out", required=True, help="Folder to write to")
     one.add_argument("--force", action="store_true", help="Replace files already there")

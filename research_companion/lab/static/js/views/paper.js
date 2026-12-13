@@ -14,7 +14,7 @@ import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
-  togglePinned, fixPlan, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
+  togglePinned, fixPlan, addressPlan, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -168,6 +168,7 @@ async function _onClick(ev) {
     return _tab === 'paper' ? _loadPaper() : null;
   }
   if (act === 'fix-all') return _fixAll();
+  if (act === 'address-all') return _addressAll();
   if (act === 'find-papers') return _findPapers();
   if (act === 'use-found') return _useFound(btn.dataset.key);
   if (act === 'add-found') return _addFound(btn.dataset.target);
@@ -357,6 +358,27 @@ async function _fixAll() {
     kept ? 'success' : 'info');
 }
 
+/** Revise each section the reviewer quoted, one model call each. */
+async function _addressAll() {
+  const ids = addressPlan(_project).ids;
+  const titles = Object.fromEntries(_project.outline.map(s => [s.id, s.title]));
+  let kept = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const ok = await _run(`Revising ${titles[ids[i]]} (${i + 1} of ${ids.length})`,
+      () => api.addressPaperSection(_pid(), ids[i]), { keepDrafts: true });
+    if (!_el) return;
+    if (!ok) {
+      _error = `Stopped at ${titles[ids[i]]}: ${_error} ${kept} of ${i} revisions were kept.`;
+      _render();
+      return;
+    }
+    const fix = ((_project.sections || {})[ids[i]] || {}).last_fix;
+    if (fix && fix.kept) kept += 1;
+  }
+  showToast(`${kept} of ${ids.length} revisions were kept. Read each one: the check cannot tell whether a concern was answered.`,
+    kept ? 'success' : 'info');
+}
+
 async function _loadLiterature() {
   if (!_project) return;
   try {
@@ -443,6 +465,7 @@ function _download(what, id) {
   const file = {
     markdown: [_paper.markdown, `${base}.md`, 'text/markdown'],
     latex: [_paper.latex, `${base}.tex`, 'application/x-tex'],
+    html: [_paper.html, `${base}.html`, 'text/html'],
     bibtex: [_paper.bibtex, 'refs.bib', 'application/x-bibtex'],
     figure: [(_paper.figures || {})[id] || '', `${id}.svg`, 'image/svg+xml'],
   }[what];
@@ -874,6 +897,10 @@ function _checkHtml() {
     </li>`;
   }).join('') : '';
   const reviewList = model ? `<p class="paper-hint">${e(model.summary)}</p><ul class="paper-list">${concerns}</ul>` : '';
+  const plan = addressPlan(_project);
+  const off = _busy || plan.n === 0 ? ' disabled' : '';
+  const addressHtml = model
+    ? `<div class="paper-actions"><button class="btn btn-secondary" data-act="address-all"${off}>Answer the reviewer's concerns</button><span class="muted">${e(plan.line)}</span></div>` : '';
   return `
     <div class="paper-card">
       <div class="paper-actions"><button class="btn btn-accent" data-act="check"${_dis()}>Check the paper</button>${_free('Runs on this computer. No model, no network.')}</div>
@@ -885,6 +912,7 @@ function _checkHtml() {
       <div class="paper-actions"><button class="btn btn-secondary" data-act="reviewer"${_dis()}>${model ? 'Ask again' : 'Ask for a reviewer\'s read'}</button>${_paid(`Uses ${ONE_CALL}.`)}</div>
       <p class="muted paper-hint">A model reads the written sections as a reviewer would and lists its concerns. It is a judgement, not a check: each concern must quote your paper, and this page looks the quote up.</p>
       ${reviewList}
+      ${addressHtml}
     </div>`;
 }
 
@@ -902,6 +930,7 @@ function _paperHtml() {
       <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it. The zip holds the LaTeX, the references, the Markdown and the figures; the LaTeX compiles as it is.</p>
       <div class="paper-actions">
         <a class="btn btn-accent btn-sm" href="${e(api.paperZipUrl(_pid()))}" download="paper.zip">Download everything (.zip)</a>
+        <button class="btn btn-secondary btn-sm" data-act="download" data-what="html">Download to print as PDF (.html)</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="markdown">Download Markdown</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="latex">Download LaTeX</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="bibtex"${_paper.bibtex ? '' : ' disabled'}>Download references (.bib)</button>
