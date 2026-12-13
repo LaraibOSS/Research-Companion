@@ -258,3 +258,30 @@ def test_the_standard_outlines_stock_points_are_not_offered_as_searches(proj):
     # Seen in the browser: "The closest prior work and how this paper differs."
     # was offered as a search. It describes any paper's section, not this paper.
     assert literature.default_queries(proj) == ["Weight tying across depth"]
+
+
+def test_the_command_line_check_also_says_which_citations_rest_on_an_abstract(proj, capsys):
+    from research_companion import cli
+
+    lit = literature.search(proj, ["tying"], search_fn=_catalogue({"tying": [
+        _found("Universal Transformers", arxiv="1807.03819"),
+        _found("Deep Equilibrium Models", arxiv="1909.01377")]}))
+    literature.set_used(proj, [c["key"] for c in lit["candidates"]])
+    _write(proj)
+    project.save_project(proj)
+    assert cli.main(["paper", "check", proj["id"]]) == 0
+    out = capsys.readouterr().out
+    assert "Citations: 1 of 1 verified." in out
+    assert ("1 of the citations rest on an abstract only; those papers were not read: "
+            "Universal Transformers") in out
+    assert "Found papers: 1 of 2 in use are cited; 0 of 1 searches could not be run." in out
+    assert "in use, not cited: Deep Equilibrium Models" in out
+
+
+def test_the_command_line_check_says_nothing_about_found_papers_when_none_is_in_use(proj, capsys):
+    from research_companion import cli
+
+    project.save_project(proj)
+    assert cli.main(["paper", "check", proj["id"]]) == 0
+    out = capsys.readouterr().out
+    assert "abstract only" not in out and "Found papers" not in out
