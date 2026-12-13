@@ -4335,6 +4335,8 @@ def test_paper_view_escapes_what_it_renders():
         # Added with the literature step: each is built from e(...) parts or is a fixed string.
         "failed", "tick", "why", "by", "none", "inUse", "addressHtml", "go", "next",
         "ONE_CALL",  # a fixed phrase from paperHelpers.js, passed on to _paid(), which escapes
+        # Added with the PDF build: a fixed string, and a paragraph built from e(...).
+        "noBuild", "notDrawnHtml",
     }
     for expr in re.findall(r"\$\{([^{}]+)\}", body):
         expr = expr.strip()

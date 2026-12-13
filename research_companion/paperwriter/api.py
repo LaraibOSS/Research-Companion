@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import io
+import tempfile
 import zipfile
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
@@ -22,6 +24,7 @@ from research_companion.paperwriter import (
     handoff,
     literature,
     outline,
+    pdf,
     project,
     review,
     reviewer,
@@ -87,6 +90,10 @@ class _UseBody(BaseModel):
     keys: list[str] = Field(default_factory=list)
 
 
+class _PdfBody(BaseModel):
+    style_folder: str = Field(default="", max_length=1000)
+
+
 class _RemoveBody(BaseModel):
     figure_id: str = ""
 
@@ -136,31 +143,65 @@ README = """This folder was assembled by Research Companion. It is a draft for y
 paper.html   the paper as one page. Open it in a browser and print it to get a PDF.
              Tables and figures are in place; nothing else is needed.
 paper.tex    the paper in LaTeX. It compiles as it is: pdflatex, bibtex, pdflatex, pdflatex.
+             Figures are drawn by LaTeX from figures/*.tex, so keep that folder beside it.
 {style}refs.bib     the references the paper cites.
 paper.md     the same paper in Markdown.
-figures/     each figure as SVG. LaTeX cannot read SVG: convert a figure to PDF with the
-             same name (figures/fig-1.pdf) and it appears in the paper. Until then the
-             paper shows a box in its place.
-"""
+figures/     each figure twice: as SVG, and as TikZ (.tex) that LaTeX draws itself.
+             To use your own drawing instead, save it as a PDF of the same name
+             (figures/fig-1.pdf); the paper uses that first.
+{not_drawn}"""
+
+
+def not_drawn_note(paper: dict) -> str:
+    """Said in the README when a figure could not be written for LaTeX."""
+    missing = (paper.get("stats") or {}).get("figures_not_in_latex") or []
+    if not missing:
+        return ""
+    return ("             Not written for LaTeX, so the paper shows a box in its place: "
+            + ", ".join(m["id"] for m in missing) + ".\n")
+
+
+def figure_files(paper: dict) -> dict[str, str]:
+    """Every figure file of the export, by its path in the folder."""
+    files = {f"figures/{fid}.svg": svg for fid, svg in (paper.get("figures") or {}).items()}
+    files.update({f"figures/{fid}.tex": text for fid, text in (paper.get("figures_tikz") or {}).items()})
+    return files
+
+
+def export_files(paper: dict) -> dict[str, str]:
+    """Every file of the exported folder, by its path. The zip, the
+    command-line export and the PDF build all write exactly these."""
+    style = paper.get("latex_style", "")
+    return {
+        "README.txt": README.format(
+            warning=paper.get("warning", ""), not_drawn=not_drawn_note(paper),
+            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
+                   "             That file comes from the venue; it is not in this folder.\n"
+                   if style else "")),
+        "paper.tex": paper.get("latex", ""), "paper.md": paper.get("markdown", ""),
+        "paper.html": paper.get("html", ""), "refs.bib": paper.get("bibtex", ""),
+        **figure_files(paper),
+    }
 
 
 def paper_zip(paper: dict) -> bytes:
     """The assembled *paper* as the bytes of a zip file."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        style = paper.get("latex_style", "")
-        z.writestr("README.txt", README.format(
-            warning=paper.get("warning", ""),
-            style=(f"             It asks for the style {style}: put {style}.sty beside paper.tex first.\n"
-                   "             That file comes from the venue; it is not in this folder.\n"
-                   if style else "")))
-        z.writestr("paper.tex", paper.get("latex", ""))
-        z.writestr("paper.md", paper.get("markdown", ""))
-        z.writestr("paper.html", paper.get("html", ""))
-        z.writestr("refs.bib", paper.get("bibtex", ""))
-        for fid, svg in (paper.get("figures") or {}).items():
-            z.writestr(f"figures/{fid}.svg", svg)
+        for name, text in export_files(paper).items():
+            z.writestr(name, text)
     return buf.getvalue()
+
+
+def build_pdf(paper: dict, style_folder: str = "") -> tuple[bytes, dict]:
+    """Compile the paper in a throwaway folder. Returns the PDF and what was
+    done; raises ``pdf.PdfError`` with the reason when no PDF was built."""
+    with tempfile.TemporaryDirectory(prefix="rc-paper-") as tmp:
+        out = Path(tmp)
+        pdf.write_files(export_files(paper), out)
+        copied = pdf.copy_style_files(style_folder, out) if style_folder.strip() else []
+        done = pdf.build(out, style=paper.get("latex_style", ""))
+        return Path(done["pdf"]).read_bytes(), {**done, "style_files": copied}
 
 
 def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
@@ -508,6 +549,29 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
     async def get_assembled_paper(pid: str) -> dict:
         """The paper built from what is ticked. Read-only."""
         return await asyncio.to_thread(assemble, load(pid))
+
+    @app.get("/api/paper-pdf-tool")
+    async def get_paper_pdf_tool() -> dict:
+        """Which LaTeX tool on this machine would build the PDF. Read-only; runs nothing."""
+        tool = pdf.find_tool()
+        if tool is None:
+            return {"found": False, "reason": pdf.NO_TOOL}
+        return {"found": True, "name": tool["name"], "note": tool["note"]}
+
+    @app.post("/api/paper-projects/{pid}/pdf", dependencies=needs_workspace)
+    async def build_paper_pdf(pid: str, body: _PdfBody) -> Response:
+        """Compile the paper with the LaTeX tool on this machine and return the
+        PDF. No model. The project is not changed. Not built means an error
+        with the reason, never an empty or stale file."""
+        paper = await asyncio.to_thread(assemble, load(pid))
+        try:
+            data, done = await asyncio.to_thread(build_pdf, paper, body.style_folder)
+        except pdf.PdfError as exc:
+            raise HTTPException(status_code=409 if str(exc) == pdf.NO_TOOL else 422,
+                                detail=str(exc)) from exc
+        return Response(content=data, media_type="application/pdf",
+                        headers={"Content-Disposition": 'attachment; filename="paper.pdf"',
+                                 "X-Paper-Pdf-Tool": done["tool"]})
 
     @app.get("/api/paper-projects/{pid}/paper.zip")
     async def get_paper_zip(pid: str) -> Response:

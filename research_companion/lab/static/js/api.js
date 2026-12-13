@@ -757,5 +757,17 @@ export const checkPaper = (id) => post(_pp(id, '/check'), {});
 export const reviewPaper = (id) => post(_pp(id, '/reviewer'), {});
 /** The address of GET …/paper.zip: paper.tex, paper.md, refs.bib and figures/ as one download. */
 export const paperZipUrl = (id) => _pp(id, '/paper.zip');
+/** GET /api/paper-pdf-tool — { found, name, note } or { found: false, reason }. Runs nothing. */
+export const getPaperPdfTool = () => get('/api/paper-pdf-tool');
+/** POST …/pdf — compiles the paper with the LaTeX tool on this machine. Resolves to
+ *  the PDF as a Blob; rejects with the reason when no PDF was built. No model. */
+export async function buildPaperPdf(id, styleFolder) {
+  const res = await fetch(_pp(id, '/pdf'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ style_folder: styleFolder || '' }),
+  });
+  if (!res.ok) return _handleResponse(res);
+  return res.blob();
+}
 /** GET …/paper — { blocks, markdown, latex, bibtex, figures, stats, warning } */
 export const getAssembledPaper = (id) => get(_pp(id, '/paper'));

@@ -15,6 +15,7 @@ import {
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
   togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
+  pdfBuildModel, figuresNotDrawnLine,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -36,6 +37,8 @@ let _openPickers = new Set();   // sections whose paper list is open, kept acros
 let _lit = null;         // the found papers for this project; null until loaded
 let _added = [];         // found papers sent to the library in this visit
 let _handoff = null;     // what POST …/make-draft answered
+let _pdfTool = null;     // which LaTeX tool would build the PDF; null until asked
+let _styleFolder = '';   // the folder of venue style files typed for the PDF build
 
 export function mount(el) {
   _el = el;
@@ -260,6 +263,7 @@ async function _onClick(ev) {
     return null;
   }
   if (act === 'download') return _download(btn.dataset.what, btn.dataset.id);
+  if (act === 'build-pdf') return _buildPdf();
   return null;
 }
 
@@ -466,6 +470,7 @@ async function _loadPaper() {
   try {
     _paper = await api.getAssembledPaper(_pid());
     _error = '';
+    if (!_pdfTool) _pdfTool = await api.getPaperPdfTool().catch(() => ({ found: false, reason: 'Could not find out whether a LaTeX tool is installed.' }));
   } catch (err) {
     _paper = null;
     _error = `The paper could not be put together: ${err.message}`;
@@ -475,8 +480,7 @@ async function _loadPaper() {
 
 function _download(what, id) {
   if (!_paper) return;
-  const base = (_project.title || 'paper').replace(/[^A-Za-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '').toLowerCase() || 'paper';
+  const base = _baseName();
   const file = {
     markdown: [_paper.markdown, `${base}.md`, 'text/markdown'],
     latex: [_paper.latex, `${base}.tex`, 'application/x-tex'],
@@ -485,10 +489,27 @@ function _download(what, id) {
     figure: [(_paper.figures || {})[id] || '', `${id}.svg`, 'image/svg+xml'],
   }[what];
   if (!file || !file[0]) return;
-  const url = URL.createObjectURL(new Blob([file[0]], { type: file[2] }));
+  _saveBlob(new Blob([file[0]], { type: file[2] }), file[1]);
+}
+
+function _baseName() {
+  return (_project.title || 'paper').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'paper';
+}
+
+async function _buildPdf() {
+  const field = _el.querySelector('#paper-style-folder');
+  _styleFolder = field ? field.value.trim() : _styleFolder;
+  const ok = await _run('Building the PDF with LaTeX', async () => {
+    _saveBlob(await api.buildPaperPdf(_pid(), _styleFolder), `${_baseName()}.pdf`);
+  }, { keepDrafts: true });
+  if (ok) showToast('The PDF was built and downloaded.', 'success');
+}
+
+function _saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = file[1];
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -953,12 +974,16 @@ function _paperHtml() {
   const done = handoffLine(_handoff || _project.handoff);
   const handoffHtml = done
     ? `<p class="paper-hint">${e(done)} <a href="#/agents">Open the Agents page</a> to run the checks.</p>` : '';
+  const pdf = pdfBuildModel(_pdfTool, _paper.latex_style);
+  const notDrawn = figuresNotDrawnLine(_paper.stats);
+  const notDrawnHtml = notDrawn ? `<p class="paper-hint">${e(notDrawn)}</p>` : '';
+  const noBuild = _busy || !pdf.canBuild ? ' disabled' : '';
   const figs = Object.keys(_paper.figures || {}).map(id =>
     `<button class="btn btn-secondary btn-sm" data-act="download" data-what="figure" data-id="${e(id)}">${e(id)}.svg</button>`).join('');
   return `
     <div class="paper-card">
       <p class="paper-stats paper-stats--${e(line.tone)}">${e(line.text)}</p>
-      <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it. The zip holds the LaTeX, the references, the Markdown and the figures; the LaTeX compiles as it is.</p>
+      <p class="muted paper-hint">This is a draft for you to edit, built from the sections, tables and figures you ticked. Read and check every line before you submit it. The zip holds the LaTeX, the references, the Markdown and the figures; the LaTeX compiles as it is, and draws the figures itself.</p>
       <div class="paper-actions">
         <a class="btn btn-accent btn-sm" href="${e(api.paperZipUrl(_pid()))}" download="paper.zip">Download everything (.zip)</a>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="html">Download to print as PDF (.html)</button>
@@ -966,6 +991,17 @@ function _paperHtml() {
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="latex">Download LaTeX</button>
         <button class="btn btn-secondary btn-sm" data-act="download" data-what="bibtex"${_paper.bibtex ? '' : ' disabled'}>Download references (.bib)</button>
         ${figs}
+      </div>
+    </div>
+    <div class="paper-card">
+      <h3>Build the PDF with LaTeX</h3>
+      <p class="muted paper-hint">${e(pdf.text)}</p>
+      ${notDrawnHtml}
+      <label class="paper-label" for="paper-style-folder">Folder with the venue's style files (optional)</label>
+      <p class="muted paper-hint">${e(pdf.styleHint || 'Without a LaTeX tool, use “Download to print as PDF” above.')}</p>
+      <input id="paper-style-folder" class="add-input paper-wide" placeholder="The full path of the folder" value="${e(_styleFolder)}"${noBuild}>
+      <div class="paper-actions">
+        <button class="btn btn-secondary" data-act="build-pdf"${noBuild}>Build PDF</button>
       </div>
     </div>
     <div class="paper-card">

@@ -371,6 +371,31 @@ export function foundModel(results, added) {
   });
 }
 
+/**
+ * What the "Build the PDF" card says. `tool` is GET /api/paper-pdf-tool's answer,
+ * or null while it is not known. Without a tool the button is off and the
+ * reason is shown: a PDF is never promised that cannot be built.
+ */
+export function pdfBuildModel(tool, style) {
+  if (!tool) return { canBuild: false, text: 'Looking for a LaTeX tool on this computer…', styleHint: '' };
+  if (!tool.found) return { canBuild: false, text: tool.reason || 'No LaTeX tool was found on this computer.', styleHint: '' };
+  const text = [`Builds the PDF with ${tool.name}, which is installed on this computer. No model is called.`, tool.note || '']
+    .filter(Boolean).join(' ');
+  const styleHint = style
+    ? `This paper asks for the style ${style}. Give the folder that holds ${style}.sty; without it no PDF is built.`
+    : 'Only needed if the paper uses a venue style. Style files in it are copied beside the paper.';
+  return { canBuild: true, text, styleHint };
+}
+
+/** Figures the LaTeX paper shows as a box, said in words; '' when there are none. */
+export function figuresNotDrawnLine(stats) {
+  const missing = (stats && stats.figures_not_in_latex) || [];
+  if (!missing.length) return '';
+  return `${plural(missing.length, 'figure')} could not be written for LaTeX `
+    + `(${missing.map(m => m.id).join(', ')}): the LaTeX paper and its PDF show a box in ${missing.length === 1 ? 'its' : 'their'} place. `
+    + 'The print page shows every figure.';
+}
+
 /** What to say after the paper was handed to the Draft page. */
 export function handoffLine(result) {
   const r = result || {};

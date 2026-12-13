@@ -16,6 +16,7 @@ from research_companion.paperwriter.html import paper_html
 from research_companion.paperwriter.literature import record_for
 from research_companion.paperwriter.project import LATEX_STYLE_RE
 from research_companion.paperwriter.tables import table_markdown
+from research_companion.paperwriter.tikz import TikzError, svg_to_tikz
 
 _MARKER_RUN_RE = re.compile(r"(?:\[S\d+\]\s*)+")
 _MARKER_RE = re.compile(r"\[S(\d+)\]")
@@ -83,7 +84,9 @@ def assemble(project: dict) -> dict:
 
     ref_number: dict[str, int] = {}
     ref_title: dict[str, str] = {}
+    figures_tikz: dict[str, str] = {}
     stats = {"sections_included": len(included), "sections_written": 0, "sections_missing": [],
+             "figures_not_in_latex": [],
              "citations": 0, "citations_verified": 0, "citations_abstract_only": 0,
              "numbers": 0, "numbers_not_found": 0,
              "todos": 0, "refers_to_excluded": []}
@@ -155,15 +158,24 @@ def assemble(project: dict) -> dict:
                                "caption": caption, "svg": item.get("svg", "")})
                 md.append(f"![Figure {number}. {caption}](figures/{item['id']}.svg)\n\n"
                           f"**Figure {number}.** {caption}")
-                # LaTeX cannot read SVG. Until the author converts the figure
-                # the paper still compiles, with a box that says what is missing.
+                # LaTeX cannot read SVG, so the figure is written again as
+                # TikZ (figures/fig-N.tex) and drawn by LaTeX itself. A PDF of
+                # the same name, if the author made one, is used first. A
+                # figure that could not be written as TikZ keeps a box that
+                # says what is missing, and is counted: the paper still compiles.
                 fid = item["id"]
+                try:
+                    figures_tikz[fid] = svg_to_tikz(item.get("svg", ""), tex)
+                except TikzError as exc:
+                    stats["figures_not_in_latex"].append({"id": fid, "reason": str(exc)})
+                drawn = (f"{{\\resizebox{{\\linewidth}}{{!}}{{\\input{{figures/{fid}.tex}}}}}}"
+                         if fid in figures_tikz else
+                         f"{{\\fbox{{\\parbox{{0.9\\linewidth}}{{\\centering Figure not included yet: "
+                         f"convert figures/{fid}.svg to figures/{fid}.pdf.}}}}}}")
                 tx.append("\\begin{figure}[t]\n\\centering\n"
-                          f"% figures/{fid}.svg must be converted to PDF before LaTeX can include it.\n"
                           f"\\IfFileExists{{figures/{fid}.pdf}}"
                           f"{{\\includegraphics[width=\\linewidth]{{figures/{fid}.pdf}}}}"
-                          f"{{\\fbox{{\\parbox{{0.9\\linewidth}}{{\\centering Figure not included yet: "
-                          f"convert figures/{fid}.svg to figures/{fid}.pdf.}}}}}}\n"
+                          f"{drawn}\n"
                           f"\\caption{{{tex(caption)}}}\n\\end{{figure}}")
 
     for item in included:
@@ -248,7 +260,8 @@ def assemble(project: dict) -> dict:
     # line can never pull in a path.
     style = (project.get("latex_style") or "").strip()
     style_line = f"\\usepackage{{{style}}}\n" if LATEX_STYLE_RE.match(style) else ""
-    latex = (f"% {warning}\n\\documentclass{{article}}\n{style_line}\\usepackage{{graphicx}}\n"
+    tikz_line = "\\usepackage{tikz}\n" if figures_tikz else ""
+    latex = (f"% {warning}\n\\documentclass{{article}}\n{style_line}\\usepackage{{graphicx}}\n{tikz_line}"
              f"\\title{{{tex(project.get('title', ''))}}}\n\\author{{{tex(authors)}}}\n\\date{{}}\n"
              "\\begin{document}\n\\maketitle\n\n" + latex_body
              + ("\n\n\\bibliographystyle{plain}\n\\bibliography{refs}" if references else "")
@@ -256,7 +269,7 @@ def assemble(project: dict) -> dict:
     figures = {f["id"]: f.get("svg", "") for f in project.get("figures") or [] if f.get("include", True)}
     paper = {"title": project.get("title", ""), "blocks": blocks, "markdown": markdown, "latex": latex,
              "bibtex": "\n\n".join(bib) + ("\n" if bib else ""), "references": references,
-             "figures": figures, "stats": stats, "warning": warning,
+             "figures": figures, "figures_tikz": figures_tikz, "stats": stats, "warning": warning,
              "latex_style": style if style_line else ""}
     paper["html"] = paper_html(paper)
     return paper
