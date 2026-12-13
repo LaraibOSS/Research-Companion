@@ -4327,7 +4327,7 @@ def test_paper_view_escapes_what_it_renders():
         "_busy || fix.n === 0 ? ' disabled' : ''",
         "c.section ? e(c.section) : 'No section of the paper was named'",
         "model ? 'Ask again' : 'Ask for a reviewer\\'s read'",
-        "_dis()", "_chartFormHtml()", "_sectionCheckHtml(section)",
+        "_dis()", "_chartFormHtml()", "_suggestedHtml()", "_sectionCheckHtml(section)",
         "has ? 'btn-secondary' : 'btn-accent'", "has ? 'Write again' : 'Write this section'",
         "skipped.length === 1 ? '' : 's'", "i === 0 ? ' disabled' : ''",
         "i === n - 1 ? ' disabled' : ''", "_busy || !dirty ? ' disabled' : ''",

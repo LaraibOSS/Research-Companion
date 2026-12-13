@@ -14,7 +14,7 @@ import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
-  togglePinned, fixPlan, addressPlan, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
+  togglePinned, fixPlan, addressPlan, chartSuggestions, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
 } from '../paperHelpers.js';
 
 const e = escapeHtml;
@@ -168,6 +168,7 @@ async function _onClick(ev) {
     return _tab === 'paper' ? _loadPaper() : null;
   }
   if (act === 'fix-all') return _fixAll();
+  if (act === 'draw-suggested') return _drawSuggested();
   if (act === 'address-all') return _addressAll();
   if (act === 'find-papers') return _findPapers();
   if (act === 'use-found') return _useFound(btn.dataset.key);
@@ -356,6 +357,20 @@ async function _fixAll() {
   }
   showToast(`${kept} of ${ids.length} revisions were kept. The others had no fewer problems, so the earlier text stays.`,
     kept ? 'success' : 'info');
+}
+
+/** Draw every chart the rules suggest from the tables. No model. */
+async function _drawSuggested() {
+  let result = null;
+  const ok = await _run('Drawing the suggested charts', async () => {
+    result = await api.drawSuggestedFigures(_pid());
+    return result.project;
+  }, { keepDrafts: true });
+  if (!ok || !result) return;
+  const failed = (result.failed || []).length;
+  showToast(`${result.drawn} chart${result.drawn === 1 ? '' : 's'} drawn.`
+    + (failed ? ` ${failed} could not be drawn: ${result.failed[0].reason}` : '')
+    + ' Untick or remove any you do not want.', failed ? 'info' : 'success');
 }
 
 /** Revise each section the reviewer quoted, one model call each. */
@@ -612,6 +627,18 @@ function _figureItemHtml(f) {
     </li>`;
 }
 
+function _suggestedHtml() {
+  const s = chartSuggestions(_project);
+  if (!s.n) return '';
+  const items = s.items.map(i => `<li>${e(i)}</li>`).join('');
+  return `
+    <p class="paper-hint">${e(s.line)}</p>
+    <ul class="paper-plain">${items}</ul>
+    <div class="paper-actions">
+      <button class="btn btn-accent btn-sm" data-act="draw-suggested"${_dis()}>Draw the suggested charts</button>${_free('Runs on this computer. No model, no network.')}
+    </div>`;
+}
+
 function _chartFormHtml() {
   const tables = _project.tables || [];
   const ct = _chartTable();
@@ -654,6 +681,7 @@ function _evidenceHtml() {
     <div class="paper-card">
       <h3>Charts</h3>
       <p class="paper-hint">${_free('Drawn by code from the table, not by a model.')}</p>
+      ${_suggestedHtml()}
       ${_chartFormHtml()}
     </div>
     <div class="paper-card">

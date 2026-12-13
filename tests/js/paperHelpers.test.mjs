@@ -411,3 +411,14 @@ test('answering the reviewer states its cost and what is left out, and never cla
   assert.ok(H.lastFixLine({ last_fix: { kept: false, before: 0, after: 1, why: 'reviewer:1' } })
     .startsWith('A revision to answer the reviewer was not kept: it had 1 problem and this text has 0.'));
 });
+
+test('suggested charts say they come from a rule, not from a model', () => {
+  const s = H.chartSuggestions({ chart_suggestions: [
+    { chart_kind: 'line', x: 'loops', ys: ['accuracy'], why: 'loops rises down the rows, so a line shows the trend.' },
+    { chart_kind: 'bar', x: 'model', ys: ['train', 'test'], why: '' }] });
+  assert.equal(s.n, 2);
+  assert.deepEqual(s.items, ['Lines: accuracy by loops. loops rises down the rows, so a line shows the trend.',
+    'Bars: train, test by model.']);
+  assert.equal(s.line, '2 charts can be drawn from your tables as they are. Worked out by rule from the columns; no model looks at your results.');
+  assert.deepEqual(H.chartSuggestions(undefined), { n: 0, items: [], line: '' });
+});

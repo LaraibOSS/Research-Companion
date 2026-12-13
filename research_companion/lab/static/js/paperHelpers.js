@@ -261,6 +261,18 @@ export function fixPlan(project) {
   };
 }
 
+/** The charts the rules suggest from the tables, as lines the page can list. */
+export function chartSuggestions(project) {
+  const list = (project && Array.isArray(project.chart_suggestions)) ? project.chart_suggestions : [];
+  return {
+    n: list.length,
+    items: list.map(s => `${s.chart_kind === 'line' ? 'Lines' : 'Bars'}: ${(s.ys || []).join(', ')} by ${s.x}. ${s.why || ''}`.trim()),
+    line: list.length
+      ? `${plural(list.length, 'chart')} can be drawn from your tables as they are. Worked out by rule from the columns; no model looks at your results.`
+      : '',
+  };
+}
+
 /** Which sections a revision could answer the reviewer in, and what it costs. */
 export function addressPlan(project) {
   const t = (project && project.to_address) || {};
