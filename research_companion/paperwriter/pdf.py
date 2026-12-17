@@ -16,6 +16,10 @@ from pathlib import Path
 from research_companion import store
 
 TIMEOUT_SECONDS = 240
+#: Tectonic fetches every package and font it needs on its first run. Measured
+#: on a small paper with three figures: 6 minutes 15 seconds the first time,
+#: 12 seconds the second. The usual limit stopped that first run.
+TIMEOUTS = {"tectonic": 900}
 LOG_TAIL_LINES = 25
 STYLE_SUFFIXES = (".sty", ".cls", ".bst", ".bbx", ".cbx", ".def", ".clo")
 #: In order of preference. Shell escape stays off: the paper's text came from a model.
@@ -23,7 +27,8 @@ TOOLS = ("latexmk", "pdflatex", "tectonic")
 TOOL_NOTES = {
     "latexmk": "",
     "pdflatex": "",
-    "tectonic": "Tectonic downloads the LaTeX packages it needs the first time it runs.",
+    "tectonic": ("Tectonic downloads the LaTeX packages it needs the first time it runs; "
+                 "that first build can take several minutes."),
 }
 NO_TOOL = ("No LaTeX tool (latexmk, pdflatex or tectonic) was found on this computer, so no PDF "
            "was built. Open paper.html and print it to get a PDF instead.")
@@ -110,13 +115,16 @@ def build(folder: Path, *, tool: dict | None = None, style: str = "") -> dict:
     before = pdf_path.stat().st_mtime_ns if pdf_path.exists() else None
     started = time.monotonic()
     runner = SEAMS.get("runner", subprocess.run)
+    limit = TIMEOUTS.get(tool["name"], TIMEOUT_SECONDS)
     for step in _steps(tool, has_refs):
         name = Path(step[0]).stem
         try:
             done = runner(step, cwd=str(folder), capture_output=True, text=True, errors="replace",
-                          timeout=TIMEOUT_SECONDS, stdin=subprocess.DEVNULL)
+                          timeout=limit, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired as exc:
-            raise PdfError(f"{name} did not finish in {TIMEOUT_SECONDS} seconds. No PDF was built.") from exc
+            more = (" It may still have been downloading its packages; what it fetched is kept, "
+                    "so building again carries on from there." if tool["name"] == "tectonic" else "")
+            raise PdfError(f"{name} did not finish in {limit} seconds. No PDF was built.{more}") from exc
         except OSError as exc:
             raise PdfError(f"{name} could not be started ({exc}). No PDF was built.") from exc
         if done.returncode != 0:

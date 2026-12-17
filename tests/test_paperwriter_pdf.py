@@ -111,6 +111,23 @@ def test_a_tool_that_hangs_or_cannot_start_is_reported(seams, tmp_path, raises, 
         pdf.build(_folder(tmp_path))
 
 
+def test_tectonic_gets_time_for_its_first_download_and_says_a_retry_carries_on(seams, tmp_path):
+    # Its first real run here took over six minutes; the usual limit stopped it.
+    seams["which"] = _have("tectonic")
+    seams["runner"] = tool = _Tool()
+    pdf.build(_folder(tmp_path))
+    assert tool.calls[0][1]["timeout"] == 900 > pdf.TIMEOUT_SECONDS
+    assert "several minutes" in pdf.find_tool()["note"]
+    seams["runner"] = _Tool(raises=subprocess.TimeoutExpired("tectonic", 900))
+    with pytest.raises(pdf.PdfError, match="did not finish in 900 seconds.*building again carries on"):
+        pdf.build(_folder(tmp_path))
+    seams["which"] = _have("latexmk")
+    seams["runner"] = _Tool(raises=subprocess.TimeoutExpired("latexmk", 240))
+    with pytest.raises(pdf.PdfError) as err:
+        pdf.build(_folder(tmp_path))
+    assert "downloading" not in str(err.value)
+
+
 def test_a_named_style_must_be_beside_the_paper(seams, tmp_path):
     seams["which"] = _have("latexmk")
     seams["runner"] = tool = _Tool()
