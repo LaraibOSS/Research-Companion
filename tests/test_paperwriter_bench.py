@@ -1,0 +1,262 @@
+"""Writing a library paper again without its text, and counting the result.
+
+The "real paper" here is produced by the paper writer's own hand-off text
+and read back by the real reference parser, not written by hand.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from research_companion import cli, store
+from research_companion.paperwriter import bench, handoff, outline, project, write
+from research_companion.paperwriter import cli as paper_cli
+
+PAPERS = (("arxiv:1", "Looped Transformers Reuse One Block"), ("arxiv:2", "Adaptive Computation Time"),
+          ("arxiv:3", "Soil Chemistry of Wet Fields"), ("arxiv:4", "Universal Transformers"))
+SENTENCE = "Depth matters a great deal for accuracy."
+REAL = "arxiv:9"
+
+
+@pytest.fixture
+def lab(isolated_papergraph_dir):
+    for pid, title in PAPERS:
+        store.PaperMetadata(paper_id=pid, title=title, authors=["Ada Lovelace"], year=2020,
+                            added_at="2024-01-01T00:00:00Z").save()
+        store.save_text(pid, f"{title}. {SENTENCE}")
+    return isolated_papergraph_dir
+
+
+def _real_paper(cite: list[int], *, abstract: str = "Depth and accuracy in looped models.",
+                paper_id: str = REAL, title: str = "Depth Matters For Accuracy In Loops") -> None:
+    """A library paper whose reference list names the numbered PAPERS."""
+    p = project.new_project(title, "An idea.")
+    p["outline"] = outline.standard_outline()
+    sid = next(s["id"] for s in p["outline"] if s["kind"] == "introduction")
+    sources = [{"n": i, "paper_id": PAPERS[k][0], "title": PAPERS[k][1], "section": "Full Text",
+                "text": SENTENCE, "shortened": False} for i, k in enumerate(cite, start=1)]
+    body = "Depth matters " + "".join(f"[S{i}]" for i in range(1, len(cite) + 1)) + "."
+    quotes = [{"source": "S1", "quote": SENTENCE}]
+    cleaned, check = write.check_text(p, body, sources, quotes)
+    p["sections"][sid] = {"text": cleaned, "sources": sources, "quotes": quotes, "check": check}
+    text, _ = handoff.draft_text(p)
+    store.PaperMetadata(paper_id=paper_id, title=title, authors=["R. Real"], year=2024,
+                        abstract=abstract, added_at="2024-01-01T00:00:00Z").save()
+    store.save_text(paper_id, text)
+
+
+class Model:
+    """Cites the first passage it is shown, with a quote that is in it."""
+
+    def __init__(self, answer: str | None = None):
+        self.prompts: list[str] = []
+        self.answer = answer
+
+    def __call__(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        if self.answer is not None:
+            return self.answer
+        return json.dumps({"text": "Depth matters [S1].", "quotes": [{"source": "S1", "quote": SENTENCE}]})
+
+
+def test_a_paper_that_cannot_be_compared_is_not_usable_and_says_why(lab):
+    assert bench.case_for("arxiv:404") == {
+        "paper_id": "arxiv:404", "usable": False, "reason": "There is no paper arxiv:404 in your library."}
+    # arxiv:1 has no abstract.
+    assert "no abstract" in bench.case_for("arxiv:1")["reason"]
+    store.PaperMetadata(paper_id="arxiv:7", title="Abstract But No List", authors=[], year=2020,
+                        abstract="Words.", added_at="2024-01-01T00:00:00Z").save()
+    store.save_text("arxiv:7", "Abstract But No List. Nothing is cited here.")
+    assert "No reference list could be read" in bench.case_for("arxiv:7")["reason"]
+    _real_paper([0, 1, 3])
+    case = bench.case_for(REAL)
+    assert case["usable"] is True
+    assert (case["their_references"], case["their_references_in_library"]) == (3, 3)
+
+
+def test_a_paper_none_of_whose_references_are_in_the_library_is_not_usable(lab):
+    _real_paper([0, 1])
+    for pid, _title in PAPERS[:2]:
+        store.remove_paper(pid)
+    case = bench.case_for(REAL)
+    assert case["usable"] is False and case["their_references"] == 2
+    assert "None of its 2 references are in your library" in case["reason"]
+
+
+def test_the_paper_being_written_again_is_never_shown_to_the_writer(lab):
+    _real_paper([0, 1, 3])
+    model = Model()
+    got = bench.run_case(REAL, model)
+    assert got["usable"] is True and got["own_passages_shown"] == 0
+    assert len(model.prompts) == 2 and got["model_calls"] == 2
+    p = project.load_project(got["project_id"])
+    assert p["withheld"] == [REAL] and p["benchmark"] == {"paper_id": REAL}
+    shown = {s["paper_id"] for section in p["sections"].values() for s in section["sources"]}
+    assert shown and REAL not in shown
+    # Without the rule the paper's own text would have been offered: it is the closest match.
+    assert REAL in {s["paper_id"] for s in write.retrieve_sources("Depth Matters For Accuracy In Loops")}
+    # The idea is the abstract, and only the asked sections are ticked.
+    assert p["idea"] == "Depth and accuracy in looped models."
+    assert [i["kind"] for i in p["outline"] if i["include"]] == ["introduction", "related_work"]
+
+
+def test_the_counts_of_a_case_come_with_their_totals(lab):
+    _real_paper([0, 1, 3])
+    got = bench.run_case(REAL, Model())
+    assert got["sections"] == {"written": 2, "included": 2} and got["sections_failed"] == []
+    assert got["citations"]["total"] == 2 and got["citations"]["verified"] == 2
+    assert got["references_cited"] == 1
+    assert got["cited_of_theirs"] + got["cited_not_in_theirs"] == 1
+    total = bench.summary([got, bench.case_for("arxiv:1")])
+    assert (total["cases"], total["ran"], total["not_run"], total["model_calls"]) == (2, 1, 1, 2)
+    assert total["their_references"] == 3 and total["their_references_citable"] == 3
+    assert total["searches_not_run"] == 0 and got["search"] == {"asked": False, "in_use": 0}
+    assert total["citations"] == {"total": 2, "verified": 2, "verified_share": 1.0}
+    assert "its own text was withheld" in total["note"]
+
+
+def test_nothing_ran_has_no_share(lab):
+    total = bench.summary([bench.case_for("arxiv:1")])
+    assert total["ran"] == 0 and total["cited_share_of_all"] is None
+    assert total["citations"]["verified_share"] is None
+
+
+def test_a_section_whose_answer_cannot_be_read_is_counted_as_not_written(lab):
+    _real_paper([0, 1, 3])
+    got = bench.run_case(REAL, Model(answer="not json"))
+    assert got["sections"] == {"written": 0, "included": 2}
+    assert [f["section"] for f in got["sections_failed"]] == ["Introduction", "Related Work"]
+    assert got["citations"]["verified_share"] is None
+
+
+def test_the_command_line_prints_the_plan_and_spends_nothing_without_yes(lab, capsys, monkeypatch):
+    _real_paper([0, 1, 3])
+    model = Model()
+    before = len(project.list_projects())       # the fixture's own project
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", model)
+    assert cli.main(["paper", "bench"]) == 0
+    out = capsys.readouterr().out
+    assert "arxiv:9  Depth Matters For Accuracy In Loops: 3 of its 3 references are in your library" in out
+    assert "arxiv:1  Looped Transformers Reuse One Block: cannot be used." in out
+    assert "1 of 5 papers can be used. Writing introduction, related_work for each is 2 model calls." in out
+    assert "Nothing was written and no model was called." in out
+    assert model.prompts == [] and len(project.list_projects()) == before
+    # --yes with no paper named would spend on every paper in the library.
+    assert cli.main(["paper", "bench", "--yes"]) == 1
+    assert "name the papers to write again" in capsys.readouterr().err
+    assert model.prompts == [] and len(project.list_projects()) == before
+
+
+def test_the_command_line_writes_the_named_papers_and_prints_the_totals(lab, capsys, monkeypatch):
+    _real_paper([0, 1, 3])
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", Model())
+    assert cli.main(["paper", "bench", REAL, "arxiv:1", "--sections", "introduction", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "1 of 1 sections written" in out and "1 model calls." in out
+    assert "Citations: 1 of 1 verified (100%)." in out
+    assert "Looped Transformers Reuse One Block: not run. It has no abstract" in out
+    assert "Total: 1 of 2 papers written, 1 model calls." in out
+    assert "its own text was withheld" in out
+    assert cli.main(["paper", "bench", REAL, "--sections", "poetry", "--yes"]) == 1
+    assert "unknown section poetry" in capsys.readouterr().err
+    assert cli.main(["paper", "bench", "arxiv:1", "--yes"]) == 1
+    assert "arxiv:1: It has no abstract" in capsys.readouterr().err
+
+
+ABSTRACT = " ".join(["Tied weights across depth change what a looped model can learn and how it scales"] * 2)
+
+
+def _found(title: str, arxiv: str, abstract: str = ABSTRACT) -> dict:
+    return {"title": title, "authors": ["A. Author"], "year": 2023, "abstract": abstract,
+            "arxiv_id": arxiv, "doi": None, "citation_count": 3}
+
+
+def test_a_search_puts_found_papers_in_use_and_never_the_paper_itself(lab):
+    _real_paper([0, 1, 3], title="Depth Matters: Accuracy In Looped Models")
+    asked = []
+
+    def search(query, *, limit=15):
+        asked.append(query)
+        return [_found("Depth Matters: Accuracy In Looped Models", "2401.00009"),
+                _found("Tied Weights", "2302.00002"), _found("No Abstract Here", "2302.00003", abstract=""),
+                _found("Universal Transformers", "1807.03819"), _found("Third Paper", "2302.00004")]
+
+    got = bench.run_case(REAL, Model(), find=1, search_fn=search)
+    # The whole title, then each part around the colon that is long enough to search for.
+    assert asked == ["Depth Matters: Accuracy In Looped Models", "Accuracy In Looped Models"]
+    assert got["search"] == {"asked": True, "ran": True, "searches": 2, "searches_failed": 0, "found": 5,
+                             "in_use": 1, "own_paper_found_and_left_out": 1}
+    p = project.load_project(got["project_id"])
+    # Not the paper itself, not one with no abstract, not one already in the library.
+    assert [c["title"] for c in p["literature"]["candidates"] if c["use"]] == ["Tied Weights"]
+    assert got["own_passages_shown"] == 0
+
+
+def test_a_search_that_could_not_be_run_is_said_and_the_case_is_still_written(lab, capsys, monkeypatch):
+    _real_paper([0, 1, 3])
+
+    def down(query, *, limit=15):
+        raise RuntimeError("catalogue down")
+
+    got = bench.run_case(REAL, Model(), find=5, search_fn=down)
+    assert got["search"]["ran"] is False and "None of the searches could be run" in got["search"]["reason"]
+    assert got["sections"]["written"] == 2
+    assert bench.summary([got])["searches_not_run"] == 1
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", Model())
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn", down)
+    assert cli.main(["paper", "bench", REAL, "--find", "5", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Search: could not be run, so this was written from your library alone." in out
+    assert "The search could not be run for 1 of 1 papers" in out
+    assert cli.main(["paper", "bench", REAL, "--find", "99", "--yes"]) == 1
+    assert "--find takes a number from 0 to 40" in capsys.readouterr().err
+
+
+def test_a_reference_found_and_used_counts_as_one_the_writer_could_cite(lab):
+    _real_paper([0, 1, 3])
+    store.remove_paper("arxiv:4")       # Universal Transformers is now outside the library
+
+    def search(query, *, limit=15):
+        return [_found("Universal Transformers", "1807.03819")]
+
+    got = bench.run_case(REAL, Model(), find=3, search_fn=search)
+    assert got["their_references_in_library"] == 2
+    assert got["their_references_in_use_from_catalogue"] == 1 and got["their_references_citable"] == 3
+
+
+def _unit(paper: str, text: str) -> dict:
+    return {"paper_id": f"found:{paper}", "paper_title": paper, "section_title": "Abstract", "text": text,
+            "basis": "abstract"}
+
+
+def test_a_literature_section_takes_one_passage_from_each_paper_before_a_second(isolated_papergraph_dir):
+    units = [_unit("a", "looped depth looped depth looped depth"), _unit("a", "looped depth looped depth"),
+             _unit("b", "looped models"), _unit("c", "soil chemistry")]
+    plain = write.retrieve_sources("looped depth", k=2, extra_units=units)
+    assert [s["title"] for s in plain] == ["a", "a"]
+    spread = write.retrieve_sources("looped depth", k=2, extra_units=units, spread=True)
+    assert [s["title"] for s in spread] == ["a", "b"]
+    # With room left, a paper's second passage is still shown.
+    more = write.retrieve_sources("looped depth", k=4, extra_units=units, spread=True)
+    assert sorted(s["title"] for s in more).count("a") == 2 and len(more) >= 3
+
+
+def test_related_work_is_shown_more_passages_and_spread_and_method_is_not(lab, monkeypatch):
+    asked = {}
+    real = write.retrieve_sources
+
+    def spy(query, **kwargs):
+        asked[kwargs["spread"]] = kwargs["k"]
+        return real(query, **kwargs)
+
+    monkeypatch.setattr(write, "retrieve_sources", spy)
+    p = project.new_project("Depth In Loops", "An idea.")
+    p["outline"] = outline.standard_outline()
+    by_kind = {s["kind"]: s["id"] for s in p["outline"]}
+    model = Model()
+    write.write_section(p, by_kind["related_work"], model)
+    assert asked == {True: write.K_RELATED_WORK}
+    write.write_section(p, by_kind["method"], model)
+    assert asked == {True: write.K_RELATED_WORK, False: write.K_SOURCES}
+    assert "go through the SOURCES one by one" in model.prompts[0]

@@ -1326,6 +1326,7 @@ Rules:
 - When a sentence relies on a source, put its marker right after the sentence, like [S2]. One marker per source: write [S1][S3], never [S1, S3].
 - For EVERY source you cite, give one quote copied word for word from that source (8 to 40 words) in "quotes". If you cannot quote it, do not cite it.
 - Never cite a paper that is not in SOURCES. Never invent a reference.
+- In a related-work or introduction section, go through the SOURCES one by one: say what each relevant paper did and how this paper differs, each with its own marker and quote. Leave a source out only when it has nothing to do with this paper.
 - A number about this paper's own results must be copied exactly from the result tables. Never invent, round or estimate a number. If a result is needed and is not in the tables, write [TODO: what the author must supply].
 - A number taken from a source must be in the quote you give for that source.
 - Refer to a table or figure by its id in double braces, like {{tab-1}} or {{fig-1}}.

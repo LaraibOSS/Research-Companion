@@ -88,6 +88,22 @@ def test_a_dropped_subtitle_still_matches_and_a_short_title_does_not_swallow_oth
     assert not score._same("", "anything") and score._same("a b", "a b")
 
 
+def test_a_title_read_with_its_authors_in_front_still_matches():
+    # As a real reference list was read: the authors were left in the title.
+    theirs = score._fold("Graves, A. Adaptive computation time for recurrent neural networks")
+    assert score._same(theirs, score._fold("Adaptive Computation Time for Recurrent Neural Networks"))
+    # Whole words only, and a short title is not found inside a longer one.
+    assert not score._same(theirs, score._fold("Daptive computation time for recurrent"))
+    assert not score._same(theirs, score._fold("Neural Networks"))
+
+
+@pytest.mark.parametrize("entry", ["ISSN 2835-8856.", "URL https://github.com/karpathy/ nanochat.",
+                                   "doi 10.1000/182", "https://example.org/paper"])
+def test_a_serial_number_or_a_link_is_not_a_title(entry):
+    assert score._VENUE_RE.match(score._fold(entry))
+    assert not score._VENUE_RE.match(score._fold("Urls as a signal of source quality"))
+
+
 def test_the_command_line_prints_the_counts_and_fails_when_it_could_not_compare(lab, capsys):
     _as_library_paper(_project("The Real Paper", [0, 1, 3]), "arxiv:9")
     mine = _project("Mine", [0, 2])
