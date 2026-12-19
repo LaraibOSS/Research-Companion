@@ -223,3 +223,40 @@ def test_a_reference_found_and_used_counts_as_one_the_writer_could_cite(lab):
     got = bench.run_case(REAL, Model(), find=3, search_fn=search)
     assert got["their_references_in_library"] == 2
     assert got["their_references_in_use_from_catalogue"] == 1 and got["their_references_citable"] == 3
+
+
+def _unit(paper: str, text: str) -> dict:
+    return {"paper_id": f"found:{paper}", "paper_title": paper, "section_title": "Abstract", "text": text,
+            "basis": "abstract"}
+
+
+def test_a_literature_section_takes_one_passage_from_each_paper_before_a_second(isolated_papergraph_dir):
+    units = [_unit("a", "looped depth looped depth looped depth"), _unit("a", "looped depth looped depth"),
+             _unit("b", "looped models"), _unit("c", "soil chemistry")]
+    plain = write.retrieve_sources("looped depth", k=2, extra_units=units)
+    assert [s["title"] for s in plain] == ["a", "a"]
+    spread = write.retrieve_sources("looped depth", k=2, extra_units=units, spread=True)
+    assert [s["title"] for s in spread] == ["a", "b"]
+    # With room left, a paper's second passage is still shown.
+    more = write.retrieve_sources("looped depth", k=4, extra_units=units, spread=True)
+    assert sorted(s["title"] for s in more).count("a") == 2 and len(more) >= 3
+
+
+def test_related_work_is_shown_more_passages_and_spread_and_method_is_not(lab, monkeypatch):
+    asked = {}
+    real = write.retrieve_sources
+
+    def spy(query, **kwargs):
+        asked[kwargs["spread"]] = kwargs["k"]
+        return real(query, **kwargs)
+
+    monkeypatch.setattr(write, "retrieve_sources", spy)
+    p = project.new_project("Depth In Loops", "An idea.")
+    p["outline"] = outline.standard_outline()
+    by_kind = {s["kind"]: s["id"] for s in p["outline"]}
+    model = Model()
+    write.write_section(p, by_kind["related_work"], model)
+    assert asked == {True: write.K_RELATED_WORK}
+    write.write_section(p, by_kind["method"], model)
+    assert asked == {True: write.K_RELATED_WORK, False: write.K_SOURCES}
+    assert "go through the SOURCES one by one" in model.prompts[0]
