@@ -5,21 +5,23 @@
  * so they can be tested with node --test.
  */
 
-// Strength palette (canonical from brief)
+// Strength palette. These name the stylesheet's colours instead of fixing a
+// hex: the hex values were the dark theme's, and on the light theme's white a
+// green "strong" badge read at 2.4:1. The stylesheet gives each theme its own.
 const STRENGTH_COLORS = {
-  strong:     '#3fb950',
-  moderate:   '#d29922',
-  weak:       '#f0883e',
-  failed:     '#f85149',
-  unscored:   '#8b949e',
-  processing: '#58a6ff',
+  strong:     'var(--strength-strong)',
+  moderate:   'var(--strength-moderate)',
+  weak:       'var(--strength-weak)',
+  failed:     'var(--strength-failed)',
+  unscored:   'var(--strength-unscored)',
+  processing: 'var(--strength-processing)',
 };
 
-const MUTED_COLOR = '#8b949e';
+const MUTED_COLOR = 'var(--strength-unscored)';
 
 /**
- * Return the canonical hex color for a strength band.
- * Falls back to muted (#8b949e) for unknown/null/undefined.
+ * Return the CSS colour for a strength band, as a stylesheet variable so it
+ * follows the theme. Falls back to the unscored colour for unknown/null/undefined.
  *
  * @param {string|null|undefined} band
  * @returns {string}

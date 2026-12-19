@@ -72,8 +72,8 @@ export function openWelcomeDialog(settings) {
       </li>
     </ul>
     <div class="welcome-actions">
-      <a class="btn" id="welcome-agents" href="#/agents">Try the free agents</a>
-      <button class="btn" id="welcome-later">Maybe later</button>
+      <a class="btn btn-secondary" id="welcome-agents" href="#/agents">Try the free agents</a>
+      <button class="btn btn-secondary" id="welcome-later">Maybe later</button>
       <a class="btn btn-accent" id="welcome-settings" href="#/settings">Go to Settings</a>
     </div>
   `;
