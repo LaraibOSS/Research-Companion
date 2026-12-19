@@ -463,3 +463,87 @@ class TestComparePapers:
         assert len(result["results"]) == 1
         assert result["results"][0]["value_a"] == "85.0"
         assert result["results"][0]["value_b"] == "87.0"
+
+
+def _ext(concepts=(), methods=(), datasets=()) -> dict:
+    return {"concepts": [{"name": n, "definition": ""} for n in concepts],
+            "methods": [{"name": n, "description": ""} for n in methods],
+            "datasets": [{"name": n} for n in datasets],
+            "claims": [], "results": [], "related_work": []}
+
+
+class TestCompareAgreesWithTheGraph:
+    """The graph merges spellings of one name; Compare used a looser rule, so
+    two papers the graph joined through a dataset showed nothing shared."""
+
+    def test_a_short_form_a_plural_and_a_dataset_suffix_are_the_same_name(self):
+        from research_companion.compare import compare_papers
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(
+            concepts=["adaptive computation time (ACT)", "looped language models"], datasets=["ARC"]))
+        _make_paper("arxiv:3002", "Paper B", extraction=_ext(
+            concepts=["ACT", "looped language model"], datasets=["arc dataset"]))
+        result = compare_papers("arxiv:3001", "arxiv:3002", llm=None)
+        assert result["shared"]["concepts"] == ["adaptive computation time (ACT)", "looped language models"]
+        assert result["shared"]["datasets"] == ["ARC"]
+        assert result["only_a"]["concepts"] == [] and result["only_b"]["concepts"] == []
+        assert result["similar"] == [] and result["not_read"] == []
+
+    def test_a_short_form_introduced_by_a_third_paper_joins_the_two(self):
+        from research_companion.compare import compare_papers
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(methods=["mixture of recursions"]))
+        _make_paper("arxiv:3002", "Paper B", extraction=_ext(methods=["MoR"]))
+        assert compare_papers("arxiv:3001", "arxiv:3002", llm=None)["shared"]["methods"] == []
+        _make_paper("arxiv:3003", "Paper C", extraction=_ext(methods=["mixture of recursions (MoR)"]))
+        assert compare_papers("arxiv:3001", "arxiv:3002", llm=None)["shared"]["methods"] == ["mixture of recursions"]
+
+    def test_a_placeholder_is_not_an_idea(self):
+        from research_companion.compare import compare_papers
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(datasets=["N/A", "GSM8K"]))
+        _make_paper("arxiv:3002", "Paper B", extraction=_ext(datasets=["n/a"]))
+        result = compare_papers("arxiv:3001", "arxiv:3002", llm=None)
+        assert result["shared"]["datasets"] == [] and result["only_a"]["datasets"] == ["GSM8K"]
+        assert result["only_b"]["datasets"] == []
+
+    def test_nearly_the_same_name_is_listed_and_never_counted_as_shared(self):
+        from research_companion.compare import compare_papers
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(
+            concepts=["adaptive compute", "recurrence depth", "attention"]))
+        _make_paper("arxiv:3002", "Paper B", extraction=_ext(
+            concepts=["adaptive computation", "recurrent depth", "attention head pruning"]))
+        result = compare_papers("arxiv:3001", "arxiv:3002", llm=None)
+        assert result["shared"]["concepts"] == []
+        assert result["similar"] == [
+            {"kind": "concepts", "a": "adaptive compute", "b": "adaptive computation"},
+            {"kind": "concepts", "a": "recurrence depth", "b": "recurrent depth"}]
+        # One word in common out of three is not nearly the same name.
+        assert sorted(result["only_a"]["concepts"]) == ["adaptive compute", "attention", "recurrence depth"]
+
+    def test_a_paper_that_was_never_read_is_named_not_shown_as_sharing_nothing(self):
+        from research_companion.compare import compare_papers
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(concepts=["attention"]))
+        _make_paper("arxiv:3002", "Paper B")
+        result = compare_papers("arxiv:3001", "arxiv:3002", llm=None)
+        assert result["not_read"] == [{"paper_id": "arxiv:3002", "title": "Paper B"}]
+        _make_paper("arxiv:3004", "Paper D", extraction=_ext())
+        # Read, and nothing was found in it: that is known, and is not "not read".
+        assert compare_papers("arxiv:3001", "arxiv:3004", llm=None)["not_read"] == []
+
+    def test_the_command_line_says_both(self, capsys):
+        from research_companion import cli
+
+        _make_paper("arxiv:3001", "Paper A", extraction=_ext(concepts=["adaptive compute"]))
+        _make_paper("arxiv:3002", "Paper B", extraction=_ext(concepts=["adaptive computation"]))
+        _make_paper("arxiv:3003", "Paper C")
+        assert cli.main(["compare", "arxiv:3001", "arxiv:3002", "--no-summary"]) == 0
+        out = capsys.readouterr().out
+        assert "Nearly the same name (1), not counted as shared" in out
+        assert "adaptive compute / adaptive computation" in out and "Not read yet" not in out
+        assert cli.main(["compare", "arxiv:3001", "arxiv:3003", "--no-summary"]) == 0
+        out = capsys.readouterr().out
+        assert "Not read yet: “Paper C”. What it shares with the other paper is not known." in out
+        assert "Nearly the same name" not in out

@@ -12,9 +12,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from research_companion.graph import _norm
+from research_companion.graph import (
+    _SIMILAR_NAME_THRESHOLD,
+    _name_stems,
+    _norm,
+    _short_form_index,
+    entity_key,
+)
 from research_companion.prompts import extraction_prompt_sha256, format_compare_prompt
-from research_companion.store import PaperMetadata, load_extraction
+from research_companion.store import PaperMetadata, list_papers, load_extraction
 
 
 def compare_papers(paper_a: str, paper_b: str, *, llm: Callable[[str], str] | None = None) -> dict:
@@ -53,18 +59,28 @@ def compare_papers(paper_a: str, paper_b: str, *, llm: Callable[[str], str] | No
 
     # Load extractions (may be None)
     prompt_sha = extraction_prompt_sha256()
-    ext_a = load_extraction(paper_a, prompt_sha=prompt_sha) or {}
-    ext_b = load_extraction(paper_b, prompt_sha=prompt_sha) or {}
+    read_a = load_extraction(paper_a, prompt_sha=prompt_sha)
+    read_b = load_extraction(paper_b, prompt_sha=prompt_sha)
+    # A paper whose ideas were never extracted has nothing to share. That is
+    # "not known", and it is said so: empty lists alone read as "shares nothing".
+    not_read = [{"paper_id": pid, "title": meta.title}
+                for pid, meta, ext in ((paper_a, meta_a, read_a), (paper_b, meta_b, read_b)) if ext is None]
+    ext_a, ext_b = read_a or {}, read_b or {}
 
-    # Extract and normalize entity sets
-    concepts_a = _extract_and_normalize(ext_a.get("concepts", []), "concepts")
-    concepts_b = _extract_and_normalize(ext_b.get("concepts", []), "concepts")
+    # The names are merged by the graph's own rules, with the short forms the
+    # whole library introduced ("adaptive computation time (ACT)" lets a bare
+    # "ACT" join it). Two papers the graph joins through a dataset then show
+    # that dataset as shared here too.
+    short_forms = _library_short_forms(prompt_sha, {paper_a: ext_a, paper_b: ext_b})
 
-    methods_a = _extract_and_normalize(ext_a.get("methods", []), "methods")
-    methods_b = _extract_and_normalize(ext_b.get("methods", []), "methods")
+    concepts_a = _extract_and_normalize(ext_a.get("concepts", []), "concepts", short_forms)
+    concepts_b = _extract_and_normalize(ext_b.get("concepts", []), "concepts", short_forms)
 
-    datasets_a = _extract_and_normalize(ext_a.get("datasets", []), "datasets")
-    datasets_b = _extract_and_normalize(ext_b.get("datasets", []), "datasets")
+    methods_a = _extract_and_normalize(ext_a.get("methods", []), "methods", short_forms)
+    methods_b = _extract_and_normalize(ext_b.get("methods", []), "methods", short_forms)
+
+    datasets_a = _extract_and_normalize(ext_a.get("datasets", []), "datasets", short_forms)
+    datasets_b = _extract_and_normalize(ext_b.get("datasets", []), "datasets", short_forms)
 
     # Compute shared and unique
     shared_concepts, only_a_concepts, only_b_concepts = _split_entities(
@@ -109,30 +125,80 @@ def compare_papers(paper_a: str, paper_b: str, *, llm: Callable[[str], str] | No
             "methods": only_b_methods,
             "datasets": only_b_datasets,
         },
+        # Names that are nearly the same and were not merged: a hint to look,
+        # never counted as shared.
+        "similar": _similar_names(
+            {"concepts": (concepts_a, concepts_b), "methods": (methods_a, methods_b),
+             "datasets": (datasets_a, datasets_b)}),
+        "not_read": not_read,
         "results": results,
         "summary": summary,
     }
 
 
+def _library_short_forms(prompt_sha: str, known: dict[str, dict]) -> dict[tuple[str, str], str]:
+    extractions = []
+    for meta in list_papers():
+        ext = known.get(meta.paper_id)
+        if ext is None:
+            ext = load_extraction(meta.paper_id, prompt_sha=prompt_sha)
+        if ext:
+            extractions.append(ext)
+    return _short_form_index(extractions)
+
+
+def _similar_names(by_field: dict[str, tuple[dict[str, str], dict[str, str]]]) -> list[dict]:
+    """Pairs of names, one from each paper, that share most of their words.
+
+    The graph's rule for its "similar name" links: at least two words in
+    common and 60% of all their words, or the very same words. "adaptive
+    compute" and "adaptive computation" are probably one idea, and nothing
+    here can confirm it, so they are listed and never merged.
+    """
+    out = []
+    for field, (ents_a, ents_b) in by_field.items():
+        only_a = {k: v for k, v in ents_a.items() if k not in ents_b}
+        only_b = {k: v for k, v in ents_b.items() if k not in ents_a}
+        for name_a in only_a.values():
+            stems_a = _name_stems(name_a)
+            for name_b in only_b.values():
+                stems_b = _name_stems(name_b)
+                common = len(stems_a & stems_b)
+                if not common:
+                    continue
+                if stems_a == stems_b or (common >= 2 and common / len(stems_a | stems_b) >= _SIMILAR_NAME_THRESHOLD):
+                    out.append({"kind": field, "a": name_a, "b": name_b})
+    return sorted(out, key=lambda s: (s["kind"], s["a"].lower(), s["b"].lower()))
+
+
 def _extract_and_normalize(
     items: list[dict],
     entity_kind: str,
+    short_forms: dict[tuple[str, str], str] | None = None,
 ) -> dict[str, str]:
-    """Extract entities and build norm_key -> display_name mapping.
+    """Extract entities and build key -> display_name mapping.
 
     Args:
         items: list of entity dicts from extraction (each has "name" field)
-        entity_kind: "concepts", "methods", or "datasets" (unused here, for clarity)
+        entity_kind: "concepts", "methods", or "datasets"
+        short_forms: (kind, short form) -> the long name's key, from the library
 
     Returns:
-        dict mapping normalized key to first-seen display name
+        dict mapping the graph's merge key to first-seen display name
     """
+    kind = entity_kind.rstrip("s")
     result: dict[str, str] = {}
     for item in items:
-        name = item.get("name", "").strip()
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
         if not name:
             continue
-        norm_key = _norm(name)
+        norm_key, _alias = entity_key(kind, name)
+        if not norm_key:
+            # "n/a", "none": what a model writes when a field has no value.
+            continue
+        norm_key = (short_forms or {}).get((kind, norm_key), norm_key)
         # First-seen convention: only add if not already present
         if norm_key not in result:
             result[norm_key] = name
