@@ -23,8 +23,11 @@ MIN_WORDS_TO_CONTAIN = 4
 _BREAKS_RE = re.compile("[\u00ad\ufffe\uffff]")
 #: An entry whose "title" is really where it was published: the parser took
 #: the wrong part. Seen on real reference lists ("arXiv preprint arXiv:...").
+#: Also an entry that is only a serial number or a link ("ISSN 2835-8856.",
+#: "URL https://github.com/..."): seen on a real list, it names no paper.
 _VENUE_RE = re.compile(r"^(arxiv preprint|advances in neural|in proceedings|proceedings of|"
-                       r"journal of|transactions on|international conference on)\b")
+                       r"journal of|transactions on|international conference on|"
+                       r"issn|isbn|url|https?|doi)\b")
 
 
 def _fold(text: str) -> str:
@@ -86,9 +89,11 @@ def _same(a: str, b: str) -> bool:
     if a == b:
         return True
     short, long = sorted((a, b), key=len)
-    # A subtitle dropped by one side: the shorter title, if it is long
-    # enough to be distinctive, opens the longer one.
-    return len(short.split()) >= MIN_WORDS_TO_CONTAIN and long.startswith(short + " ")
+    # A subtitle dropped by one side, or a title read with its authors still
+    # in front ("Graves, A. Adaptive computation time for ..."): the shorter
+    # title, if it is long enough to be distinctive, is in the longer one as
+    # whole words. Both were seen on real reference lists.
+    return len(short.split()) >= MIN_WORDS_TO_CONTAIN and f" {short} " in f" {long} "
 
 
 def against(project: dict, paper_id: str) -> dict:
