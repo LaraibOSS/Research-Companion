@@ -269,6 +269,101 @@ def _cmd_score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench(args: argparse.Namespace) -> int:
+    from research_companion import store
+    from research_companion.paperwriter import bench
+
+    known = bench.kinds()
+    asked = [k.strip() for k in (args.sections or ",".join(bench.DEFAULT_KINDS)).split(",") if k.strip()]
+    unknown = [k for k in asked if k not in known]
+    if unknown or not asked:
+        return _err(f"unknown section {', '.join(unknown) or '(none given)'}. Choose from: {', '.join(known)}")
+    ids = args.paper_ids or [p.paper_id for p in store.list_papers()]
+    cases = [bench.case_for(pid) for pid in ids]
+    usable = [c for c in cases if c["usable"]]
+    if not args.yes:
+        if args.json:
+            print(json.dumps({"cases": cases, "model_calls_if_run": len(usable) * len(asked)},
+                             indent=2, ensure_ascii=False))
+            return 0
+        for c in cases:
+            if c["usable"]:
+                print(f"  {c['paper_id']}  {c['title']}: {c['their_references_in_library']} of its "
+                      f"{c['their_references']} references are in your library")
+            else:
+                print(f"  {c['paper_id']}  {c.get('title', '')}: cannot be used. {c['reason']}")
+        calls = len(usable) * len(asked)
+        print(f"{len(usable)} of {len(cases)} papers can be used. Writing {', '.join(asked)} for each "
+              f"is {calls} model call{'' if calls == 1 else 's'}.")
+        if args.find:
+            print(f"With --find {args.find}: the public catalogues are searched by each paper's title first. "
+                  "Free; only the words of the title are sent.")
+        print("Nothing was written and no model was called. Name the papers and run again with --yes.")
+        return 0
+    if not args.paper_ids:
+        return _err("name the papers to write again; --yes without them would spend on the whole library.")
+    if args.find < 0 or args.find > 40:
+        return _err("--find takes a number from 0 to 40.")
+    if not usable:
+        for c in cases:
+            _err(f"{c['paper_id']}: {c['reason']}")
+        return 1
+    llm = _llm(args)
+    results = []
+    for c in cases:
+        if not c["usable"]:
+            results.append(c)
+            continue
+        print(f"Writing {c['title']} ...", file=sys.stderr)
+        results.append(bench.run_case(c["paper_id"], llm, section_kinds=tuple(asked), find=args.find,
+                                      search_fn=PAPER_CONTEXT_OVERRIDES.get("search_fn")))
+    total = bench.summary(results)
+    if args.json:
+        print(json.dumps({"cases": results, "summary": total}, indent=2, ensure_ascii=False))
+        return 0
+    for r in results:
+        if not r["usable"]:
+            print(f"{r.get('title') or r['paper_id']}: not run. {r['reason']}")
+            continue
+        ci = r["citations"]
+        print(f"{r['title']} ({r['project_id']}):")
+        print(f"  {r['sections']['written']} of {r['sections']['included']} sections written, {r['words']} words, "
+              f"{r['model_calls']} model calls.")
+        for f in r["sections_failed"]:
+            print(f"  not written: {f['section']}. {f['reason']}")
+        se = r["search"]
+        if se["asked"] and not se["ran"]:
+            print(f"  Search: could not be run, so this was written from your library alone. {se['reason']}")
+        elif se["asked"]:
+            print(f"  Search: {se['searches'] - se['searches_failed']} of {se['searches']} searches ran, "
+                  f"{se['found']} papers found, {se['in_use']} used from their abstracts.")
+        print(f"  Citations: {ci['verified']} of {ci['total']} verified{_pct(ci['verified_share'])}; "
+              f"{r['citations_from_abstracts']} rest on an abstract only.")
+        print(f"  {r['cited_of_theirs']} of its {r['their_references']} references are cited; "
+              f"the writer could cite {r['their_references_citable']} of them "
+              f"({r['their_references_in_library']} in your library, "
+              f"{r['their_references_in_use_from_catalogue']} found and used). "
+              f"{r['cited_not_in_theirs']} papers cited are not in its list.")
+        if r["own_passages_shown"]:
+            print(f"  WARNING: {r['own_passages_shown']} passages of the paper itself were shown to the "
+                  "writer. This case is not a fair test.")
+    s, ci = total["sections"], total["citations"]
+    print(f"Total: {total['ran']} of {total['cases']} papers written, {total['model_calls']} model calls.")
+    print(f"  Sections: {s['written']} of {s['asked']} written.")
+    print(f"  Citations: {ci['verified']} of {ci['total']} verified{_pct(ci['verified_share'])}.")
+    print(f"  Their references cited: {total['cited_of_theirs']} of {total['their_references']}"
+          f"{_pct(total['cited_share_of_all'])}; of the {total['their_references_citable']} the writer "
+          f"could cite{_pct(total['cited_share_of_citable'])}.")
+    if total["searches_not_run"]:
+        print(f"  The search could not be run for {total['searches_not_run']} of {total['ran']} papers; "
+              "those were written from your library alone.")
+    if total["their_entries_not_read"]:
+        print(f"  {total['their_entries_not_read']} entries of their reference lists could not be read "
+              "and are not counted.")
+    print(total["note"])
+    return 0
+
+
 def _found_line(c: dict) -> str:
     from research_companion.paperwriter import literature
 
@@ -462,6 +557,22 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("--all", action="store_true", help="With --against: list every reference not cited here")
     one.add_argument("--json", action="store_true", help="JSON output")
     one.set_defaults(func=_cmd_score)
+
+    one = psub.add_parser(
+        "bench", help="Write library papers again from their abstracts, their own text withheld, and count "
+                      "the result. Prints the plan; spends only with --yes.")
+    one.add_argument("paper_ids", nargs="*", metavar="PAPER_ID",
+                     help="Library papers to write again. With none, lists which can be used. Free.")
+    one.add_argument("--sections", help="Section kinds to write, comma separated "
+                                        "(default: introduction,related_work)")
+    one.add_argument("--find", type=int, default=0, metavar="N",
+                     help="Search the public catalogues by each paper's title first and cite the first N "
+                          "usable papers from their abstracts. Free; only the title's words are sent.")
+    one.add_argument("--yes", action="store_true", help="Make the model calls the plan lists")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.add_argument("--provider", choices=providers, default=None)
+    one.add_argument("--model", default=None, help="Model override")
+    one.set_defaults(func=_cmd_bench)
 
     one = psub.add_parser("check", help="What could not be verified. Free: no model, no network.")
     one.add_argument("project_id")

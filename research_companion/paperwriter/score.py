@@ -23,8 +23,11 @@ MIN_WORDS_TO_CONTAIN = 4
 _BREAKS_RE = re.compile("[\u00ad\ufffe\uffff]")
 #: An entry whose "title" is really where it was published: the parser took
 #: the wrong part. Seen on real reference lists ("arXiv preprint arXiv:...").
+#: Also an entry that is only a serial number or a link ("ISSN 2835-8856.",
+#: "URL https://github.com/..."): seen on a real list, it names no paper.
 _VENUE_RE = re.compile(r"^(arxiv preprint|advances in neural|in proceedings|proceedings of|"
-                       r"journal of|transactions on|international conference on)\b")
+                       r"journal of|transactions on|international conference on|"
+                       r"issn|isbn|url|https?|doi)\b")
 
 
 def _fold(text: str) -> str:
@@ -86,9 +89,11 @@ def _same(a: str, b: str) -> bool:
     if a == b:
         return True
     short, long = sorted((a, b), key=len)
-    # A subtitle dropped by one side: the shorter title, if it is long
-    # enough to be distinctive, opens the longer one.
-    return len(short.split()) >= MIN_WORDS_TO_CONTAIN and long.startswith(short + " ")
+    # A subtitle dropped by one side, or a title read with its authors still
+    # in front ("Graves, A. Adaptive computation time for ..."): the shorter
+    # title, if it is long enough to be distinctive, is in the longer one as
+    # whole words. Both were seen on real reference lists.
+    return len(short.split()) >= MIN_WORDS_TO_CONTAIN and f" {short} " in f" {long} "
 
 
 def against(project: dict, paper_id: str) -> dict:
@@ -121,6 +126,8 @@ def against(project: dict, paper_id: str) -> dict:
     library = [_fold(p.title) for p in store.list_papers() if p.paper_id != paper_id]
     cited_here = [t for t in theirs if any(_same(t, m) for m in mine)]
     in_library = [t for t in theirs if any(_same(t, m) for m in library)]
+    in_use = [_fold(c["title"]) for c in literature.used(project)]
+    from_catalogue = [t for t in theirs if t not in in_library and any(_same(t, m) for m in in_use)]
     return {
         "checked": True, "paper_id": paper_id, "title": meta.title,
         "their_references": len(theirs), "their_entries_not_read": len(unparsed) + no_title,
@@ -128,6 +135,8 @@ def against(project: dict, paper_id: str) -> dict:
         # The writer cites from full text only what is in the library, so this
         # is the most of their list it could have cited that way.
         "their_references_in_library": len(in_library),
+        # Found in a catalogue and ticked: citable too, from the abstract only.
+        "their_references_in_use_from_catalogue": len(from_catalogue),
         "not_cited": [shown[t] for t in theirs if t not in cited_here],
         "cited_here_not_in_theirs": sum(1 for m in mine if not any(_same(t, m) for t in theirs)),
         "cites_the_paper_itself": any(_same(_fold(meta.title), m) for m in mine),

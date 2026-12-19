@@ -27,6 +27,12 @@ from research_companion.prompts import format_paper_revise_prompt, format_paper_
 from research_companion.qa import _verify_quote
 
 K_SOURCES = 8
+#: A related-work section is about many papers, so it is shown more passages.
+K_RELATED_WORK = 12
+#: Sections about the literature: each paper gives one passage before any
+#: paper gives a second. Seen on a real run: three of eight passages came
+#: from one paper, and a paper the author had put in use was never shown.
+SPREAD_KINDS = ("introduction", "related_work")
 MAX_SOURCE_CHARS = 2400
 MIN_QUOTE_WORDS = 5
 EARLIER_CHARS = 500
@@ -85,22 +91,25 @@ def earlier_draft_copies() -> list:
             and (p.paper_id in was_draft or _same_paper_title(p.title or "", draft.title or ""))]
 
 
-def citable_papers() -> list:
+def citable_papers(withheld: list[str] | None = None) -> list:
     """The library papers a section may cite.
 
     Left out: the draft, an earlier copy of the draft kept in the library
     under the same title, and a paper this writer handed to the Draft page.
     A paper should not cite the manuscript it is replacing, or itself.
+    Also left out: the papers in *withheld*, which a benchmark project names
+    so that the paper being written again is never shown to the writer.
     """
     draft_id = store.get_draft_paper_id()
-    copies = {p.paper_id for p in earlier_draft_copies()}
+    copies = {p.paper_id for p in earlier_draft_copies()} | set(withheld or [])
     return [p for p in store.list_papers()
             if p.paper_id != draft_id and p.paper_id not in copies
             and getattr(p, "parse_source", "") != HANDOFF_SOURCE]
 
 
 def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None = None,
-                     extra_units: list[dict] | None = None) -> list[dict]:
+                     extra_units: list[dict] | None = None,
+                     withheld: list[str] | None = None, spread: bool = False) -> list[dict]:
     """The *k* library passages closest to *query*.
 
     Each paper in *pinned* (chosen by the researcher for this section) gives
@@ -112,12 +121,15 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None
     papers the author chose from a catalogue search. They compete by rank
     with the library's passages and keep their ``basis`` ("abstract"), so a
     citation to one is never shown as resting on the paper's text.
+
+    With *spread*, every paper gives its best passage before any paper gives
+    a second one, so the passages cover as many papers as there is room for.
     """
     from research_companion.qa import build_section_index
     from research_companion.rank import tokenize
     from research_companion.retrieve import rank_units
 
-    ids = [p.paper_id for p in citable_papers()]
+    ids = [p.paper_id for p in citable_papers(withheld)]
     extra = list(extra_units or [])
     if not ids and not extra:
         return []
@@ -135,12 +147,17 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None
         if first is not None:
             chosen.append((first, True, best is not None))
             taken.add(id(first))
-    for hit in ranked:
-        if len(chosen) >= k:
-            break
-        if id(hit["unit"]) not in taken:
-            chosen.append((hit["unit"], False, True))
-            taken.add(id(hit["unit"]))
+    papers = {unit.get("paper_id") for unit, _, _ in chosen}
+    for first_of_each_paper in ((True, False) if spread else (False,)):
+        for hit in ranked:
+            if len(chosen) >= k:
+                break
+            unit = hit["unit"]
+            if id(unit) in taken or (first_of_each_paper and unit.get("paper_id") in papers):
+                continue
+            chosen.append((unit, False, True))
+            taken.add(id(unit))
+            papers.add(unit.get("paper_id"))
     sources = []
     for n, (unit, is_pinned, matched) in enumerate(chosen, start=1):
         text = unit.get("text") or ""
@@ -500,8 +517,11 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
     query = " ".join([project.get("title", ""), item.get("title", ""), *item.get("points", []),
                       project.get("idea", "")[:600]])
     from research_companion.paperwriter.literature import abstract_units
-    sources = retrieve_sources(query, k=k, pinned=item.get("papers") or [],
-                               extra_units=abstract_units(project))
+    kind = item.get("kind", "other")
+    sources = retrieve_sources(query, k=max(k, K_RELATED_WORK) if kind == "related_work" else k,
+                               pinned=item.get("papers") or [],
+                               extra_units=abstract_units(project),
+                               withheld=project.get("withheld") or [], spread=kind in SPREAD_KINDS)
     prompt = format_paper_section_prompt(
         title=project.get("title", ""), idea=project.get("idea", ""),
         section_title=item.get("title", ""), kind=item.get("kind", "other"),
