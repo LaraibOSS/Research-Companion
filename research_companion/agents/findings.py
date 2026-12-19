@@ -161,6 +161,11 @@ def _statsoundness(d: dict, _titles: dict) -> dict:
     if not total:
         notes.append("No statistics were found in a form the checker reads. This is not a "
                      "pass: nothing was recomputed.")
+    if isinstance(d.get("reporting"), dict):
+        from research_companion.statcheck.spread import note as spread_note
+        said = spread_note(d["reporting"])
+        if said:
+            notes.append(said)
     return {
         "counts": [{"label": "flip the significance decision",
                     "n": len(by["decision_inconsistent"])},
