@@ -549,3 +549,16 @@ def test_a_declarations_result_saved_before_anonymity_was_read_is_unchanged():
     assert [g["key"] for g in detail["groups"]] == ["missing_expected", "absent", "found"]
     assert headline("ethics", old) == (
         "1 declaration found. Expected but missing: conflict of interest.")
+
+
+def test_the_scouts_notes_say_how_the_list_was_made_and_what_is_missing():
+    data = {"count": 1, "found": 40, "papers": [{"title": "Looped Transformers", "year": 2023}],
+            "query": "a b", "queries": ["a b", "a", "b"], "searches_failed": 1,
+            "not_shown": 24, "ranked_by": "shared_terms"}
+    notes = lane_detail("priorart", _lane(data))["notes"]
+    assert ("They are listed by how much of the paper's own wording each title and abstract "
+            "shares. None was read.") in notes
+    assert "3 searches were run: a b; a; b" in notes
+    assert "1 of 3 searches did not answer, so their results are missing." in notes
+    assert "24 more results shared less of the paper's wording and are not listed." in notes
+    assert not any(n.startswith("Searched for:") for n in notes)

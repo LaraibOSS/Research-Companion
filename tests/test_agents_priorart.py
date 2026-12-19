@@ -61,3 +61,150 @@ async def test_priorart_stashes_full_papers_for_downstream():
     # itself and later work before handing the rest on.
     assert ctx.data["_priorart_papers"] == papers
     assert ctx.data["_priorart_papers"][0] is papers[0]
+
+
+# -- several short searches, limited to the paper's year, ranked by shared wording ------
+#
+# One long search of the title and three concepts, with no year limit, asked for
+# 15 results. On a real 2025 paper 13 of the 14 returned were published later and
+# were set aside, leaving 1 related paper; on two others, 0. What did come first
+# were general surveys, which share only the commonest words.
+
+def _found(title, abstract="", year=2020, arxiv_id=None):
+    return DiscoveredPaper(title=title, authors=["A"], year=year, citation_count=1,
+                           arxiv_id=arxiv_id, doi=None, s2_id=None, url="",
+                           abstract=abstract)
+
+
+def test_the_searches_are_the_title_and_then_each_main_concept():
+    from research_companion.agents.priorart import searches_for
+
+    got = searches_for("Looped Models at Scale",
+                       ["looped language model", "adaptive computation", "entropy", "fourth idea"])
+    assert got == ["Looped Models at Scale looped language model adaptive computation entropy",
+                   "Looped Models at Scale", "looped language model", "adaptive computation"]
+
+
+def test_a_search_is_not_sent_twice_and_a_one_word_concept_is_not_a_search():
+    from research_companion.agents.priorart import searches_for
+
+    assert searches_for("Looped Models", []) == ["Looped Models"]
+    assert searches_for("Looped Models", ["looped models", "depth"]) == [
+        "Looped Models looped models depth", "Looped Models"]
+    assert searches_for("", []) == []
+
+
+def test_a_result_that_touches_several_ideas_ranks_above_one_that_matches_a_single_concept():
+    from research_companion.agents.priorart import rank_by_shared_terms
+
+    survey = _found("A Survey of Large Language Models",
+                    "We survey language models and their training.")
+    one_concept = _found("Entropy-Regularized Objective for Graph Autoencoders",
+                         "An entropy-regularized objective for graphs.")
+    close = _found("Looped Transformers for Latent Reasoning",
+                   "A looped language model with adaptive computation reasons in latent space.")
+    filler = [_found(f"Language model study {i}", "A language model.") for i in range(4)]
+    ranked = rank_by_shared_terms(
+        [survey, one_concept, *filler, close],
+        "Scaling Latent Reasoning via Looped Language Models",
+        ["looped language model", "adaptive computation", "entropy-regularized objective"])
+    titles = [p.title for _s, p in ranked]
+    assert titles[0] == close.title
+    assert titles.index(one_concept.title) < titles.index(survey.title)
+    assert ranked[0][0] > ranked[1][0]
+
+
+def test_equal_scores_keep_the_order_the_catalogue_gave():
+    from research_companion.agents.priorart import rank_by_shared_terms
+
+    a, b = _found("Unrelated work one"), _found("Unrelated work two")
+    assert [p.title for _s, p in rank_by_shared_terms([a, b], "Looped models", [])] == [
+        a.title, b.title]
+    assert rank_by_shared_terms([], "Looped models", ["x y"]) == []
+
+
+@pytest.mark.asyncio
+async def test_results_of_all_searches_are_merged_ranked_and_cut_to_a_short_list():
+    from research_companion.agents.priorart import KEEP
+
+    store.PaperMetadata(paper_id="local:pa5", title="Looped Reasoning Models", authors=[],
+                        year=2025).save()
+    asked = []
+
+    def fake_search(query):
+        asked.append(query)
+        if query == "Looped Reasoning Models":
+            return [_found("Looped reasoning with shared weights", "looped reasoning models",
+                           arxiv_id="2401.00009"),
+                    _found("Later looped work", year=2026)]
+        if query == "adaptive depth":
+            # The first is the same paper the title search returned.
+            return [_found("Looped reasoning with shared weights", arxiv_id="2401.00009")] + [
+                _found(f"Adaptive depth study {i}", "adaptive depth") for i in range(20)]
+        return []
+
+    ctx = AgentContext(paper_id="local:pa5", bus=Bus(), data={})
+    ctx.data["_extraction"] = {"concepts": [{"name": "adaptive depth"}]}
+    ctx.data["_search"] = fake_search
+    result = await PriorArtAgent().run(ctx)
+
+    d = result.data
+    assert asked == d["queries"] == ["Looped Reasoning Models adaptive depth",
+                                     "Looped Reasoning Models", "adaptive depth"]
+    assert d["found"] == 22                    # 2 + 20, the repeat counted once
+    assert d["excluded_later"] == 1
+    assert d["count"] == KEEP and d["not_shown"] == 21 - KEEP
+    assert d["searches_failed"] == 0
+    assert d["papers"][0]["title"] == "Looped reasoning with shared weights"
+    assert len(ctx.data["_priorart_papers"]) == KEEP
+
+
+@pytest.mark.asyncio
+async def test_a_search_that_did_not_answer_is_counted_and_the_rest_are_used():
+    store.PaperMetadata(paper_id="local:pa6", title="Looped Reasoning Models", authors=[]).save()
+
+    def fake_search(query):
+        if query == "Looped Reasoning Models":
+            raise RuntimeError("429")
+        return [_found("Adaptive depth study", "adaptive depth")]
+
+    ctx = AgentContext(paper_id="local:pa6", bus=Bus(), data={})
+    ctx.data["_extraction"] = {"concepts": [{"name": "adaptive depth"}]}
+    ctx.data["_search"] = fake_search
+    result = await PriorArtAgent().run(ctx)
+    assert result.ok and result.data["count"] == 1
+    assert result.data["searches_failed"] == 1
+
+
+@pytest.mark.asyncio
+async def test_when_no_search_answers_the_agent_fails_and_reports_nothing_found_as_nothing():
+    store.PaperMetadata(paper_id="local:pa7", title="Looped Reasoning Models", authors=[]).save()
+
+    def fake_search(query):
+        raise RuntimeError("both catalogues are unavailable")
+
+    ctx = AgentContext(paper_id="local:pa7", bus=Bus(), data={})
+    ctx.data["_extraction"] = {"concepts": []}
+    ctx.data["_search"] = fake_search
+    with pytest.raises(RuntimeError, match="unavailable"):
+        await PriorArtAgent().run(ctx)
+    assert "_priorart_papers" not in ctx.data
+
+
+def test_the_catalogue_is_asked_only_for_work_up_to_the_papers_year(monkeypatch):
+    import asyncio
+
+    from research_companion import discover
+
+    store.PaperMetadata(paper_id="local:pa8", title="Looped Reasoning Models", authors=[],
+                        year=2023).save()
+    seen = []
+
+    def fake(query, *, limit=20, year_min=None, year_max=None, **_kw):
+        seen.append((limit, year_max))
+        return []
+
+    monkeypatch.setattr(discover, "search_topic_with_fallback", fake)
+    ctx = AgentContext(paper_id="local:pa8", bus=Bus(), data={"_extraction": {"concepts": []}})
+    asyncio.run(PriorArtAgent().run(ctx))
+    assert seen == [(25, 2023)]
