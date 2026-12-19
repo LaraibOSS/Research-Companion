@@ -89,6 +89,28 @@ export function betterValue(a, b) {
 let _el = null;
 let _pending = false;
 
+/**
+ * What a comparison could not know or would not claim, as plain sentences.
+ *
+ * notRead: one line per paper whose ideas were never extracted. Its columns
+ * are empty because nothing is known, which is not "shares nothing".
+ * similar: pairs of names that are nearly the same and were not merged.
+ *
+ * @param {{not_read?: Array, similar?: Array}} res
+ * @returns {{notRead: string[], similar: Array<{a: string, b: string}>, similarNote: string}}
+ */
+export function compareNotices(res) {
+  const notRead = ((res && res.not_read) || []).map((p) =>
+    `“${p.title || p.paper_id}” has not been read yet, so what it shares with the other paper is not known. `
+    + 'Library shows its progress and lets you retry.');
+  const similar = ((res && res.similar) || []).map((s) => ({ a: String(s.a), b: String(s.b) }));
+  const n = similar.length;
+  const similarNote = n === 0 ? ''
+    : `${n} pair${n === 1 ? '' : 's'} of names ${n === 1 ? 'is' : 'are'} nearly the same. `
+      + `${n === 1 ? 'It was' : 'They were'} not counted as shared: check whether ${n === 1 ? 'it means' : 'they mean'} the same thing.`;
+  return { notRead, similar, similarNote };
+}
+
 const KIND_ORDER = [
   ['concepts', 'concept'],
   ['methods',  'method'],
@@ -312,6 +334,16 @@ function _renderResult(res) {
     </div>
   `;
 
+  // (2b) What is not known, and what is only nearly the same.
+  const notices = compareNotices(res);
+  const notReadHtml = notices.notRead
+    .map((line) => `<div class="compare-notice" role="status">${escapeHtml(line)}</div>`).join('');
+  const similarHtml = notices.similar.length === 0 ? '' : `
+    <div class="compare-similar">
+      <div class="compare-similar-note muted">${escapeHtml(notices.similarNote)}</div>
+      ${notices.similar.map((s) => `<span class="compare-chip">${escapeHtml(s.a)} &harr; ${escapeHtml(s.b)}</span>`).join('')}
+    </div>`;
+
   // (3) Results table
   const rows = res.results || [];
   const tableHtml = rows.length === 0
@@ -354,7 +386,7 @@ function _renderResult(res) {
     </div>
   `;
 
-  resultEl.innerHTML = summaryHtml + columnsHtml + tableHtml + footerHtml;
+  resultEl.innerHTML = summaryHtml + notReadHtml + columnsHtml + similarHtml + tableHtml + footerHtml;
 
   const openBoth = resultEl.querySelector('#cmp-open-both');
   if (openBoth) {

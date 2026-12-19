@@ -1295,6 +1295,9 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     print()
     print(f"Paper A: {result['paper_a']['title']}")
     print(f"Paper B: {result['paper_b']['title']}")
+    for p in result["not_read"]:
+        # Its lists below are empty because nothing is known about it.
+        print(f"Not read yet: “{p['title'] or p['paper_id']}”. What it shares with the other paper is not known.")
     print()
 
     # Three-column summary
@@ -1314,6 +1317,12 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         print(f"  • {ent} (dataset)")
     if shared_count == 0:
         print("  (none)")
+
+    if result["similar"]:
+        print()
+        print(f"Nearly the same name ({len(result['similar'])}), not counted as shared; check whether they mean the same thing:")
+        for s in result["similar"]:
+            print(f"  • {s['a']} / {s['b']}")
 
     print()
     print(f"Only in Paper A ({only_a_count}):")

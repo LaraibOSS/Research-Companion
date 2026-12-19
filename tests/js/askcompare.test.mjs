@@ -18,7 +18,7 @@ const jsRoot = path.join(repoRoot, 'research_companion', 'lab', 'static', 'js');
 const { renderAnswerHtml } = await import(
   pathToFileURL(path.join(jsRoot, 'views', 'ask.js')).href
 );
-const { resolvePaperInput, betterValue } = await import(
+const { resolvePaperInput, betterValue, compareNotices } = await import(
   pathToFileURL(path.join(jsRoot, 'views', 'compare.js')).href
 );
 
@@ -194,4 +194,33 @@ test('betterValue accepts numeric inputs', () => {
   assert.equal(betterValue(2, 1), 'a');
   assert.equal(betterValue(1, 2), 'b');
   assert.equal(betterValue(2, 2), null);
+});
+
+// ---------------------------------------------------------------------------
+// compareNotices — what a comparison does not know, and what is only similar
+// ---------------------------------------------------------------------------
+
+test('compareNotices: a paper that was not read is named, with what that means', () => {
+  const n = compareNotices({ not_read: [{ paper_id: 'arxiv:1', title: 'Paper B' }], similar: [] });
+  assert.deepEqual(n.notRead, [
+    '“Paper B” has not been read yet, so what it shares with the other paper is not known. '
+    + 'Library shows its progress and lets you retry.']);
+  assert.equal(n.similarNote, '');
+  // No title: the id is better than an empty pair of quotes.
+  assert.match(compareNotices({ not_read: [{ paper_id: 'arxiv:1' }] }).notRead[0], /^“arxiv:1”/);
+});
+
+test('compareNotices: nearly-same names say they were not counted as shared', () => {
+  const one = compareNotices({ similar: [{ kind: 'concepts', a: 'adaptive compute', b: 'adaptive computation' }] });
+  assert.deepEqual(one.similar, [{ a: 'adaptive compute', b: 'adaptive computation' }]);
+  assert.equal(one.similarNote,
+    '1 pair of names is nearly the same. It was not counted as shared: check whether it means the same thing.');
+  const two = compareNotices({ similar: [{ a: 'a b', b: 'a c' }, { a: 'd e', b: 'd f' }] });
+  assert.equal(two.similarNote,
+    '2 pairs of names are nearly the same. They were not counted as shared: check whether they mean the same thing.');
+});
+
+test('compareNotices: an older answer without the new fields gives nothing to show', () => {
+  assert.deepEqual(compareNotices({}), { notRead: [], similar: [], similarNote: '' });
+  assert.deepEqual(compareNotices(null), { notRead: [], similar: [], similarNote: '' });
 });

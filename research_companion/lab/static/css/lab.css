@@ -2787,6 +2787,23 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 
 .compare-no-results { padding: 12px 0; }
 
+/* A paper that was not read: its empty columns mean "not known". */
+.compare-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-warn, var(--color-border));
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+}
+/* Names that are nearly the same, listed apart from what is shared. */
+.compare-similar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.compare-similar-note { flex-basis: 100%; }
+
 .compare-footer {
   padding-top: 8px;
   border-top: 1px solid var(--color-border);

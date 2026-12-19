@@ -4396,3 +4396,14 @@ def test_paper_view_uses_button_classes_the_stylesheet_defines():
     assert used, "the Paper page has buttons"
     missing = sorted(c for c in used if not re.search(rf"\.{c}\b[^{{]*\{{", css))
     assert not missing, f"button classes with no style: {missing}"
+
+
+def test_compare_shows_what_is_not_known_and_what_is_only_similar():
+    """A paper that was never read showed "Shared (0) none", the same as two
+    papers that share nothing. Nearly-same names were not shown at all."""
+    src = (STATIC_DIR / "js" / "views" / "compare.js").read_text(encoding="utf-8")
+    assert "summaryHtml + notReadHtml + columnsHtml + similarHtml" in src
+    # Titles and idea names come from PDFs: every one is escaped.
+    assert '${escapeHtml(line)}' in src
+    assert '${escapeHtml(s.a)} &harr; ${escapeHtml(s.b)}' in src
+    assert "${escapeHtml(notices.similarNote)}" in src
