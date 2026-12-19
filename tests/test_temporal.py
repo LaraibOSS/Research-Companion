@@ -377,3 +377,79 @@ def test_appearances_sorted_ascending_by_year_then_paper_id():
     assert apps[0]["paper_id"] == "a_paper_2020"
     assert apps[1]["paper_id"] == "z_paper_2020"
     assert apps[2]["paper_id"] == "m_paper_2021"
+
+
+# ---------------------------------------------------------------------------
+# One row per idea
+#
+# The graph keeps a concept and a method apart under one name. On a timeline
+# they are one idea: split, an idea used in 2016 and again in 2025 was two rows
+# of one dot each and the line between them was never drawn. On a real library
+# of 16 papers 18 of 135 rows were such halves.
+# ---------------------------------------------------------------------------
+
+def _two_kinds_graph() -> tuple[nx.Graph, list[_Meta]]:
+    G = nx.Graph()
+    _paper_node(G, "p2016", 2016)
+    _paper_node(G, "p2025", 2025)
+    _entity_node(G, "concept:act", "concept", "adaptive computation time")
+    _entity_node(G, "method:act", "method", "adaptive computation time (ACT)")
+    _entity_node(G, "concept:other", "concept", "halting unit")
+    _contains(G, "p2016", "concept:act")
+    _contains(G, "p2025", "method:act")
+    _contains(G, "p2016", "concept:other")
+    return G, [_Meta("p2016", 2016), _Meta("p2025", 2025)]
+
+
+def test_one_idea_given_two_kinds_is_one_row_with_both_papers():
+    G, papers = _two_kinds_graph()
+    tracks = build_timeline(graph=G, papers=papers)["tracks"]
+    assert [t["label"] for t in tracks] == ["adaptive computation time (ACT)", "halting unit"]
+    act = tracks[0]
+    assert act["kind"] == "method"                  # the more specific kind
+    assert act["also_kinds"] == ["concept"]
+    assert act["appearances"] == [{"paper_id": "p2016", "year": 2016},
+                                  {"paper_id": "p2025", "year": 2025}]
+    assert act["first_seen"] == 2016 and act["introduced_by"] == "p2016"
+    assert tracks[1]["also_kinds"] == []
+
+
+def test_one_paper_listing_an_idea_under_two_kinds_counts_once():
+    G = nx.Graph()
+    _paper_node(G, "p1", 2023)
+    _entity_node(G, "concept:c", "concept", "cotformer")
+    _entity_node(G, "method:c", "method", "CoTFormer")
+    _contains(G, "p1", "concept:c")
+    _contains(G, "p1", "method:c")
+    tracks = build_timeline(graph=G, papers=[_Meta("p1", 2023)])["tracks"]
+    assert len(tracks) == 1
+    assert tracks[0]["appearances"] == [{"paper_id": "p1", "year": 2023}]
+    assert tracks[0]["kind"] == "method" and tracks[0]["also_kinds"] == ["concept"]
+
+
+def test_a_dataset_outranks_a_method_and_a_concept():
+    G = nx.Graph()
+    _paper_node(G, "p1", 2018)
+    for kind in ("concept", "method", "dataset"):
+        _entity_node(G, f"{kind}:arc", kind, "arc corpus")
+        _contains(G, "p1", f"{kind}:arc")
+    tracks = build_timeline(graph=G, papers=[_Meta("p1", 2018)])["tracks"]
+    assert [(t["kind"], t["also_kinds"]) for t in tracks] == [("dataset", ["concept", "method"])]
+
+
+def test_merging_is_counted_before_min_appearances_is_applied():
+    # Each half has one paper; together the idea has two.
+    G, papers = _two_kinds_graph()
+    tracks = build_timeline(graph=G, papers=papers, min_appearances=2)["tracks"]
+    assert [t["label"] for t in tracks] == ["adaptive computation time (ACT)"]
+
+
+def test_different_ideas_are_never_folded_together():
+    G = nx.Graph()
+    _paper_node(G, "p1", 2020)
+    _entity_node(G, "concept:a", "concept", "looped transformer")
+    _entity_node(G, "method:b", "method", "universal transformer")
+    _contains(G, "p1", "concept:a")
+    _contains(G, "p1", "method:b")
+    tracks = build_timeline(graph=G, papers=[_Meta("p1", 2020)])["tracks"]
+    assert len(tracks) == 2 and all(t["also_kinds"] == [] for t in tracks)

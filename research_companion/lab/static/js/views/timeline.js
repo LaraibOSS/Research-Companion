@@ -440,7 +440,11 @@ function _buildCanvasHtml(layout, titleMap, gapIndex) {
   // Gap label
   labels += `<div class="tl-lane-label tl-gap-lane-label" style="top:${labelTop(layout.gapLane.y)}px">Gaps</div>`;
   for (const lane of layout.lanes) {
-    labels += `<div class="tl-lane-label" data-kind="${escapeHtml(lane.kind)}" style="top:${labelTop(lane.y)}px">${escapeHtml(lane.label)}</div>`;
+    // One row per idea: say so when papers disagreed on what kind of thing it is.
+    const also = (lane.alsoKinds || []).length
+      ? ` title="${escapeHtml(`Shown as a ${lane.kind}. Also given as a ${lane.alsoKinds.join(' and a ')} in your papers; both are on this row.`)}"`
+      : '';
+    labels += `<div class="tl-lane-label" data-kind="${escapeHtml(lane.kind)}"${also} style="top:${labelTop(lane.y)}px">${escapeHtml(lane.label)}</div>`;
   }
   // Density-row label (the per-year paper counts sit below the last lane).
   const densityRowTop = OPTS.laneHeight + layout.lanes.length * OPTS.laneHeight;

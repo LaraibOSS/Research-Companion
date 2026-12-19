@@ -13,6 +13,48 @@ from typing import Any
 
 _ENTITY_KINDS: frozenset[str] = frozenset({"concept", "method", "dataset"})
 
+#: When papers disagree on what an idea is, the row takes the more specific kind.
+_KIND_RANK: dict[str, int] = {"dataset": 2, "method": 1, "concept": 0}
+
+
+def _one_row_per_idea(appearances: dict[str, list[tuple[str, int]]],
+                      kinds: dict[str, str], labels: dict[str, str]) -> dict[str, list[str]]:
+    """Fold the rows that are one idea under two kinds into a single row.
+
+    The graph keeps a concept and a method apart even under one name, because
+    they are different things to link. On a timeline they are one idea: one
+    paper calling "adaptive computation time" a concept in 2016 and another
+    calling it a method in 2025 drew two rows of one dot each, and the line
+    that shows an idea being used again was never drawn. On a real library of
+    16 papers 18 of 135 rows were such halves.
+
+    Names are matched by the graph's own rule (``graph.entity_key``), so
+    "adaptive computation time (ACT)" and "adaptive computation time" are one.
+    *appearances* is changed in place; returns, for each row kept, the other
+    kinds it was also given.
+    """
+    try:
+        from research_companion.graph import entity_key
+    except Exception:  # noqa: BLE001 - the timeline is still right, only less merged
+        return {}
+    groups: dict[str, list[str]] = {}
+    for node_id in appearances:
+        key = entity_key(kinds[node_id], labels[node_id])[0]
+        if key:
+            groups.setdefault(key, []).append(node_id)
+    also: dict[str, list[str]] = {}
+    for ids in groups.values():
+        if len(ids) < 2:
+            continue
+        keep = max(ids, key=lambda n: (_KIND_RANK.get(kinds[n], 0), len(appearances[n]),
+                                       labels[n], str(n)))
+        for other in ids:
+            if other is keep:
+                continue
+            appearances[keep].extend(appearances.pop(other))
+        also[keep] = sorted({kinds[n] for n in ids} - {kinds[keep]})
+    return also
+
 
 def build_timeline(
     *,
@@ -54,6 +96,7 @@ def build_timeline(
                     "first_seen": int,
                     "introduced_by": str,      # paper_id
                     "appearances": [{"paper_id": str, "year": int}, ...]  # asc (year, paper_id)
+                    "also_kinds": [str, ...],  # other kinds this idea was also given
                 },
                 ...
             ],
@@ -158,6 +201,8 @@ def build_timeline(
         year = paper_year[paper_id]
         entity_appearances[entity_id].append((paper_id, year))
 
+    also_kinds = _one_row_per_idea(entity_appearances, entity_kind, entity_label)
+
     # ------------------------------------------------------------------ #
     # 5. Build tracks                                                      #
     # ------------------------------------------------------------------ #
@@ -200,6 +245,8 @@ def build_timeline(
             "first_seen": first_seen_year,
             "introduced_by": introduced_by,
             "appearances": appearances_list,
+            # Other kinds a paper gave this same idea; empty for most rows.
+            "also_kinds": also_kinds.get(node_id, []),
         })
 
     # ------------------------------------------------------------------ #
