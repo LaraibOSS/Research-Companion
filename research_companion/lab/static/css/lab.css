@@ -260,7 +260,9 @@ html, body {
  * --------------------------------------------------------------------------- */
 .app {
   display: grid;
-  grid-template-columns: var(--nav-width) 1fr;
+  /* minmax(0, ...): a bare 1fr never gets narrower than its content, so in a
+   * narrow window the page kept its width and was cut off at the edge. */
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) 1fr;
   height: 100vh;
   overflow: hidden;
@@ -430,12 +432,21 @@ html, body {
   z-index: 50;
 }
 
+/* The name gives way first: in a window about 700px wide it kept its full
+ * width and pushed "Add papers" off the right edge, where nothing scrolls. */
 .topbar-title {
   font-size: 16px;
   font-weight: 600;
   color: var(--color-fg);
-  flex-shrink: 0;
+  flex-shrink: 4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.topbar > .btn,
+.topbar > .bell-btn,
+.topbar > .conn-pill { flex-shrink: 0; }
 
 .topbar-spacer { flex: 1; }
 
@@ -598,6 +609,8 @@ html, body {
 
 .library-add-row {
   display: flex;
+  /* Wraps: in a narrow window the last controls ran off the edge instead. */
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -5941,6 +5954,16 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
  * (bannerStack.js), so the single-banner rules above are the only layout.
  * The button says how many other notices are waiting and steps to the next.
  * --------------------------------------------------------------------------- */
+/* The message gives way, never the controls after it: "1 more notice" was
+ * cut off in a narrow window, taking the second notice with it. */
+#citations-banner > span:first-child,
+#metadata-banner > span:first-child,
+#no-key-banner > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .banner-more {
   flex: 0 0 auto;
   margin-left: 12px;

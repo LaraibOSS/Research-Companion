@@ -4514,3 +4514,44 @@ def test_a_link_styled_as_a_button_does_not_keep_the_browsers_link_colour():
     assert 'class="btn btn-secondary" id="welcome-later"' in src
     css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
     assert "\na.btn { text-decoration: none; }" in css
+
+
+# -- narrow windows: the page gives way instead of being cut off ----------------------
+
+def test_the_main_column_can_get_narrower_than_its_content():
+    """A bare ``1fr`` column is never narrower than what is in it, so in a
+    window about 700px wide the page kept its width and was cut off at the
+    edge: "Add papers" and "1 more notice" were out of reach on every page."""
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: var(--nav-width) minmax(0, 1fr);" in css
+    assert "grid-template-columns: var(--nav-width) 1fr;" not in css
+
+
+def test_the_product_name_gives_way_before_the_top_bar_controls():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    title = re.search(r"\n\.topbar-title \{(.*?)\n\}", css, re.S).group(1)
+    assert "flex-shrink: 0" not in title
+    for needle in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis",
+                   "white-space: nowrap"):
+        assert needle in title, needle
+    assert re.search(r"\.topbar > \.btn,\s*\.topbar > \.bell-btn,\s*"
+                     r"\.topbar > \.conn-pill \{ flex-shrink: 0; \}", css)
+
+
+def test_a_banners_message_gives_way_before_its_controls():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    rule = re.search(r"#citations-banner > span:first-child,\s*"
+                     r"#metadata-banner > span:first-child,\s*"
+                     r"#no-key-banner > span:first-child \{(.*?)\}", css, re.S).group(1)
+    assert "min-width: 0" in rule and "text-overflow: ellipsis" in rule
+
+
+def test_the_library_toolbar_wraps():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "flex-wrap: wrap" in re.search(r"\n\.library-add-row \{(.*?)\n\}", css, re.S).group(1)
