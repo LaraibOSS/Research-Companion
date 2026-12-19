@@ -4500,3 +4500,17 @@ def test_strength_and_stance_colours_come_from_the_stylesheet_not_a_fixed_hex():
             assert fixed not in src, f"{rel} still fixes {fixed}"
     fmt = (STATIC_DIR / "js" / "format.js").read_text(encoding="utf-8")
     assert "strong:     'var(--strength-strong)'" in fmt
+
+
+def test_a_link_styled_as_a_button_does_not_keep_the_browsers_link_colour():
+    """ "Try the free agents" in the set-up dialog was ``<a class="btn">`` with no
+    variant: the browser's own link blue, 1.8:1 on the dark panel, next to a
+    "Maybe later" button in the browser's own white."""
+    import re
+
+    src = (STATIC_DIR / "js" / "components" / "welcomeDialog.js").read_text(encoding="utf-8")
+    assert not re.search(r'class="btn"', src), "a button in the dialog has no variant"
+    assert 'class="btn btn-secondary" id="welcome-agents"' in src
+    assert 'class="btn btn-secondary" id="welcome-later"' in src
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "\na.btn { text-decoration: none; }" in css
