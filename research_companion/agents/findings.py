@@ -463,8 +463,20 @@ def _priorart(d: dict, _titles: dict) -> dict:
         notes.append(_NOT_CHECKED_FOR_RELEVANCE)
     else:
         notes.append("The search returned nothing, which does not show there is no related work.")
-    if d.get("query"):
+    if rows and d.get("ranked_by") == "shared_terms":
+        notes.append("They are listed by how much of the paper's own wording each title and "
+                     "abstract shares. None was read.")
+    queries = [str(q) for q in d.get("queries") or [] if q]
+    if len(queries) > 1:
+        notes.append(f"{len(queries)} searches were run: " + "; ".join(queries))
+    elif d.get("query"):
         notes.append(f"Searched for: {d['query']}")
+    if _n(d.get("searches_failed")):
+        notes.append(f"{_n(d.get('searches_failed'))} of {len(queries)} searches did not answer, "
+                     "so their results are missing.")
+    if _n(d.get("not_shown")):
+        notes.append(f"{_n(d.get('not_shown'))} more results shared less of the paper's wording "
+                     "and are not listed.")
     if _n(d.get("excluded_self")):
         notes.append("The paper itself was among the results and was left out.")
     if _n(d.get("excluded_later")):
