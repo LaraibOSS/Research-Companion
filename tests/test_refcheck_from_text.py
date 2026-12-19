@@ -561,3 +561,54 @@ def test_a_table_caption_after_the_references_ends_them():
             "|---|---|---|---|\n")
     refs, unparsed = references_from_text(text)
     assert len(refs) == 2 and unparsed == []
+
+
+# A review copy prints a line number in the margin of every line. Where the
+# reference list ends before the page does, the numbers of the empty lines
+# are all that is left: "843", "844", "845", ... Each was counted as an entry
+# that could not be read: 55 of them on a real draft, next to 34 references.
+def test_margin_line_numbers_are_not_counted_as_unread_entries():
+    numbers = "\n\n".join(str(n) for n in range(843, 853))
+    text = ("References\n\n"
+            "- A. Graves. 2016. Adaptive computation time for recurrent neural networks.\n"
+            "- S. Bai, J. Z. Kolter, and V. Koltun. 2019. Deep equilibrium models.\n"
+            "- A. Banino, J. Balaguer, and C. Blundell. 2021. PonderNet: Learning to ponder.\n\n"
+            + numbers + "\n")
+    refs, unparsed = references_from_text(text)
+    assert len(refs) == 3
+    assert unparsed == []
+
+
+def test_a_lone_number_or_a_run_that_does_not_count_up_is_still_reported():
+    # Not a margin: these may be page numbers that swallowed part of an entry.
+    text = ("References\n\n"
+            "Smith, A. (2023). A real reference title here. NeurIPS.\n\n12\n\n"
+            "Jones, B. (2022). Another real reference title. ICML.\n\n14\n\n"
+            "Brown, C. (2021). A third real reference title. ACL.\n\n19\n")
+    refs, unparsed = references_from_text(text)
+    assert len(refs) == 3
+    assert unparsed == ["12", "14", "19"]
+
+
+def test_two_numbers_in_a_row_are_not_yet_a_margin():
+    text = ("References\n\n"
+            "Smith, A. (2023). A real reference title here. NeurIPS.\n\n12\n\n13\n")
+    _, unparsed = references_from_text(text)
+    assert unparsed == ["12", "13"]
+
+
+# A PDF marks a word hyphenated across a line with an invisible character.
+# Left in the entry, the title was sent to the catalogues with the mark in the
+# middle of a word, and a real paper came back not found.
+def test_a_word_broken_across_a_line_is_one_word_again():
+    text = ("References\n\n"
+            "Bai, S., Kolter, J. Z., and Koltun, V. Deep equilibrium mod\ufffe\n"
+            "els. Advances in neural information processing systems, 32, 2019.\n\n"
+            "Bai, S., Koltun, V., and Kolter, J. Z. Stabilizing equilib\u00adrium models by "
+            "jacobian regularization. arXiv preprint arXiv:2106.14342, 2021.\n\n"
+            "Graves, A. Adaptive computation time for recurrent neural networks. 2016.\n")
+    refs, _ = references_from_text(text)
+    assert len(refs) == 3
+    assert "Deep equilibrium models." in refs[0].raw
+    assert "Stabilizing equilibrium models" in refs[1].raw
+    assert not any(mark in r.raw for r in refs for mark in "\u00ad\ufffe\uffff")
