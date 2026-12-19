@@ -1771,9 +1771,14 @@ def _cmd_check_stats(args: argparse.Namespace) -> int:
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0
 
+    from research_companion.statcheck.spread import note as spread_note
+
+    spread = spread_note(report["reporting"])
     findings = report["findings"]
     if not findings:
         print("research-companion: no parseable statistics found (nothing to check).")
+        if spread:
+            print(spread)
         return 0
 
     for f in findings:
@@ -1783,6 +1788,8 @@ def _cmd_check_stats(args: argparse.Namespace) -> int:
         else:
             print(f"{sym} [{f['status']}] {f['raw']}  (recomputed p~{f['recomputed_p']})")
     print(f"\nSummary: {report['summary']['text']}")
+    if spread:
+        print(spread)
     return 0
 
 

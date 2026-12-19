@@ -164,8 +164,15 @@ def check_stats(fulltext: str) -> dict:
 
     Returns a JSON-safe dict:
       {findings: [...], summary: {n_tests, n_inconsistent, n_decision_inconsistent,
-       n_impossible_means, n_means, text}}
+       n_impossible_means, n_means, text},
+       reporting: {result_numbers, percentages, decimals, signs, signs_found, ...}}
+
+    ``reporting`` counts the result numbers and the signs of spread beside
+    them (see ``spread.py``). It is a count, not a finding: it changes none
+    of the numbers in ``summary``.
     """
+    from research_companion.statcheck.spread import reporting
+
     text = fulltext or ""
     findings = [_classify(t) for t in extract_stat_tests(text)]
     grim_findings = [_grim_finding(m) for m in extract_means(text)]
@@ -198,4 +205,5 @@ def check_stats(fulltext: str) -> dict:
             "n_impossible_means": n_impossible,
             "text": text_summary,
         },
+        "reporting": reporting(text),
     }
