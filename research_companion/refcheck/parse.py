@@ -79,6 +79,26 @@ _VENUE_DEBRIS_RE = re.compile(r"\d{4}|\d+\(\d+\)|:\d+")
 _AUTHOR_MARK_RE = re.compile(r"\bet\s+al\b|(?:^|\s)[A-Z]\.(?:-[A-Z]\.)?(?=\s|$)")
 
 
+#: One author written surname first: "Alon, U.", "Van Durme, B.", "Ba, J. L.",
+#: "Sohn, J.-Y.".
+_SURNAME_FIRST = (r"(?:[^\W\d_][\w'’\-]*\s+){0,2}[^\W\d_][\w'’\-]*,\s+"
+                  r"[^\W\d_]\.(?:[ \-]?[^\W\d_]\.){0,3}")
+
+#: A whole author list written that way, at the start of an entry. It ends in
+#: an initial, and an initial's full stop does not end a part of an entry, so
+#: the title that follows stays glued to the names.
+_SURNAME_FIRST_RUN_RE = re.compile(
+    rf"^\s*{_SURNAME_FIRST}(?:(?:,\s+(?:(?:and|&)\s+)?|\s+(?:and|&)\s+){_SURNAME_FIRST})*"
+    r"(?:,?\s+et\s+al\.?)?\s+(?=\S)")
+
+
+#: A part of an entry that is a link or a preprint line, never a title.
+_LINK_PART_RE = re.compile(r"^(?:url\b|doi\b|arxiv\s+preprint\b)|https?:\s?//|\bwww\.", re.IGNORECASE)
+
+#: A year left on the end of a title by "Title, 2014. URL ...".
+_YEAR_TAIL_RE = re.compile(r",\s*(?:19|20)\d{2}[a-z]?$")
+
+
 def probable_title(raw: str) -> str:
     """The title inside a freeform bibliography entry, for catalogue lookup.
 
@@ -93,10 +113,22 @@ def probable_title(raw: str) -> str:
     string when there is nothing to split, so a bare title still works.
     """
     raw = (raw or "").strip()
-    segments = [s.strip() for s in _SEGMENT_END_RE.split(raw)
+    # "Alon, U. and Yahav, E. On the bottleneck of ... implications. arXiv
+    # preprint ..., 2020." The names end in an initial, so names and title
+    # were one part; it scored as an author list and the venue was picked.
+    # On 16 real papers this left 96 of 858 entries with a venue for a title.
+    authors = _SURNAME_FIRST_RUN_RE.match(raw)
+    rest = raw[authors.end():] if authors else raw
+    # A list that is cut short, or is all there is, leaves no title to find.
+    if authors and (len(rest.strip()) < 10 or re.match(r"(?:and|&|et\s+al)\b", rest)):
+        authors, rest = None, raw
+    segments = [s.strip() for s in _SEGMENT_END_RE.split(rest)
                 if len(s.strip()) >= 10]
     if len(segments) < 2:
-        return raw
+        if not authors:
+            return raw
+        # What is left is the title, with or without a short year or venue.
+        return (segments[0] if segments else rest).strip().rstrip(".").strip()
 
     def score(index: int, segment: str) -> float:
         words = segment.split()
@@ -115,14 +147,19 @@ def probable_title(raw: str) -> str:
         listy = min(1.0, 2.0 * segment.count(",") / len(words))
         # With nothing else to go on, names come first: when the opening
         # segment has no lowercase word it is the authors, not the title.
-        opening_names = 0.5 if index == 0 and lower_ratio == 0 else 0.0
+        # Not when the names were already found and taken off the front.
+        opening_names = 0.5 if index == 0 and lower_ratio == 0 and not authors else 0.0
         # "P. Clark et al" has one name-shaped word in four, so it scored the
         # same as a title in title case and, being first, won the tie.
         author_marks = 1.0 if _AUTHOR_MARK_RE.search(segment) else 0.0
-        return lower_ratio - namey_ratio - debris - listy - opening_names - author_marks
+        # "Title, 2014. URL https://..." The year counted against the title
+        # as venue debris, and the link, being all lowercase, was picked.
+        link = 2.0 if _LINK_PART_RE.search(segment) else 0.0
+        return (lower_ratio - namey_ratio - debris - listy - opening_names
+                - author_marks - link)
 
     scored = [(score(i, s), -i, s) for i, s in enumerate(segments)]
-    return _without_venue_tail(max(scored)[2])
+    return _YEAR_TAIL_RE.sub("", _without_venue_tail(max(scored)[2]))
 
 
 #: A title that ends in "?" and is followed, in the same segment, by a short
@@ -421,6 +458,43 @@ def _split_unnumbered_block(block: str) -> list[str]:
     return merged
 
 
+#: The mark a PDF leaves where a word was hyphenated across a line
+#: ("mod\ufffeels", or "mod\ufffe els" once the lines are joined). The word
+#: is one word, so the mark and the gap go, rather than becoming a space.
+_BROKEN_WORD_RE = re.compile("(?<=\\w)[\u00ad\ufffe\uffff]\\s*(?=\\w)")
+_BREAK_MARK_RE = re.compile("[\u00ad\ufffe\uffff]")
+
+
+#: This many bare numbers in a row, each one more than the last, are the
+#: line numbers a review copy prints in its margin.
+MIN_LINE_NUMBER_RUN = 3
+
+
+def _without_line_numbers(lines: list[str]) -> list[str]:
+    """Drop the margin line numbers of a review copy ("843", "844", "845", ...).
+
+    A lone number between entries may be a page number that swallowed part of
+    an entry, so it stays and is counted as not read. A run that counts up by
+    one is the margin of a line-numbered submission and holds no reference:
+    on a real draft 55 such lines were reported as 55 entries not read, next
+    to 34 that were.
+    """
+    numbered = [(i, int(ln)) for i, ln in enumerate(lines) if re.fullmatch(r"\s*\d{1,5}\s*", ln)]
+    drop: set[int] = set()
+    run: list[int] = []
+    for k, (i, n) in enumerate(numbered):
+        between = lines[numbered[k - 1][0] + 1:i] if k else []
+        if run and n == numbered[k - 1][1] + 1 and not any(b.strip() for b in between):
+            run.append(i)
+        else:
+            if len(run) >= MIN_LINE_NUMBER_RUN:
+                drop.update(run)
+            run = [i]
+    if len(run) >= MIN_LINE_NUMBER_RUN:
+        drop.update(run)
+    return [ln for i, ln in enumerate(lines) if i not in drop]
+
+
 def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     """Split a bibliography into entries.
 
@@ -437,7 +511,8 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     if not section:
         return [], []
 
-    lines = section.splitlines()
+    lines = _without_line_numbers(section.splitlines())
+    section = "\n".join(lines)
     if any(_ENTRY_MARKER_RE.match(ln) for ln in lines):
         blocks, current, strays = [], [], []
         for ln in lines:
@@ -467,6 +542,10 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     entries, unparsed = [], []
     for b in blocks:
         b = " ".join(b.split())
+        # Left in, the title goes to the catalogues as "Deep equilibrium
+        # mod\ufffeels" and a real paper comes back not found: 225 of 858
+        # entries in 16 real papers carried one.
+        b = _BREAK_MARK_RE.sub("", _BROKEN_WORD_RE.sub("", b))
         if not b:
             continue
         (entries if len(b) >= MIN_ENTRY_CHARS else unparsed).append(b)
