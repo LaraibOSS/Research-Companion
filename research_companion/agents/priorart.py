@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 
 from research_companion.agents import events
@@ -51,6 +52,79 @@ def split_prior_art(found: list, *, title: str, paper_id: str, year: int | None)
     return kept, n_self, n_later
 
 
+#: How many related papers are handed on, and how many each search asks for.
+KEEP = 15
+PER_SEARCH = 25
+#: The title with the main concepts, the title alone, then each main concept.
+MAX_CONCEPT_SEARCHES = 2
+
+
+def searches_for(title: str, concepts: list[str]) -> list[str]:
+    """The searches to run for a paper, most specific first, without repeats.
+
+    One long search of the title and three concepts returned what matched the
+    commonest words: general surveys came first. A short search on one of
+    the paper's own ideas finds the work on that idea.
+    """
+    named = [c.strip() for c in concepts if c and c.strip()]
+    wanted = [" ".join([title] + named[:3]).strip(), title.strip()]
+    wanted += [c for c in named[:MAX_CONCEPT_SEARCHES] if len(c.split()) >= 2]
+    out, seen = [], set()
+    for q in wanted:
+        if q and _title_key(q) and _title_key(q) not in seen:
+            seen.add(_title_key(q))
+            out.append(q)
+    return out
+
+
+def _words(text: str) -> set[str]:
+    from research_companion.rank import STOPWORDS
+
+    return {w for w in re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).split()
+            if len(w) >= 3 and w not in STOPWORDS}
+
+
+#: The title says what the paper is about; one concept is one idea in it.
+TITLE_WEIGHT = 2.0
+
+
+def rank_by_shared_terms(papers: list, title: str, concepts: list[str]) -> list[tuple[float, object]]:
+    """Order search results by how much of the paper's own wording they share.
+
+    The paper is its title and its main concepts, each taken as one idea. A
+    result scores, for each idea, the share of that idea's words found in its
+    title and abstract, and the ideas are averaged with the title counted
+    twice. So a result that shares every word of one concept and nothing
+    else ("entropy-regularized" work on graphs, for a paper on looped language
+    models) ranks below one that touches several of the paper's ideas.
+
+    A word counts for less the more of the results it is in: "language" and
+    "model" are in nearly all of them and say nothing, "looped" is in a few
+    and says a lot. Equal scores keep the order the catalogue gave. No result
+    is read and no model is asked.
+    """
+    have = [_words(f"{getattr(p, 'title', '')} {getattr(p, 'abstract', '') or ''}") for p in papers]
+    ideas = [(TITLE_WEIGHT, _words(title))] + [(1.0, _words(c)) for c in concepts]
+    ideas = [(w, words) for w, words in ideas if words]
+    n = len(papers)
+    every = set().union(*(words for _w, words in ideas)) if ideas else set()
+    rarity = {t: math.log((n + 1) / (sum(1 for h in have if t in h) + 1)) + 0.1 for t in every}
+    whole = sum(w for w, _words_ in ideas)
+    scored = []
+    for i, (p, h) in enumerate(zip(papers, have, strict=True)):
+        score = 0.0
+        for w, words in ideas:
+            score += w * sum(rarity[t] for t in words if t in h) / sum(rarity[t] for t in words)
+        scored.append((round(score / whole, 3) if whole else 0.0, -i, p))
+    scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
+    return [(s, p) for s, _i, p in scored]
+
+
+def _same_paper_key(p) -> str:
+    return _arxiv_key(getattr(p, "arxiv_id", None)) or (getattr(p, "doi", None) or "").lower() \
+        or _title_key(getattr(p, "title", ""))
+
+
 class PriorArtAgent(Agent):
     name = "priorart"
     role = "Searches scholarly databases for related work relevant to the paper."
@@ -63,13 +137,41 @@ class PriorArtAgent(Agent):
         meta = PaperMetadata.load(ctx.paper_id)
         title = meta.title if meta else ""
         concepts = [c.get("name", "") for c in ctx.data["_extraction"].get("concepts", [])]
-        query = " ".join([title] + [c for c in concepts[:3] if c]).strip()
-
-        search = ctx.data.get("_search") or (lambda q: search_topic_with_fallback(q, limit=15))
-        results = await asyncio.to_thread(search, query)
+        queries = searches_for(title, concepts)
+        query = queries[0] if queries else ""
         year = meta.year if meta else None
-        found, n_self, n_later = split_prior_art(
+
+        # Asking the catalogue only for work up to the paper's year: asking
+        # for everything returned mostly later work, which was then set aside,
+        # and a paper from 2025 was left with 1 related paper out of 15.
+        search = ctx.data.get("_search") or (
+            lambda q: search_topic_with_fallback(q, limit=PER_SEARCH, year_max=year))
+
+        def run_all() -> tuple[list, list[str], Exception | None]:
+            merged, seen, failed, last = [], set(), [], None
+            for q in queries:
+                try:
+                    got = search(q)
+                except Exception as exc:  # noqa: BLE001 - reported, and raised if all fail
+                    failed.append(q)
+                    last = exc
+                    continue
+                for p in got:
+                    key = _same_paper_key(p)
+                    if key and key in seen:
+                        continue
+                    seen.add(key)
+                    merged.append(p)
+            return merged, failed, last
+
+        results, failed, last_error = await asyncio.to_thread(run_all)
+        if queries and len(failed) == len(queries) and last_error is not None:
+            # No search answered: that is a failed search, not an empty one.
+            raise last_error
+        candidates, n_self, n_later = split_prior_art(
             results, title=title, paper_id=ctx.paper_id, year=year)
+        ranked = rank_by_shared_terms(candidates, title, concepts)
+        found = [p for _s, p in ranked[:KEEP]]
         ctx.data["_priorart_papers"] = found
         papers = [
             {"title": p.title, "year": p.year,
@@ -84,7 +186,12 @@ class PriorArtAgent(Agent):
         return AgentResult(agent=self.name, ok=True, data={
             "count": len(papers), "papers": papers,
             # The words that were searched for, so an off-topic list can be traced.
-            "query": query,
-            # What the search returned, and what was set aside from it.
+            "query": query, "queries": queries,
+            # Searches that did not answer: their results are missing, not empty.
+            "searches_failed": len(failed),
+            # What the searches returned, and what was set aside from it.
             "found": len(results), "excluded_self": n_self,
-            "excluded_later": n_later, "cutoff_year": year})
+            "excluded_later": n_later, "cutoff_year": year,
+            # Left out only because the list is kept short.
+            "not_shown": max(0, len(candidates) - len(found)),
+            "ranked_by": "shared_terms"})
