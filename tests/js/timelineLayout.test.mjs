@@ -380,3 +380,20 @@ test('relX: 3 years labelWidth=180 yearWidth=140 — last year rendered x fits i
     `last dot right edge (${renderedX + dotHalfWidth}) must fit within innerW (${innerW})`
   );
 });
+
+// One row per idea: the server folds a concept and a method of one name into
+// one row and says which other kinds it was given. The lane carries that on.
+test('a lane carries the other kinds its idea was also given', () => {
+  const temporal = makeTemporal();
+  temporal.tracks[0].also_kinds = ['method'];
+  const result = layoutTimeline(temporal, null, DEFAULT_OPTS);
+  assert.deepEqual(result.lanes[0].alsoKinds, ['method']);
+  assert.deepEqual(result.lanes[1].alsoKinds, []);
+});
+
+test('a row from an older server, or with a malformed value, has no other kinds', () => {
+  const temporal = makeTemporal();
+  temporal.tracks[0].also_kinds = 'method';
+  const result = layoutTimeline(temporal, null, DEFAULT_OPTS);
+  assert.deepEqual(result.lanes.map(l => l.alsoKinds), result.lanes.map(() => []));
+});

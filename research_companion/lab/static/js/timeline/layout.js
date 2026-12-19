@@ -124,6 +124,8 @@ export function layoutTimeline(temporal, gapsOverview, opts = {}) {
     lanes.push({
       label: track.label || '',
       kind:  track.kind  || 'concept',
+      // Other kinds a paper gave this same idea (the server folds them into one row).
+      alsoKinds: Array.isArray(track.also_kinds) ? track.also_kinds : [],
       y,
       points,
       segments,

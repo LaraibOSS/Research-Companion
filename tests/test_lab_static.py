@@ -4407,3 +4407,10 @@ def test_compare_shows_what_is_not_known_and_what_is_only_similar():
     assert '${escapeHtml(line)}' in src
     assert '${escapeHtml(s.a)} &harr; ${escapeHtml(s.b)}' in src
     assert "${escapeHtml(notices.similarNote)}" in src
+
+
+def test_a_timeline_row_folded_from_two_kinds_says_so():
+    src = (STATIC_DIR / "js" / "views" / "timeline.js").read_text(encoding="utf-8")
+    assert "Also given as a ${lane.alsoKinds.join(' and a ')} in your papers" in src
+    # The kinds come from the server; the sentence is escaped as a whole.
+    assert "title=\"${escapeHtml(`Shown as a ${lane.kind}." in src
