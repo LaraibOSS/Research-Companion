@@ -35,9 +35,9 @@ import { loadErrorHtml } from '../loadStateHelpers.js';
 // (mirrors draft.js's own local STANCE_COLORS constant -- colors are not
 // centralized in format.js).
 const RCS_STANCE_COLORS = {
-  supports: '#3fb950',
-  contradicts: '#f85149',
-  neutral: '#58a6ff',
+  supports: 'var(--stance-strengthens)',
+  contradicts: 'var(--stance-challenges)',
+  neutral: 'var(--stance-alternative)',
 };
 
 // ---------------------------------------------------------------------------
@@ -577,7 +577,7 @@ function _emptyHtml() {
 
 function _rcsBadgeHtml(rcs) {
   if (!rcs) return '';
-  const color = RCS_STANCE_COLORS[rcs.stanceSlug] || '#8b949e';
+  const color = RCS_STANCE_COLORS[rcs.stanceSlug] || 'var(--color-muted)';
   return `
     <span class="rcs-badge" style="color:${escapeHtml(color)}" title="${rcs.rationale}">
       <span class="rcs-badge-relevance"${tip('rcs_relevance')}>${rcs.relevancePct}%</span>

@@ -64,9 +64,9 @@ let _alignRegistry = [];
 const STANCE_ORDER = ['strengthens', 'challenges', 'alternative'];
 
 const STANCE_COLORS = {
-  strengthens: '#3fb950',
-  challenges:  '#f85149',
-  alternative: '#58a6ff',
+  strengthens: 'var(--stance-strengthens)',
+  challenges:  'var(--stance-challenges)',
+  alternative: 'var(--stance-alternative)',
 };
 
 // Focus hint text for an opportunity row, derived from its relation.
@@ -473,7 +473,7 @@ function _renderSectionList(sections) {
 
     const { papers: _papers } = store.getState();
     const chipHtml = (sec.alignments || []).map(a => {
-      const stanceColor = STANCE_COLORS[a.relation] || '#8b949e';
+      const stanceColor = STANCE_COLORS[a.relation] || 'var(--color-muted)';
       const icon = stanceIcon(a.relation);
       // dot color: use the paper's strength color, falling back to unscored gray
       const paper = _papers.get(a.paper_id);
@@ -626,7 +626,7 @@ function _renderOpportunityBlock(opp) {
 }
 
 function _renderOpportunityRow(opp, s) {
-  const color = STANCE_COLORS[s.relation] || '#8b949e';
+  const color = STANCE_COLORS[s.relation] || 'var(--color-muted)';
   const icon = stanceIcon(s.relation);
   const relevancePct = Math.round((s.relevance || 0) * 100);
   const hint = OPP_FOCUS_HINTS[s.relation] || '';
@@ -879,7 +879,7 @@ function _renderDetail(sections) {
 // ---------------------------------------------------------------------------
 
 function _renderAlignCard(a, relation, sectionId, sectionTitle) {
-  const color = STANCE_COLORS[relation] || '#8b949e';
+  const color = STANCE_COLORS[relation] || 'var(--color-muted)';
   const icon  = stanceIcon(relation);
   const relevancePct = a.relevance != null ? Math.round(a.relevance * 100) : 0;
 

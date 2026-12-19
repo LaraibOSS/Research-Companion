@@ -103,13 +103,85 @@
   --color-panel:  #f6f8fa;
   --color-border: #d0d7de;
   --color-fg:     #1f2328;
-  --color-muted:  #656d76;
-  --color-fg-dim: #656d76;
+  --color-muted:  #57606a;
+  --color-fg-dim: #57606a;
 }
 
-/* Graph canvas stays dark in light theme — node palette tuned for dark */
+/* The accent and status colours above are tuned for a dark page: on white
+ * they read at about 2:1 (a blue link, the green "Free" badge, an amber
+ * warning). These are the same hues, dark enough for 4.5:1 on the light
+ * background and panel. */
+[data-theme="light"] {
+  --color-accent: #0550ae;
+  --accent-rgb:   5, 80, 174;
+  --color-ok:     #116329;
+  --color-warn:   #7d4e00;
+  --color-fail:   #a40e26;
+
+  --strength-strong:     #116329;
+  --strength-moderate:   #7d4e00;
+  --strength-weak:       #953800;
+  --strength-failed:     #a40e26;
+  --strength-unscored:   #57606a;
+  --strength-processing: #0550ae;
+
+  --stance-strengthens: #116329;
+  --stance-challenges:  #a40e26;
+  --stance-alternative: #0550ae;
+
+  --sev-critical: #a40e26;
+  --sev-high:     #953800;
+  --sev-medium:   #7d4e00;
+  --sev-low:      #0550ae;
+
+  --shadow-1: 0 1px 3px rgba(31,35,40,0.12);
+  --shadow-2: 0 4px 16px rgba(31,35,40,0.15);
+  --shadow-3: 0 8px 32px rgba(31,35,40,0.2);
+}
+
+/* Rules that fix a colour for the dark page, restated for the light one. */
+[data-theme="light"] .btn-accent { color: #ffffff; }
+[data-theme="light"] .btn-accent:hover { background: #033d8b; border-color: #033d8b; }
+[data-theme="light"] .btn-secondary:hover { background: rgba(31,35,40,0.06); }
+[data-theme="light"] .draft-chip,
+[data-theme="light"] .badge-draft {
+  color: #7d5a00;
+  border-color: rgba(125, 90, 0, 0.45);
+}
+/* The chip's colour is the graph's, picked for a dark canvas: on a light page
+ * it stays as the outline and the label takes the text colour. */
+[data-theme="light"] .tl-kind-chip.btn-chip { color: var(--color-fg); }
+
+/* Graph canvas stays dark in light theme — node palette tuned for dark.
+ * Everything drawn inside it therefore needs the dark values back: with the
+ * light ones its labels were dark text on a dark canvas. */
 [data-theme="light"] #graph-canvas {
   background: #0d1117;
+  --color-bg:     #0d1117;
+  --color-panel:  #161b22;
+  --color-border: #30363d;
+  --color-fg:     #c9d1d9;
+  --color-muted:  #8b949e;
+  --color-fg-dim: #8b949e;
+  --color-accent: #58a6ff;
+  --accent-rgb:   88, 166, 255;
+  --color-ok:     #3fb950;
+  --color-warn:   #d29922;
+  --color-fail:   #f85149;
+  --strength-strong:     #3fb950;
+  --strength-moderate:   #d29922;
+  --strength-weak:       #f0883e;
+  --strength-failed:     #f85149;
+  --strength-unscored:   #8b949e;
+  --strength-processing: #58a6ff;
+  --stance-strengthens: #3fb950;
+  --stance-challenges:  #f85149;
+  --stance-alternative: #58a6ff;
+  --sev-critical: #f85149;
+  --sev-high:     #f0883e;
+  --sev-medium:   #d29922;
+  --sev-low:      #58a6ff;
+  color: var(--color-fg);
 }
 
 /* ---------------------------------------------------------------------------
@@ -132,6 +204,26 @@
 [data-accent="violet"] .nav-btn.active {
   --color-accent: #c4b5fd;
   --accent-rgb: 196, 181, 253;
+}
+
+/* The same accents, dark enough to read on a light page. */
+[data-theme="light"][data-accent="teal"] {
+  --color-accent: #0f766e;
+  --accent-rgb: 15, 118, 110;
+}
+[data-theme="light"][data-accent="teal"] .btn-accent:hover,
+[data-theme="light"][data-accent="teal"] .nav-btn.active {
+  --color-accent: #115e59;
+  --accent-rgb: 17, 94, 89;
+}
+[data-theme="light"][data-accent="violet"] {
+  --color-accent: #6d28d9;
+  --accent-rgb: 109, 40, 217;
+}
+[data-theme="light"][data-accent="violet"] .btn-accent:hover,
+[data-theme="light"][data-accent="violet"] .nav-btn.active {
+  --color-accent: #5b21b6;
+  --accent-rgb: 91, 33, 182;
 }
 
 /* ---------------------------------------------------------------------------
