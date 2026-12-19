@@ -121,6 +121,8 @@ def against(project: dict, paper_id: str) -> dict:
     library = [_fold(p.title) for p in store.list_papers() if p.paper_id != paper_id]
     cited_here = [t for t in theirs if any(_same(t, m) for m in mine)]
     in_library = [t for t in theirs if any(_same(t, m) for m in library)]
+    in_use = [_fold(c["title"]) for c in literature.used(project)]
+    from_catalogue = [t for t in theirs if t not in in_library and any(_same(t, m) for m in in_use)]
     return {
         "checked": True, "paper_id": paper_id, "title": meta.title,
         "their_references": len(theirs), "their_entries_not_read": len(unparsed) + no_title,
@@ -128,6 +130,8 @@ def against(project: dict, paper_id: str) -> dict:
         # The writer cites from full text only what is in the library, so this
         # is the most of their list it could have cited that way.
         "their_references_in_library": len(in_library),
+        # Found in a catalogue and ticked: citable too, from the abstract only.
+        "their_references_in_use_from_catalogue": len(from_catalogue),
         "not_cited": [shown[t] for t in theirs if t not in cited_here],
         "cited_here_not_in_theirs": sum(1 for m in mine if not any(_same(t, m) for t in theirs)),
         "cites_the_paper_itself": any(_same(_fold(meta.title), m) for m in mine),

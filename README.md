@@ -494,6 +494,7 @@ research-companion paper find <project-id> [--query "a few words" ...]   # searc
 research-companion paper found <project-id> [--all] [--json]             # what the last search found, and which papers are in use
 research-companion paper use <project-id> KEY [KEY ...] | --none         # found papers the writer may cite, from their abstracts only
 research-companion paper score <project-id> [--against PAPER_ID] [--json] # the paper in counts; with --against, how many of a real paper's references it also cites. Free
+research-companion paper bench [PAPER_ID ...] [--find N] [--yes]          # write library papers again from their abstracts, their own text withheld, and count what was cited and verified; prints the plan, spends only with --yes
 research-companion paper export <project-id> --out FOLDER [--force]      # paper.html, paper.tex, paper.md, refs.bib, figures/
 research-companion paper export <project-id> --out FOLDER --pdf [--style-dir DIR]  # also build paper.pdf with the LaTeX tool on this computer
 

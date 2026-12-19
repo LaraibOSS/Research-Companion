@@ -85,22 +85,25 @@ def earlier_draft_copies() -> list:
             and (p.paper_id in was_draft or _same_paper_title(p.title or "", draft.title or ""))]
 
 
-def citable_papers() -> list:
+def citable_papers(withheld: list[str] | None = None) -> list:
     """The library papers a section may cite.
 
     Left out: the draft, an earlier copy of the draft kept in the library
     under the same title, and a paper this writer handed to the Draft page.
     A paper should not cite the manuscript it is replacing, or itself.
+    Also left out: the papers in *withheld*, which a benchmark project names
+    so that the paper being written again is never shown to the writer.
     """
     draft_id = store.get_draft_paper_id()
-    copies = {p.paper_id for p in earlier_draft_copies()}
+    copies = {p.paper_id for p in earlier_draft_copies()} | set(withheld or [])
     return [p for p in store.list_papers()
             if p.paper_id != draft_id and p.paper_id not in copies
             and getattr(p, "parse_source", "") != HANDOFF_SOURCE]
 
 
 def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None = None,
-                     extra_units: list[dict] | None = None) -> list[dict]:
+                     extra_units: list[dict] | None = None,
+                     withheld: list[str] | None = None) -> list[dict]:
     """The *k* library passages closest to *query*.
 
     Each paper in *pinned* (chosen by the researcher for this section) gives
@@ -117,7 +120,7 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None
     from research_companion.rank import tokenize
     from research_companion.retrieve import rank_units
 
-    ids = [p.paper_id for p in citable_papers()]
+    ids = [p.paper_id for p in citable_papers(withheld)]
     extra = list(extra_units or [])
     if not ids and not extra:
         return []
@@ -501,7 +504,8 @@ def write_section(project: dict, section_id: str, llm: Callable[[str], str], *,
                       project.get("idea", "")[:600]])
     from research_companion.paperwriter.literature import abstract_units
     sources = retrieve_sources(query, k=k, pinned=item.get("papers") or [],
-                               extra_units=abstract_units(project))
+                               extra_units=abstract_units(project),
+                               withheld=project.get("withheld") or [])
     prompt = format_paper_section_prompt(
         title=project.get("title", ""), idea=project.get("idea", ""),
         section_title=item.get("title", ""), kind=item.get("kind", "other"),

@@ -1,0 +1,171 @@
+"""Write a paper that already exists, without reading it, and count the result.
+
+A case is one paper in the library. The writer is given its title and its
+abstract as the idea, and the paper's own text is withheld from the
+passages it may cite. The sections asked for are written (one model call
+each), and code then counts what the checks found and how many of the
+real paper's references the draft also cites.
+
+Everything reported is a count with its total. Nothing here says how good
+the writing is, and no model is asked to judge it.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from research_companion import store
+from research_companion.paperwriter import literature, outline, project, score, write
+
+#: The sections that are about the literature, so the ones a reference
+#: list can be compared on. Results sections need the author's own files.
+DEFAULT_KINDS = ("introduction", "related_work")
+MIN_QUERY_WORDS = 3
+NOTE = ("Each paper was written from its title and abstract; its own text was withheld. "
+        "The counts say what was cited and verified, not how good the writing is. "
+        "Only a reference in your library, or one found in a catalogue and used, could be cited, "
+        "so read the share of those the writer could cite beside the share of all.")
+
+
+def queries_for(title: str) -> list[str]:
+    """The searches for a case, read off the title with no model: the whole
+    title, then each part around a colon that is long enough to be a search."""
+    parts = [p.strip() for p in (title or "").split(":")]
+    return literature.clean_queries(
+        [title, *(p for p in parts if len(parts) > 1 and len(p.split()) >= MIN_QUERY_WORDS)])
+
+
+def _find(p: dict, title: str, n: int, search_fn) -> dict:
+    """Search the catalogues for the case and put the first *n* usable papers in use.
+
+    The paper being written again is never put in use, even though a search
+    by its own title finds it first. A search that could not be run is said
+    so, and the case is then written from the library alone.
+    """
+    try:
+        found = literature.search(p, queries_for(title), search_fn=search_fn)
+    except literature.LiteratureError as exc:
+        return {"asked": True, "ran": False, "reason": str(exc), "in_use": 0}
+    own = [c for c in found["candidates"] if score._same(score._fold(c["title"]), score._fold(title))]
+    keys = [c["key"] for c in found["candidates"] if literature.usable(c) and c not in own][:n]
+    literature.set_used(p, keys)
+    runs = found["runs"]
+    return {"asked": True, "ran": True, "searches": len(runs),
+            "searches_failed": sum(1 for r in runs if not r["ok"]),
+            "found": found["found"], "in_use": len(keys), "own_paper_found_and_left_out": len(own)}
+
+
+def kinds() -> list[str]:
+    """The section kinds of the standard outline, in order."""
+    return [item["kind"] for item in outline.standard_outline()]
+
+
+def case_for(paper_id: str) -> dict:
+    """Whether *paper_id* can be a case, decided before any money is spent.
+
+    Not usable, with the reason, when the comparison could not be made or
+    would be empty by construction: the result would say nothing.
+    """
+    meta = store.PaperMetadata.load(paper_id)
+    if meta is None:
+        return {"paper_id": paper_id, "usable": False,
+                "reason": f"There is no paper {paper_id} in your library."}
+    base = {"paper_id": paper_id, "title": meta.title or paper_id}
+    if not (meta.abstract or "").strip():
+        return {**base, "usable": False,
+                "reason": "It has no abstract in your library, so there is no idea to write from."}
+    probe = score.against({}, paper_id)
+    if not probe["checked"]:
+        return {**base, "usable": False, "reason": probe["reason"]}
+    if not probe["their_references_in_library"]:
+        return {**base, "usable": False, "their_references": probe["their_references"],
+                "reason": f"None of its {probe['their_references']} references are in your library, "
+                          "so the writer could cite none of them from their text."}
+    return {**base, "usable": True, "their_references": probe["their_references"],
+            "their_references_in_library": probe["their_references_in_library"],
+            "their_entries_not_read": probe["their_entries_not_read"]}
+
+
+def run_case(paper_id: str, llm: Callable[[str], str], *, section_kinds=DEFAULT_KINDS,
+             find: int = 0, search_fn=None) -> dict:
+    """Write the asked sections of *paper_id* without its text and count the result.
+
+    The project is saved, marked as a benchmark, so the text can be read
+    afterwards. A section whose answer could not be read is counted as not
+    written; the case goes on. With *find*, the public catalogues are
+    searched first (free; only the words of the title are sent) and the
+    first *find* usable papers are cited from their abstracts.
+    """
+    case = case_for(paper_id)
+    if not case["usable"]:
+        return case
+    meta = store.PaperMetadata.load(paper_id)
+    p = project.new_project(meta.title, meta.abstract)
+    p["outline"] = outline.standard_outline()
+    for item in p["outline"]:
+        item["include"] = item["kind"] in section_kinds
+    p["withheld"] = [paper_id]
+    p["benchmark"] = {"paper_id": paper_id}
+    searched = _find(p, meta.title, find, search_fn) if find else {"asked": False, "in_use": 0}
+    failed = []
+    for item in p["outline"]:
+        if not item["include"]:
+            continue
+        try:
+            write.write_section(p, item["id"], llm)
+        except write.WriteError as exc:
+            failed.append({"section": item["title"], "reason": str(exc)})
+        project.save_project(p)
+    card = score.scorecard(p)
+    beside = score.against(p, paper_id)
+    shown_withheld = sum(1 for s in (p.get("sections") or {}).values()
+                         for src in s.get("sources") or [] if src.get("paper_id") == paper_id)
+    return {**case, "project_id": p["id"], "model_calls": sum(1 for i in p["outline"] if i["include"]),
+            "sections": card["sections"], "sections_failed": failed, "words": card["words"],
+            "citations": card["citations"], "references_cited": card["references"]["total"],
+            "todos": card["todos"],
+            "search": searched,
+            "their_references_in_use_from_catalogue": beside["their_references_in_use_from_catalogue"],
+            "their_references_citable": (beside["their_references_in_library"]
+                                         + beside["their_references_in_use_from_catalogue"]),
+            "citations_from_abstracts": card["citations"]["abstract_only"],
+            "cited_of_theirs": beside["cited_here"],
+            "cited_not_in_theirs": beside["cited_here_not_in_theirs"],
+            # Must be 0: the paper's own text was to be withheld.
+            "own_passages_shown": shown_withheld}
+
+
+def summary(cases: list[dict]) -> dict:
+    """Totals over the cases that ran, each with its denominator."""
+    ran = [c for c in cases if c.get("usable")]
+
+    def total(path: str) -> int:
+        return sum(_get(c, path) for c in ran)
+
+    citations, verified = total("citations.total"), total("citations.verified")
+    theirs, citable, cited = (total("their_references"), total("their_references_citable"),
+                              total("cited_of_theirs"))
+    return {
+        "cases": len(cases), "ran": len(ran), "not_run": len(cases) - len(ran),
+        "model_calls": total("model_calls"),
+        "sections": {"written": total("sections.written"), "asked": total("sections.included")},
+        "citations": {"total": citations, "verified": verified,
+                      "verified_share": score._share(verified, citations)},
+        "their_references": theirs, "their_references_in_library": total("their_references_in_library"),
+        "their_references_citable": citable,
+        "cited_of_theirs": cited,
+        "cited_share_of_all": score._share(cited, theirs),
+        "cited_share_of_citable": score._share(cited, citable),
+        "citations_from_abstracts": total("citations_from_abstracts"),
+        "searches_not_run": sum(1 for c in ran if c["search"]["asked"] and not c["search"]["ran"]),
+        "cited_not_in_theirs": total("cited_not_in_theirs"),
+        "their_entries_not_read": total("their_entries_not_read"),
+        "own_passages_shown": total("own_passages_shown"),
+        "note": NOTE,
+    }
+
+
+def _get(case: dict, path: str) -> int:
+    value = case
+    for key in path.split("."):
+        value = value[key]
+    return value
