@@ -79,6 +79,26 @@ _VENUE_DEBRIS_RE = re.compile(r"\d{4}|\d+\(\d+\)|:\d+")
 _AUTHOR_MARK_RE = re.compile(r"\bet\s+al\b|(?:^|\s)[A-Z]\.(?:-[A-Z]\.)?(?=\s|$)")
 
 
+#: One author written surname first: "Alon, U.", "Van Durme, B.", "Ba, J. L.",
+#: "Sohn, J.-Y.".
+_SURNAME_FIRST = (r"(?:[^\W\d_][\w'’\-]*\s+){0,2}[^\W\d_][\w'’\-]*,\s+"
+                  r"[^\W\d_]\.(?:[ \-]?[^\W\d_]\.){0,3}")
+
+#: A whole author list written that way, at the start of an entry. It ends in
+#: an initial, and an initial's full stop does not end a part of an entry, so
+#: the title that follows stays glued to the names.
+_SURNAME_FIRST_RUN_RE = re.compile(
+    rf"^\s*{_SURNAME_FIRST}(?:(?:,\s+(?:(?:and|&)\s+)?|\s+(?:and|&)\s+){_SURNAME_FIRST})*"
+    r"(?:,?\s+et\s+al\.?)?\s+(?=\S)")
+
+
+#: A part of an entry that is a link or a preprint line, never a title.
+_LINK_PART_RE = re.compile(r"^(?:url\b|doi\b|arxiv\s+preprint\b)|https?:\s?//|\bwww\.", re.IGNORECASE)
+
+#: A year left on the end of a title by "Title, 2014. URL ...".
+_YEAR_TAIL_RE = re.compile(r",\s*(?:19|20)\d{2}[a-z]?$")
+
+
 def probable_title(raw: str) -> str:
     """The title inside a freeform bibliography entry, for catalogue lookup.
 
@@ -93,10 +113,22 @@ def probable_title(raw: str) -> str:
     string when there is nothing to split, so a bare title still works.
     """
     raw = (raw or "").strip()
-    segments = [s.strip() for s in _SEGMENT_END_RE.split(raw)
+    # "Alon, U. and Yahav, E. On the bottleneck of ... implications. arXiv
+    # preprint ..., 2020." The names end in an initial, so names and title
+    # were one part; it scored as an author list and the venue was picked.
+    # On 16 real papers this left 96 of 858 entries with a venue for a title.
+    authors = _SURNAME_FIRST_RUN_RE.match(raw)
+    rest = raw[authors.end():] if authors else raw
+    # A list that is cut short, or is all there is, leaves no title to find.
+    if authors and (len(rest.strip()) < 10 or re.match(r"(?:and|&|et\s+al)\b", rest)):
+        authors, rest = None, raw
+    segments = [s.strip() for s in _SEGMENT_END_RE.split(rest)
                 if len(s.strip()) >= 10]
     if len(segments) < 2:
-        return raw
+        if not authors:
+            return raw
+        # What is left is the title, with or without a short year or venue.
+        return (segments[0] if segments else rest).strip().rstrip(".").strip()
 
     def score(index: int, segment: str) -> float:
         words = segment.split()
@@ -115,14 +147,19 @@ def probable_title(raw: str) -> str:
         listy = min(1.0, 2.0 * segment.count(",") / len(words))
         # With nothing else to go on, names come first: when the opening
         # segment has no lowercase word it is the authors, not the title.
-        opening_names = 0.5 if index == 0 and lower_ratio == 0 else 0.0
+        # Not when the names were already found and taken off the front.
+        opening_names = 0.5 if index == 0 and lower_ratio == 0 and not authors else 0.0
         # "P. Clark et al" has one name-shaped word in four, so it scored the
         # same as a title in title case and, being first, won the tie.
         author_marks = 1.0 if _AUTHOR_MARK_RE.search(segment) else 0.0
-        return lower_ratio - namey_ratio - debris - listy - opening_names - author_marks
+        # "Title, 2014. URL https://..." The year counted against the title
+        # as venue debris, and the link, being all lowercase, was picked.
+        link = 2.0 if _LINK_PART_RE.search(segment) else 0.0
+        return (lower_ratio - namey_ratio - debris - listy - opening_names
+                - author_marks - link)
 
     scored = [(score(i, s), -i, s) for i, s in enumerate(segments)]
-    return _without_venue_tail(max(scored)[2])
+    return _YEAR_TAIL_RE.sub("", _without_venue_tail(max(scored)[2]))
 
 
 #: A title that ends in "?" and is followed, in the same segment, by a short

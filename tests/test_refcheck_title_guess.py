@@ -79,3 +79,57 @@ def test_a_lowercase_title_is_still_picked_when_it_comes_first():
 ])
 def test_an_et_al_author_list_is_not_picked_as_the_title(line, title):
     assert probable_title(line) == title
+
+
+# "Surname, I." author lists end in an initial, and an initial's full stop
+# does not end a part of an entry. Names and title were then one part, it
+# scored as an author list, and the venue line was returned as the title. On
+# 16 real papers 96 of 858 entries had a venue or a link for a title; 9 after.
+@pytest.mark.parametrize("line, title", [
+    ("Alon, U. and Yahav, E. On the bottleneck of graph neural networks and its "
+     "practical implications. arXiv preprint arXiv:2006.05205, 2020.",
+     "On the bottleneck of graph neural networks and its practical implications"),
+    ("Ba, J. L., Kiros, J. R., and Hinton, G. E. Layer normalization. "
+     "arXiv preprint arXiv:1607.06450, 2016.",
+     "Layer normalization"),
+    ("Cheng, J. and Van Durme, B. Compressed chain of thought: Efficient reasoning "
+     "through dense representations. arXiv preprint arXiv:2412.13171, 2024.",
+     "Compressed chain of thought: Efficient reasoning through dense representations"),
+    ("Dehghani, M., Gouws, S., Vinyals, O., Uszkoreit, J., and Kaiser, Ł. Universal "
+     "transformers. arXiv preprint arXiv:1807.03819, 2018.",
+     "Universal transformers"),
+    ("Giannou, A., Rajput, S., Sohn, J.-Y., et al. Looped transformers as programmable "
+     "computers. In ICML, 2023.",
+     "Looped transformers as programmable computers"),
+    # A title in title case, straight after the names.
+    ("Graves, A. Adaptive Computation Time for Recurrent Neural Networks. "
+     "arXiv:1603.08983, 2016.",
+     "Adaptive Computation Time for Recurrent Neural Networks"),
+    # Nothing but names and a title.
+    ("Vaswani, A. Attention is all you need", "Attention is all you need"),
+    ("Smith, A. (2023). A real reference title here. NeurIPS.", "A real reference title here"),
+])
+def test_the_title_after_a_surname_first_author_list_is_picked(line, title):
+    assert probable_title(line) == title
+
+
+# "Title, 2014. URL https://..." The year counted against the title as venue
+# debris, and the link, being all lowercase, was picked instead.
+@pytest.mark.parametrize("line, title", [
+    ("Ilya Sutskever, Oriol Vinyals, and Quoc V. Le. Sequence to sequence learning with "
+     "neural networks, 2014. URL https://arxiv.org/abs/1409.3215.",
+     "Sequence to sequence learning with neural networks"),
+    ("Jason Wei, Yi Tay, et al. Chain-of-thought prompting elicits reasoning in large "
+     "language models, 2022. arXiv preprint arXiv:2201.11903.",
+     "Chain-of-thought prompting elicits reasoning in large language models"),
+    ("Meta AI. Llama 3: State-of-the-art open weight language models. Technical report, "
+     "Meta, 2024. URL https://ai.meta.com/llama/.",
+     "Llama 3: State-of-the-art open weight language models"),
+])
+def test_a_link_or_preprint_line_is_not_picked_as_the_title(line, title):
+    assert probable_title(line) == title
+
+
+def test_an_entry_that_only_starts_like_names_is_left_alone():
+    # No title follows the names, so there is nothing to cut them from.
+    assert probable_title("Alon, U. and Yahav, E.") == "Alon, U. and Yahav, E."
