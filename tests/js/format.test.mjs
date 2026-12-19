@@ -15,15 +15,15 @@ const { strengthColor, stanceIcon, authorsLine, escapeHtml, timeAgo } = await im
 
 // --- strengthColor ---
 const strengthColorCases = [
-  ['strong',     '#3fb950'],
-  ['moderate',   '#d29922'],
-  ['weak',       '#f0883e'],
-  ['failed',     '#f85149'],
-  ['unscored',   '#8b949e'],
-  ['processing', '#58a6ff'],
-  [null,         '#8b949e'],
-  [undefined,    '#8b949e'],
-  ['unknown_band', '#8b949e'],
+  ['strong',     'var(--strength-strong)'],
+  ['moderate',   'var(--strength-moderate)'],
+  ['weak',       'var(--strength-weak)'],
+  ['failed',     'var(--strength-failed)'],
+  ['unscored',   'var(--strength-unscored)'],
+  ['processing', 'var(--strength-processing)'],
+  [null,         'var(--strength-unscored)'],
+  [undefined,    'var(--strength-unscored)'],
+  ['unknown_band', 'var(--strength-unscored)'],
 ];
 
 for (const [band, expected] of strengthColorCases) {

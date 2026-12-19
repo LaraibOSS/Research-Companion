@@ -4407,3 +4407,151 @@ def test_compare_shows_what_is_not_known_and_what_is_only_similar():
     assert '${escapeHtml(line)}' in src
     assert '${escapeHtml(s.a)} &harr; ${escapeHtml(s.b)}' in src
     assert "${escapeHtml(notices.similarNote)}" in src
+
+
+# -- light theme: colours that can be read on a light page ---------------------------
+#
+# The light theme changed the page, panel, border and text colours and nothing
+# else. Links, the "Free" badge, warnings, strength and stance labels kept the
+# dark theme's bright colours, which on white read at about 2:1. Measured in a
+# browser over 17 pages: dozens of kinds of element under 3:1, none after.
+
+def _luminance(hex_colour: str) -> float:
+    parts = [int(hex_colour.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _light_theme_variables() -> dict[str, str]:
+    """Every colour variable set by a bare ``[data-theme="light"] { ... }`` block."""
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    found: dict[str, str] = {}
+    for block in re.findall(r'^\[data-theme="light"\] \{(.*?)^\}', css, re.S | re.M):
+        found.update(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;", block))
+    return found
+
+
+def test_the_light_theme_sets_its_own_accent_and_status_colours():
+    light = _light_theme_variables()
+    for name in ("--color-accent", "--color-ok", "--color-warn", "--color-fail", "--color-muted",
+                 "--strength-strong", "--strength-moderate", "--strength-weak",
+                 "--strength-failed", "--strength-unscored", "--strength-processing",
+                 "--stance-strengthens", "--stance-challenges", "--stance-alternative",
+                 "--sev-critical", "--sev-high", "--sev-medium", "--sev-low"):
+        assert name in light, f"the light theme leaves {name} at its dark-theme value"
+
+
+def test_every_light_theme_text_colour_reads_at_4_5_to_1_on_the_page_and_the_panel():
+    light = _light_theme_variables()
+    page, panel = light["--color-bg"], light["--color-panel"]
+    text = {k: v for k, v in light.items()
+            if k not in ("--color-bg", "--color-panel", "--color-border")}
+    assert len(text) >= 18
+    for name, colour in text.items():
+        for surface in (page, panel):
+            ratio = _contrast(colour, surface)
+            assert ratio >= 4.5, f"{name} {colour} on {surface} is {ratio:.2f}:1"
+
+
+def test_the_dark_theme_colours_would_fail_that_same_check():
+    # The check above is not vacuous: these are the values the light theme used.
+    assert _contrast("#58a6ff", "#ffffff") < 3
+    assert _contrast("#3fb950", "#f6f8fa") < 3
+
+
+def test_the_graph_canvas_keeps_the_dark_palette_in_the_light_theme():
+    """The canvas stays dark, so what is drawn in it needs the dark values:
+    with the light ones its labels were dark text on a dark canvas."""
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    block = re.search(r'\[data-theme="light"\] #graph-canvas \{(.*?)\n\}', css, re.S).group(1)
+    for needle in ("background: #0d1117", "--color-fg:     #c9d1d9", "--color-accent: #58a6ff",
+                   "--color-muted:  #8b949e", "color: var(--color-fg)"):
+        assert needle in block, needle
+
+
+def test_each_accent_has_a_light_theme_value_that_can_be_read():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    for accent in ("teal", "violet"):
+        block = re.search(
+            rf'^\[data-theme="light"\]\[data-accent="{accent}"\] \{{(.*?)^\}}', css, re.S | re.M)
+        assert block, f"no light-theme value for the {accent} accent"
+        colour = re.search(r"--color-accent:\s*(#[0-9a-fA-F]{6})", block.group(1)).group(1)
+        assert _contrast(colour, "#ffffff") >= 4.5 and _contrast(colour, "#f6f8fa") >= 4.5
+
+
+def test_strength_and_stance_colours_come_from_the_stylesheet_not_a_fixed_hex():
+    """A hex written into the page by JS is the same in both themes. These
+    name the stylesheet's variable, so each theme supplies its own."""
+    for rel in ("format.js", "opportunityHelpers.js", "views/draft.js", "views/report.js",
+                "components/paperCard.js"):
+        src = (STATIC_DIR / "js" / rel).read_text(encoding="utf-8")
+        for fixed in ("'#3fb950'", "'#f85149'", "'#58a6ff'", "'#d29922'", "'#f0883e'", "'#8b949e'"):
+            assert fixed not in src, f"{rel} still fixes {fixed}"
+    fmt = (STATIC_DIR / "js" / "format.js").read_text(encoding="utf-8")
+    assert "strong:     'var(--strength-strong)'" in fmt
+
+
+def test_a_link_styled_as_a_button_does_not_keep_the_browsers_link_colour():
+    """ "Try the free agents" in the set-up dialog was ``<a class="btn">`` with no
+    variant: the browser's own link blue, 1.8:1 on the dark panel, next to a
+    "Maybe later" button in the browser's own white."""
+    import re
+
+    src = (STATIC_DIR / "js" / "components" / "welcomeDialog.js").read_text(encoding="utf-8")
+    assert not re.search(r'class="btn"', src), "a button in the dialog has no variant"
+    assert 'class="btn btn-secondary" id="welcome-agents"' in src
+    assert 'class="btn btn-secondary" id="welcome-later"' in src
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "\na.btn { text-decoration: none; }" in css
+
+
+# -- narrow windows: the page gives way instead of being cut off ----------------------
+
+def test_the_main_column_can_get_narrower_than_its_content():
+    """A bare ``1fr`` column is never narrower than what is in it, so in a
+    window about 700px wide the page kept its width and was cut off at the
+    edge: "Add papers" and "1 more notice" were out of reach on every page."""
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: var(--nav-width) minmax(0, 1fr);" in css
+    assert "grid-template-columns: var(--nav-width) 1fr;" not in css
+
+
+def test_the_product_name_gives_way_before_the_top_bar_controls():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    title = re.search(r"\n\.topbar-title \{(.*?)\n\}", css, re.S).group(1)
+    assert "flex-shrink: 0" not in title
+    for needle in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis",
+                   "white-space: nowrap"):
+        assert needle in title, needle
+    assert re.search(r"\.topbar > \.btn,\s*\.topbar > \.bell-btn,\s*"
+                     r"\.topbar > \.conn-pill \{ flex-shrink: 0; \}", css)
+
+
+def test_a_banners_message_gives_way_before_its_controls():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    rule = re.search(r"#citations-banner > span:first-child,\s*"
+                     r"#metadata-banner > span:first-child,\s*"
+                     r"#no-key-banner > span:first-child \{(.*?)\}", css, re.S).group(1)
+    assert "min-width: 0" in rule and "text-overflow: ellipsis" in rule
+
+
+def test_the_library_toolbar_wraps():
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    assert "flex-wrap: wrap" in re.search(r"\n\.library-add-row \{(.*?)\n\}", css, re.S).group(1)

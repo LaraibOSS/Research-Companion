@@ -185,25 +185,25 @@ const NOTE = {
 
 test('noteRowModel: maps relation to badge color/icon (strengthens)', () => {
   const row = noteRowModel(NOTE);
-  assert.equal(row.badgeColor, '#3fb950');
+  assert.equal(row.badgeColor, 'var(--stance-strengthens)');
   assert.equal(row.badgeIcon, '▲');
 });
 
 test('noteRowModel: maps relation to badge color/icon (challenges)', () => {
   const row = noteRowModel({ ...NOTE, relation: 'challenges' });
-  assert.equal(row.badgeColor, '#f85149');
+  assert.equal(row.badgeColor, 'var(--stance-challenges)');
   assert.equal(row.badgeIcon, '⚡');
 });
 
 test('noteRowModel: maps relation to badge color/icon (alternative)', () => {
   const row = noteRowModel({ ...NOTE, relation: 'alternative' });
-  assert.equal(row.badgeColor, '#58a6ff');
+  assert.equal(row.badgeColor, 'var(--stance-alternative)');
   assert.equal(row.badgeIcon, '◆');
 });
 
 test('noteRowModel: unknown relation falls back to muted color and empty icon', () => {
   const row = noteRowModel({ ...NOTE, relation: 'unknown-relation' });
-  assert.equal(row.badgeColor, '#8b949e');
+  assert.equal(row.badgeColor, 'var(--color-muted)');
   assert.equal(row.badgeIcon, '');
 });
 
@@ -245,7 +245,7 @@ test('noteRowModel: malformed/empty input never throws, returns safe defaults', 
   const row = noteRowModel(null);
   assert.equal(row.status, 'open');
   assert.equal(row.comment, '');
-  assert.equal(row.badgeColor, '#8b949e');
+  assert.equal(row.badgeColor, 'var(--color-muted)');
   assert.equal(row.badgeIcon, '');
 });
 
@@ -277,7 +277,7 @@ test('noteRowModel: an "ask" note with no paper/section/relation does not throw 
   assert.equal(row.paperId, '');
   assert.equal(row.sectionId, '');
   assert.equal(row.relation, '');
-  assert.equal(row.badgeColor, '#8b949e');
+  assert.equal(row.badgeColor, 'var(--color-muted)');
   assert.equal(row.badgeIcon, '');
 });
 

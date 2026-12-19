@@ -26,10 +26,10 @@ export function renderPaperCard(paper) {
   // Left border color based on strength / status
   let borderColor;
   if (paper.status === 'failed') {
-    borderColor = '#f85149';
+    borderColor = 'var(--strength-failed)';
     card.classList.add('status-failed');
   } else if (paper.status === 'processing') {
-    borderColor = '#58a6ff';
+    borderColor = 'var(--strength-processing)';
     card.classList.add('status-processing');
   } else if (paper.strength && paper.strength.band) {
     borderColor = strengthColor(paper.strength.band);

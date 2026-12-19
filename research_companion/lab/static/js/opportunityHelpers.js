@@ -36,12 +36,12 @@ const STANCE_ICONS = {
 };
 
 const STANCE_COLORS = {
-  strengthens: '#3fb950',
-  challenges:  '#f85149',
-  alternative: '#58a6ff',
+  strengthens: 'var(--stance-strengthens)',
+  challenges:  'var(--stance-challenges)',
+  alternative: 'var(--stance-alternative)',
 };
 
-const MUTED_COLOR = '#8b949e';
+const MUTED_COLOR = 'var(--color-muted)';
 
 // ---------------------------------------------------------------------------
 // opportunityModel
