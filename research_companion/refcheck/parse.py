@@ -458,6 +458,36 @@ def _split_unnumbered_block(block: str) -> list[str]:
     return merged
 
 
+#: This many bare numbers in a row, each one more than the last, are the
+#: line numbers a review copy prints in its margin.
+MIN_LINE_NUMBER_RUN = 3
+
+
+def _without_line_numbers(lines: list[str]) -> list[str]:
+    """Drop the margin line numbers of a review copy ("843", "844", "845", ...).
+
+    A lone number between entries may be a page number that swallowed part of
+    an entry, so it stays and is counted as not read. A run that counts up by
+    one is the margin of a line-numbered submission and holds no reference:
+    on a real draft 55 such lines were reported as 55 entries not read, next
+    to 34 that were.
+    """
+    numbered = [(i, int(ln)) for i, ln in enumerate(lines) if re.fullmatch(r"\s*\d{1,5}\s*", ln)]
+    drop: set[int] = set()
+    run: list[int] = []
+    for k, (i, n) in enumerate(numbered):
+        between = lines[numbered[k - 1][0] + 1:i] if k else []
+        if run and n == numbered[k - 1][1] + 1 and not any(b.strip() for b in between):
+            run.append(i)
+        else:
+            if len(run) >= MIN_LINE_NUMBER_RUN:
+                drop.update(run)
+            run = [i]
+    if len(run) >= MIN_LINE_NUMBER_RUN:
+        drop.update(run)
+    return [ln for i, ln in enumerate(lines) if i not in drop]
+
+
 def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     """Split a bibliography into entries.
 
@@ -474,7 +504,8 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     if not section:
         return [], []
 
-    lines = section.splitlines()
+    lines = _without_line_numbers(section.splitlines())
+    section = "\n".join(lines)
     if any(_ENTRY_MARKER_RE.match(ln) for ln in lines):
         blocks, current, strays = [], [], []
         for ln in lines:
