@@ -68,6 +68,9 @@ export function mount(el) {
 
 export function unmount() {
   if (_unsub) { _unsub(); _unsub = null; }
+  // A result left open belongs to this page. Without this it stayed over
+  // the next page (reached with Back, or a link inside the result).
+  if (drawer.isOpen()) drawer.close();
   _el = null;
 }
 

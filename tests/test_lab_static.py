@@ -4226,6 +4226,12 @@ def test_typing_in_an_agent_field_takes_effect_without_leaving_it():
     assert "addEventListener('click', _run)" in typed
 
 
+def test_leaving_the_agents_page_closes_an_open_result():
+    src = (STATIC_DIR / "js" / "views" / "agents.js").read_text(encoding="utf-8")
+    unmount = src[src.index("export function unmount"):]
+    assert "drawer.close()" in unmount[:unmount.index("\n}")]
+
+
 
 def test_details_only_papers_offer_add_pdf_in_both_library_layouts():
     """A paper with no PDF behind it shows "details only" and an "Add PDF"
