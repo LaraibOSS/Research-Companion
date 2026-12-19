@@ -68,6 +68,9 @@ export function mount(el) {
 
 export function unmount() {
   if (_unsub) { _unsub(); _unsub = null; }
+  // A result left open belongs to this page. Without this it stayed over
+  // the next page (reached with Back, or a link inside the result).
+  if (drawer.isOpen()) drawer.close();
   _el = null;
 }
 
@@ -102,9 +105,7 @@ async function _load() {
 
 function _render() {
   if (!_el) return;
-  const summary = selectionSummary(_agents, _selected, {
-    paperId: _paperId, modelConfigured: _modelConfigured, inputs: _inputs,
-  });
+  const summary = _summary();
   _el.innerHTML = `
     <div class="agents-page">
       <header class="agents-header">
@@ -213,7 +214,24 @@ function _inputsHtml(summary) {
   return fields.length ? `<div class="agents-inputs">${fields.join('')}</div>` : '';
 }
 
+function _summary() {
+  return selectionSummary(_agents, _selected, {
+    paperId: _paperId, modelConfigured: _modelConfigured, inputs: _inputs,
+  });
+}
+
 function _footerHtml(summary) {
+  return `
+    <footer class="agents-footer">
+      ${_inputsHtml(summary)}
+      <div class="agents-footer-state" id="agents-footer-state">${_footerStateHtml(summary)}</div>
+    </footer>`;
+}
+
+/* What the fields above it decide: what is still missing, the cost, and
+ * whether Run can be pressed. Rendered apart from the fields so it can be
+ * redrawn on every keystroke without replacing the field being typed in. */
+function _footerStateHtml(summary) {
   const count = summary.willRun.length;
   const added = summary.added.length
     ? `<div class="agents-added">Also runs, because the chosen agents need them: ${escapeHtml(summary.added.join(', '))}.</div>`
@@ -226,13 +244,22 @@ function _footerHtml(summary) {
   const label = _running ? 'Running…' : (count ? `Run ${count} agent${count === 1 ? '' : 's'}` : 'Run');
   const disabled = _running || !summary.canRun ? ' disabled' : '';
   return `
-    <footer class="agents-footer">
-      ${_inputsHtml(summary)}
       ${added}
       ${count ? `<div class="agents-cost agent-tone-${summary.usesModel ? 'warn' : 'ok'}">${escapeHtml(summary.costLine)}</div>` : ''}
       ${blockerHtml}
-      <button class="btn btn-accent" id="agents-run"${disabled}>${escapeHtml(label)}</button>
-    </footer>`;
+      <button class="btn btn-accent" id="agents-run"${disabled}>${escapeHtml(label)}</button>`;
+}
+
+/* Typing in a field used to change nothing until the field was left: Run
+ * stayed disabled and "needs a venue" stayed on screen with the venue typed. */
+function _typed(key, value) {
+  _inputs[key] = value;
+  _refusal = [];
+  const state = _el && _el.querySelector('#agents-footer-state');
+  if (!state) return;
+  state.innerHTML = _footerStateHtml(_summary());
+  const run = state.querySelector('#agents-run');
+  if (run) run.addEventListener('click', _run);
 }
 
 function _bind() {
@@ -254,7 +281,10 @@ function _bind() {
     });
   });
   const venue = _el.querySelector('#agents-venue');
-  if (venue) venue.addEventListener('change', () => { _inputs.venue = venue.value; _refusal = []; _render(); });
+  if (venue) {
+    venue.addEventListener('input', () => _typed('venue', venue.value));
+    venue.addEventListener('change', () => { _inputs.venue = venue.value; _refusal = []; _render(); });
+  }
   const reviews = _el.querySelector('#agents-reviews');
   // Changing the pasted text makes an earlier split out of date, so it is dropped.
   if (reviews) reviews.addEventListener('change', () => { _inputs.reviews_text = reviews.value; _concerns = null; _splitError = ''; _refusal = []; _render(); });
@@ -273,9 +303,15 @@ function _bind() {
     on('.agents-concern-remove', removeConcern);
   });
   const folder = _el.querySelector('#agents-results-folder');
-  if (folder) folder.addEventListener('change', () => { _inputs.results_folder = folder.value; _refusal = []; _render(); });
+  if (folder) {
+    folder.addEventListener('input', () => _typed('results_folder', folder.value));
+    folder.addEventListener('change', () => { _inputs.results_folder = folder.value; _refusal = []; _render(); });
+  }
   const problem = _el.querySelector('#agents-problem');
-  if (problem) problem.addEventListener('change', () => { _inputs.problem_statement = problem.value; _refusal = []; _render(); });
+  if (problem) {
+    problem.addEventListener('input', () => _typed('problem_statement', problem.value));
+    problem.addEventListener('change', () => { _inputs.problem_statement = problem.value; _refusal = []; _render(); });
+  }
   const run = _el.querySelector('#agents-run');
   if (run) run.addEventListener('click', _run);
   _el.querySelectorAll('.agent-view').forEach((btn) => {
