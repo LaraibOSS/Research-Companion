@@ -3895,7 +3895,7 @@ def test_agents_view_escapes_what_it_renders():
                "lastDetail", "view", "added", "blockerHtml", "options",
                "fields.join('')", "group.agents.map(_agentHtml).join('')",
                "groupByStage(_agents).map(_groupHtml).join('')", "_paperPickerHtml()",
-               "_inputsHtml(summary)", "_footerHtml(summary)",
+               "_inputsHtml(summary)", "_footerHtml(summary)", "_footerStateHtml(summary)",
                "res.agents.length", "res.agents.length === 1 ? '' : 's'",
                # the split editor: fixed strings, an index, and HTML built by
                # functions whose own interpolations this test also reads
@@ -4206,7 +4206,30 @@ def test_agent_inputs_sit_next_to_the_message_that_asks_for_them():
     footer = footer[:footer.index("\nfunction ")]
     assert "${_inputsHtml(summary)}" in footer
     assert src.count("${_inputsHtml(summary)}") == 1, "the fields must be rendered once"
-    assert footer.index("${_inputsHtml(summary)}") < footer.index('id="agents-run"')
+    # The Run button now sits in the part of the footer that is redrawn as
+    # the researcher types; the fields still come before it.
+    assert footer.index("${_inputsHtml(summary)}") < footer.index("${_footerStateHtml(summary)}")
+    state = src[src.index("function _footerStateHtml"):]
+    assert 'id="agents-run"' in state[:state.index("\nfunction ")]
+
+
+def test_typing_in_an_agent_field_takes_effect_without_leaving_it():
+    """Run stayed disabled, and "needs a venue" stayed on screen, until the
+    field was left. Typing must redraw what the field decides, and must not
+    redraw the field itself (that would take the cursor away)."""
+    src = (STATIC_DIR / "js" / "views" / "agents.js").read_text(encoding="utf-8")
+    for field, key in (("venue", "venue"), ("folder", "results_folder"), ("problem", "problem_statement")):
+        assert f"{field}.addEventListener('input', () => _typed('{key}', {field}.value))" in src
+    typed = src[src.index("function _typed"):]
+    typed = typed[:typed.index("\n}")]
+    assert "_footerStateHtml(_summary())" in typed and "_render()" not in typed
+    assert "addEventListener('click', _run)" in typed
+
+
+def test_leaving_the_agents_page_closes_an_open_result():
+    src = (STATIC_DIR / "js" / "views" / "agents.js").read_text(encoding="utf-8")
+    unmount = src[src.index("export function unmount"):]
+    assert "drawer.close()" in unmount[:unmount.index("\n}")]
 
 
 

@@ -7789,6 +7789,8 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
   background: var(--color-bg);
   border-top: 1px solid var(--color-border);
 }
+/* A wrapper for redrawing; its children lay out as the footer's own. */
+.agents-footer-state { display: contents; }
 .agents-added,
 .agents-cost { font-size: 0.9em; }
 .agents-footer .btn:disabled {
