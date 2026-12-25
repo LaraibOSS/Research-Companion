@@ -115,6 +115,8 @@ def list_projects() -> list[dict]:
             "updated_at": data.get("updated_at", ""),
             "n_sections": len(data.get("outline") or []),
             "n_written": sum(1 for s in sections.values() if (s or {}).get("text")),
+            # Written by the benchmark, not by the owner: the page says so.
+            "benchmark": bool(data.get("benchmark")),
         })
     return sorted(out, key=lambda p: p.get("updated_at", ""), reverse=True)
 
