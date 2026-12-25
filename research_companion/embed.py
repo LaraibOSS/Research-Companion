@@ -322,6 +322,20 @@ def local_embedder(model: str = DEFAULT_EMBED_MODEL) -> Callable[[list[str]], li
     return _local
 
 
+def local_model_state(model: str = DEFAULT_EMBED_MODEL) -> str:
+    """What is known about the model on this machine, without loading it.
+
+    "loaded": it was loaded in this process. "failed": the last try to load
+    it failed (see `local_load_error`). "not_tried": nothing has asked for it
+    yet, so whether it can be loaded is not known.
+    """
+    if model in _LOCAL_MODELS:
+        return "loaded"
+    if _LOAD_ERRORS.get(model):
+        return "failed"
+    return "not_tried"
+
+
 def query_embedder(model: str = DEFAULT_EMBED_MODEL) -> Callable[[str], list[float]] | None:
     """A one-text embedder for a search question, or None for words only.
 

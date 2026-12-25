@@ -216,3 +216,30 @@ def test_a_later_successful_load_clears_the_old_reason(lib, monkeypatch):
     monkeypatch.setattr(embed_mod, "_load_local_model", lambda name: lib)
     assert embed_mod.local_embedder("m") is not None
     assert embed_mod.local_load_error("m") == ""
+
+
+def test_switching_it_on_is_not_reported_as_a_model_that_works(lib, monkeypatch):
+    """Seen on a real machine: every paper "ready", the model unable to load,
+    and the status said meaning was in use."""
+    monkeypatch.setattr(embed_mod, "_LOCAL_MODELS", {})
+    monkeypatch.setattr(embed_mod, "_LOAD_ERRORS", {})
+    settings.update_settings({"local_embeddings": True})
+    assert meaning.status()["model_state"] == "not_tried"
+
+    def broken(model):
+        raise ImportError("huggingface-hub>=0.34.0,<1.0 is required, found 2.2.0")
+
+    monkeypatch.setattr(embed_mod, "_load_local_model", broken)
+    assert embed_mod.query_embedder(embed_mod.configured_model()) is None
+    st = meaning.status()
+    assert st["model_state"] == "failed" and st["in_use"] is False
+    assert "could not be loaded" in st["reason"] and "found 2.2.0" in st["reason"]
+
+    monkeypatch.setattr(embed_mod, "_load_local_model", lambda model: _Model())
+    assert embed_mod.local_embedder(embed_mod.configured_model()) is not None
+    st = meaning.status()
+    assert st["model_state"] == "loaded" and st["reason"] == ""
+
+
+def test_model_state_is_empty_when_the_model_on_this_machine_is_not_the_one_in_use(lib):
+    assert meaning.status()["model_state"] == ""

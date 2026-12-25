@@ -230,6 +230,13 @@ export function meaningModel(status, result) {
   if (n(st.no_text)) {
     lines.push(`${n(st.no_text)} more ${n(st.no_text) === 1 ? 'has' : 'have'} details only and cannot be matched.`);
   }
+  if (st.model_state === 'failed') {
+    // Ready vectors are not used when the question cannot be embedded.
+    lines.push(`${st.reason || 'The model could not be loaded on this machine.'} Until it loads, passages are matched by their words only.`);
+  } else if (st.model_state === 'not_tried') {
+    lines.push('The model has not been loaded since the Lab started, so it is not yet known that it can be. '
+      + 'The first question or Prepare loads it; if that fails, this box says why.');
+  }
   if (st.backend === 'remote') {
     lines.push('Passages are sent to the Hugging Face service with your token, because the model on this machine is switched off.');
   }
