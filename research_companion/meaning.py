@@ -68,6 +68,14 @@ def status(paper_ids: list[str] | None = None) -> dict:
             waiting.append(meta.paper_id)
     which = backend()
     with_text = len(ready) + len(waiting)
+    # Switching the setting on proves nothing about the model. Stored vectors
+    # are used only if the question can be embedded too, so a model that
+    # failed to load means words only, however many papers are "ready".
+    model_state = embed.local_model_state(model) if which == "local" else ""
+    reason = "" if which != "none" else REASON_OFF
+    if model_state == "failed":
+        why = " ".join(embed.local_load_error(model).split())[:400]
+        reason = REASON_LOAD_FAILED.format(model=model, why=why)
     return {
         "model": model,
         "backend": which,
@@ -80,8 +88,10 @@ def status(paper_ids: list[str] | None = None) -> dict:
         "no_text": len(no_text),
         # Meaning is used for a search only when the question can be embedded
         # too; ready vectors with no embedder are not used.
-        "in_use": which != "none" and bool(ready),
-        "reason": "" if which != "none" else REASON_OFF,
+        "in_use": which != "none" and bool(ready) and model_state != "failed",
+        # "" unless the model on this machine is the one in use.
+        "model_state": model_state,
+        "reason": reason,
     }
 
 

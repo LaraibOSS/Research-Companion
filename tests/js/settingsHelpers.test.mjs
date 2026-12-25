@@ -292,3 +292,18 @@ test('meaningModel: says when passages go to the remote service', async () => {
   const m = meaningModel({ enabled: true, backend: 'remote', model: 'm', with_text: 2, ready: 2, not_ready: 0 }, null);
   assert.match(m.lines.join(' '), /sent to the Hugging Face service with your token/);
 });
+
+test('meaningModel: ready papers with a model that failed to load are words only, with the reason', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const m = meaningModel({ backend: 'local', enabled: true, with_text: 16, ready: 16, not_ready: 0, model: 'm',
+    model_state: 'failed', reason: 'The embedding model m could not be loaded on this machine. The loader said: X' });
+  assert.ok(m.lines.some(l => /The loader said: X Until it loads, passages are matched by their words only\./.test(l)));
+});
+
+test('meaningModel: a model never loaded is not presented as known to work', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const m = meaningModel({ backend: 'local', enabled: true, with_text: 2, ready: 2, not_ready: 0, model: 'm', model_state: 'not_tried' });
+  assert.ok(m.lines.some(l => /not yet known that it can be/.test(l)));
+  const ok = meaningModel({ backend: 'local', enabled: true, with_text: 2, ready: 2, not_ready: 0, model: 'm', model_state: 'loaded' });
+  assert.equal(ok.lines.length, 1);
+});
