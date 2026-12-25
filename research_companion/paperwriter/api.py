@@ -120,6 +120,10 @@ def public(p: dict) -> dict:
     out["found_in_use"] = len(literature.used(p))
     out["to_address"] = reviewer.to_address(p)
     out["chart_suggestions"] = figures.suggest_charts(p)
+    # None when the paper was never handed over; otherwise whether a model's
+    # reading of the handed-over text is saved.
+    handed = (p.get("handoff") or {}).get("paper_id")
+    out["handoff_read"] = handoff.was_read(handed) if handed else None
     return out
 
 
@@ -214,7 +218,8 @@ def build_pdf(paper: dict, style_folder: str = "") -> tuple[bytes, dict]:
 
 def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
              model_ready: Callable[[], bool], require_workspace: Callable[[], None],
-             apply_draft: Callable[[str], Awaitable[None]] | None = None) -> None:
+             apply_draft: Callable[[str], Awaitable[None]] | None = None,
+             read_paper: Callable[[str], dict] | None = None) -> None:
     needs_workspace = [Depends(require_workspace)]
 
     def load(pid: str) -> dict:
@@ -501,6 +506,38 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         p["handoff"] = {**saved, "at": write._now(), "replaced": replaced}
         project.save_project(p)
         return {**saved, "replaced": replaced, "project": public(p)}
+
+    @app.post("/api/paper-projects/{pid}/read-draft", dependencies=needs_workspace)
+    async def read_paper_draft(pid: str) -> dict:
+        """Have a model read the handed-over paper: ONE model call.
+
+        Paid, and only on this click. Without it the checks that search by
+        the paper's ideas use its title only. Already read: nothing is called.
+        """
+        p = load(pid)
+        paper_id = (p.get("handoff") or {}).get("paper_id")
+        if not paper_id or store.PaperMetadata.load(paper_id) is None:
+            raise HTTPException(status_code=400,
+                                detail="Hand the paper to the Agents page first; there is nothing to read yet.")
+        if handoff.was_read(paper_id):
+            return {"read": True, "model_calls": 0, "project": public(p)}
+        if read_paper is None:
+            raise HTTPException(status_code=501, detail="A model reading is not available here.")
+        if getattr(app.state, "read_paper_override", None) is None and not model_ready():
+            raise HTTPException(status_code=409, detail=NO_MODEL)
+        try:
+            reading = await asyncio.to_thread(read_paper, paper_id)
+        except Exception as exc:  # noqa: BLE001 - a provider error must reach the page
+            raise HTTPException(status_code=502,
+                                detail=f"The model did not give a reading ({type(exc).__name__}: {exc}). "
+                                       "Nothing was changed.") from exc
+        if not handoff.was_read(paper_id):
+            raise HTTPException(status_code=502,
+                                detail="The model answered but no reading was saved. Nothing was changed.")
+        return {"read": True, "model_calls": 1,
+                "concepts": len((reading or {}).get("concepts") or []),
+                "claims": len((reading or {}).get("claims") or []),
+                "project": public(p)}
 
     @app.post("/api/paper-projects/{pid}/section-text", dependencies=needs_workspace)
     async def set_paper_section_text(pid: str, body: _SectionBody) -> dict:

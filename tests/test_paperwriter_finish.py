@@ -610,3 +610,89 @@ def test_the_lab_answers_the_reviewer_on_a_post_and_reports_what_is_left(proj):
     assert body["sections"]["sec-3"]["last_fix"]["kept"] is True
     # The section changed, so the same concern is not passed on a second time.
     assert body["to_address"] == {"sections": [], "concerns": 0, "left_out_not_quoted": 2, "left_out_changed": 1}
+
+
+# ---------------------------------------------------------------------------
+# A model's reading of the handed-over paper: one call, only on a click
+# ---------------------------------------------------------------------------
+
+def _reader(calls: list):
+    """Stands in for the extraction call: saves a reading as the real one does."""
+    from research_companion.prompts import extraction_prompt_sha256
+
+    def read(paper_id: str) -> dict:
+        calls.append(paper_id)
+        reading = {"concepts": [{"name": "looped transformers"}, {"name": "halting"}],
+                   "claims": [{"text": "Loops keep accuracy."}]}
+        store.save_extraction(paper_id, reading, prompt_sha=extraction_prompt_sha256())
+        return reading
+    return read
+
+
+def _handed_over(client) -> str:
+    pid = _new(client)
+    client.post(f"/api/paper-projects/{pid}/write", json={"section_id": "sec-2"})
+    assert client.post(f"/api/paper-projects/{pid}/make-draft").status_code == 200
+    return pid
+
+
+def test_a_paper_never_handed_over_has_no_reading_state_and_cannot_be_read(lab):
+    client = _client()
+    pid = _new(client)
+    assert client.get(f"/api/paper-projects/{pid}").json()["handoff_read"] is None
+    r = client.post(f"/api/paper-projects/{pid}/read-draft")
+    assert r.status_code == 400 and "Hand the paper to the Agents page first" in r.json()["detail"]
+
+
+def test_reading_is_one_call_on_a_post_and_a_second_click_calls_nothing(lab):
+    client = _client(_llm("Looped models are robust [S1].", [QUOTE]))
+    pid = _handed_over(client)
+    calls: list = []
+    client.app.state.read_paper_override = _reader(calls)
+    assert client.get(f"/api/paper-projects/{pid}").json()["handoff_read"] is False
+    assert client.get(f"/api/paper-projects/{pid}/read-draft").status_code == 405
+    assert calls == []
+    body = client.post(f"/api/paper-projects/{pid}/read-draft").json()
+    assert (body["read"], body["model_calls"], body["concepts"], body["claims"]) == (True, 1, 2, 1)
+    assert body["project"]["handoff_read"] is True
+    again = client.post(f"/api/paper-projects/{pid}/read-draft").json()
+    assert again["model_calls"] == 0 and calls == [f"paperwriter:{pid}"]
+
+
+def test_reading_needs_a_model_and_says_so(lab, monkeypatch):
+    client = _client(_llm("Looped models are robust [S1].", [QUOTE]))
+    pid = _handed_over(client)
+    monkeypatch.setattr("research_companion.lab_api._llm_provider_configured", lambda: False)
+    client2 = _client(_llm("x", []))
+    r = client2.post(f"/api/paper-projects/{pid}/read-draft")
+    assert r.status_code == 409 and "No model is set up" in r.json()["detail"]
+
+
+def test_a_reading_that_fails_or_saves_nothing_is_not_reported_as_read(lab):
+    client = _client(_llm("Looped models are robust [S1].", [QUOTE]))
+    pid = _handed_over(client)
+
+    def broken(paper_id):
+        raise ConnectionError("provider is down")
+
+    client.app.state.read_paper_override = broken
+    r = client.post(f"/api/paper-projects/{pid}/read-draft")
+    assert r.status_code == 502 and "provider is down" in r.json()["detail"]
+    client.app.state.read_paper_override = lambda paper_id: {"concepts": [{"name": "x"}]}   # saves nothing
+    r = client.post(f"/api/paper-projects/{pid}/read-draft")
+    assert r.status_code == 502 and "no reading was saved" in r.json()["detail"]
+    assert client.get(f"/api/paper-projects/{pid}").json()["handoff_read"] is False
+
+
+def test_handing_over_a_changed_paper_removes_the_reading_of_the_old_text(lab):
+    client = _client(_llm("Looped models are robust [S1].", [QUOTE]))
+    pid = _handed_over(client)
+    client.app.state.read_paper_override = _reader([])
+    client.post(f"/api/paper-projects/{pid}/read-draft")
+    # Handed over again unchanged: the reading still belongs to this text.
+    same = client.post(f"/api/paper-projects/{pid}/make-draft").json()
+    assert same["reading_dropped"] is False and same["project"]["handoff_read"] is True
+    client.post(f"/api/paper-projects/{pid}/section-text",
+                json={"section_id": "sec-2", "text": "Looped models are robust [S1]. A new sentence."})
+    changed = client.post(f"/api/paper-projects/{pid}/make-draft").json()
+    assert changed["reading_dropped"] is True and changed["project"]["handoff_read"] is False

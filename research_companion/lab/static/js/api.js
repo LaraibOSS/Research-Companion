@@ -719,6 +719,9 @@ export function scaffoldDraft(direction = {}) {
 
 const _pp = (id, tail = '') => `/api/paper-projects/${encodeURIComponent(id)}${tail}`;
 
+/** POST …/read-draft — PAID: one model call to read the handed-over paper. */
+export const readPaperDraft = (id) => post(_pp(id, '/read-draft'), {});
+
 /** GET /api/paper-bench/cases — which library papers can be written again, and why not. Free. */
 export const getPaperBenchCases = () => get('/api/paper-bench/cases');
 /** GET /api/paper-bench/last — the last run of this research, or { ran: false }. */

@@ -443,7 +443,30 @@ export function handoffLine(result) {
   if (r.replaced && r.replaced.title) {
     parts.push(`It replaced “${r.replaced.title}” as the draft; that paper is still in your library.`);
   }
+  if (r.reading_dropped) {
+    parts.push('The paper changed, so the model\'s reading of the earlier text was removed.');
+  }
   return parts.join(' ');
+}
+
+/**
+ * Whether a model has read the handed-over paper, and what to offer.
+ * `project.handoff_read` is null when the paper was never handed over.
+ * @returns {{show:boolean, line:string, button:string}}
+ */
+export function readDraftModel(project, result) {
+  const state = project ? project.handoff_read : null;
+  if (state === null || state === undefined) return { show: false, line: '', button: '' };
+  if (state === true) {
+    const r = result || {};
+    const found = r.model_calls === 1
+      ? ` It found ${plural(r.concepts || 0, 'main idea')} and ${plural(r.claims || 0, 'claim')}.` : '';
+    return { show: true, button: '',
+      line: `A model has read this paper, so the checks that search by its ideas can use them.${found}` };
+  }
+  return { show: true, button: 'Read it with a model (1 model call)',
+    line: 'No model has read this paper yet. The checks that read its text can run; the ones that search '
+      + 'by its ideas, such as the Literature scout, use its title only.' };
 }
 
 /**

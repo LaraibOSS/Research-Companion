@@ -3713,10 +3713,23 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
     # -----------------------------------------------------------------
     from research_companion.paperwriter import api as _paper_api
 
+    def _read_handed_over_paper(paper_id: str) -> dict:
+        """One model call: the same reading every library paper gets at ingest."""
+        override = getattr(app.state, "read_paper_override", None)
+        if override is not None:
+            return override(paper_id)
+        from research_companion.extract import extract_paper
+        from research_companion.store import PaperMetadata
+
+        provider, model = _pipeline_provider_model()
+        extraction, _usage = extract_paper(PaperMetadata.load(paper_id), provider=provider, model=model)
+        return extraction
+
     _paper_api.register(app, resolve_llm=lambda: _resolve_llm(json_mode=True),
                         model_ready=_llm_provider_configured,
                         require_workspace=require_active_workspace,
-                        apply_draft=_apply_draft)
+                        apply_draft=_apply_draft,
+                        read_paper=_read_handed_over_paper)
 
     # -----------------------------------------------------------------
     # POST /api/compare

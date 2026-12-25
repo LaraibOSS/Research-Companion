@@ -522,3 +522,28 @@ test('beside a real paper: what is shared, what the library holds, and an unfair
   ]);
   assert.deepEqual(b.notCited, ['A', 'B']);
 });
+
+test('readDraftModel: nothing to offer before the paper is handed over', () => {
+  assert.deepEqual(H.readDraftModel({ handoff_read: null }, null), { show: false, line: '', button: '' });
+  assert.deepEqual(H.readDraftModel(null, null), { show: false, line: '', button: '' });
+});
+
+test('readDraftModel: an unread paper says what that limits and states the cost on the button', () => {
+  const m = H.readDraftModel({ handoff_read: false }, null);
+  assert.equal(m.button, 'Read it with a model (1 model call)');
+  assert.match(m.line, /No model has read this paper yet/);
+  assert.match(m.line, /use its title only/);
+});
+
+test('readDraftModel: a read paper offers no button and says what the call found', () => {
+  const m = H.readDraftModel({ handoff_read: true }, { model_calls: 1, concepts: 2, claims: 1 });
+  assert.equal(m.button, '');
+  assert.match(m.line, /It found 2 main ideas and 1 claim\./);
+  assert.doesNotMatch(H.readDraftModel({ handoff_read: true }, { model_calls: 0 }).line, /It found/);
+});
+
+test('handoffLine says when the earlier reading was removed', () => {
+  assert.match(H.handoffLine({ paper_id: 'p', sections_written: 1, words: 9, reading_dropped: true }),
+    /reading of the earlier text was removed/);
+  assert.doesNotMatch(H.handoffLine({ paper_id: 'p', sections_written: 1, words: 9 }), /reading/);
+});
