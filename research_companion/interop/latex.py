@@ -40,6 +40,54 @@ def extract_cite_keys(tex: str) -> list[str]:
     return keys
 
 
+#: Above this a pasted file is refused rather than parsed: the Lab holds the
+#: whole text in one request.
+MAX_TEX_CHARS = 2_000_000
+
+_NOCITE_ALL_RE = re.compile(r"\\nocite\s*\{\s*\*\s*\}")
+
+#: \nocite{key}: the entry is printed without a mark in the text. It needs a
+#: .bib entry as much as a \cite does.
+_NOCITE_RE = re.compile(r"\\nocite\s*\{([^}]*)\}")
+
+
+def check_tex(tex: str, bib_text: str = "") -> dict:
+    """What a draft's ``\\cite`` keys resolve to, with every denominator.
+
+    With no ``.bib`` text only the keys are listed and nothing is said about
+    whether they resolve: a check that could not be made is not a pass.
+    ``\\nocite{*}`` prints every entry of the ``.bib``, so with it present no
+    entry is reported as unused.
+    """
+    tex = tex or ""
+    bib_given = bool((bib_text or "").strip())
+    plain = _COMMENT_RE.sub("", tex)
+    nocite_all = bool(_NOCITE_ALL_RE.search(plain))
+    listed = [k.strip() for m in _NOCITE_RE.finditer(plain) for k in m.group(1).split(",")]
+    cited = [k for k in dict.fromkeys(extract_cite_keys(tex) + listed) if k and k != "*"]
+    out = {"cited": len(cited), "cited_keys": cited, "bib_given": bib_given,
+           "nocite_all": nocite_all, "checked": False,
+           "resolved": 0, "missing": [], "bib_entries": 0, "unused": [], "duplicates": []}
+    if not bib_given:
+        out["reason"] = "No .bib text was given, so the keys were listed but not looked up."
+        return out
+    entries = parse_bibtex(bib_text)
+    if not entries:
+        out["reason"] = "No entry could be read from the .bib text, so the keys were not looked up."
+        return out
+    keys = [e["key"] for e in entries]
+    known = set(keys)
+    seen: set[str] = set()
+    duplicates = [k for k in keys if k in seen or seen.add(k)]
+    used = set(cited)
+    return {**out, "checked": True,
+            "resolved": sum(1 for k in cited if k in known),
+            "missing": [k for k in cited if k not in known],
+            "bib_entries": len(entries),
+            "unused": [] if nocite_all else [k for k in dict.fromkeys(keys) if k not in used],
+            "duplicates": list(dict.fromkeys(duplicates))}
+
+
 def resolve_tex_citations(tex: str, bib_text: str) -> dict:
     """Resolve a draft's cite keys against a ``.bib`` file.
 
