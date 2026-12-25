@@ -232,6 +232,12 @@ export const getSettings = () => get('/api/settings');
 /** PUT /api/settings — partial update; returns updated settings */
 export const putSettings = (patch) => _fetch('PUT', '/api/settings', patch);
 
+/** GET /api/meaning/status — how much of the library is embedded for the current model */
+export const getMeaningStatus = () => get('/api/meaning/status');
+
+/** POST /api/meaning/prepare — embed the papers that are not ready. Free; can take minutes. */
+export const prepareMeaning = () => post('/api/meaning/prepare', {});
+
 // ---------------------------------------------------------------------------
 // Saved-views endpoints (W3-F6)
 // ---------------------------------------------------------------------------

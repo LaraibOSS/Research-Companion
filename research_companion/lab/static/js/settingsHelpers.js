@@ -190,3 +190,48 @@ export function validateSettings(patch) {
 export function buildConnectorsPatch(enabled) {
   return { connectors: enabled ? ['europepmc', 'pubmed'] : [] };
 }
+
+/**
+ * What the "Match passages by meaning" box says, and the label of its button.
+ * `status` is GET /api/meaning/status; `result` is the answer of a Prepare
+ * run, or null. `button` is '' when there is nothing to prepare.
+ */
+export function meaningModel(status, result) {
+  const st = status && typeof status === 'object' ? status : null;
+  if (!st) return { lines: [], button: '' };
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const papers = (k) => `${k} ${k === 1 ? 'paper' : 'papers'}`;
+  const lines = [];
+  const ran = result && typeof result === 'object' ? result : null;
+  if (ran && ran.ran === false) {
+    // Nothing was attempted: say why, and do not report it as a run.
+    lines.push(`Nothing was prepared. ${ran.reason || ''}`.trim());
+  } else if (ran && ran.ran === true) {
+    lines.push(`Prepared ${n(ran.embedded)} of ${papers(n(ran.asked))}.`);
+    const failed = Array.isArray(ran.failed) ? ran.failed : [];
+    if (failed.length) {
+      lines.push(`${failed.length} could not be prepared. The first reason given: ${failed[0].reason || 'none'}`);
+    }
+  }
+  if (st.backend === 'none' || st.enabled === false) {
+    if (!(ran && ran.ran === false)) lines.push('Passages are matched by their words only.');
+    return { lines, button: '' };
+  }
+  const withText = n(st.with_text);
+  if (!withText) {
+    lines.push('No paper in this research has text to match yet.');
+    return { lines, button: '' };
+  }
+  lines.push(`${n(st.ready)} of ${papers(withText)} ${withText === 1 ? 'is' : 'are'} ready for the model ${st.model || ''}.`.replace(' .', '.'));
+  const waiting = n(st.not_ready);
+  if (waiting) {
+    lines.push(`${waiting === 1 ? 'The other one is' : `The other ${waiting} are`} matched by words only until prepared.`);
+  }
+  if (n(st.no_text)) {
+    lines.push(`${n(st.no_text)} more ${n(st.no_text) === 1 ? 'has' : 'have'} details only and cannot be matched.`);
+  }
+  if (st.backend === 'remote') {
+    lines.push('Passages are sent to the Hugging Face service with your token, because the model on this machine is switched off.');
+  }
+  return { lines, button: waiting ? `Prepare ${papers(waiting)}` : '' };
+}

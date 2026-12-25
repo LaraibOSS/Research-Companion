@@ -253,3 +253,42 @@ test('a local preset says no key is needed and a hosted one says which key', asy
   assert.match(H.compatiblePreset('lmstudio').hint, /No key needed/);
   assert.match(H.compatiblePreset('gemini').hint, /Gemini API key/);
 });
+
+// Matching passages by meaning: the box must never read as "ready" when
+// nothing can embed a question, and every count carries its denominator.
+test('meaningModel: off says words only and offers no button', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const m = meaningModel({ enabled: false, backend: 'none', with_text: 4, ready: 0, not_ready: 4 }, null);
+  assert.deepEqual(m, { lines: ['Passages are matched by their words only.'], button: '' });
+  assert.deepEqual(meaningModel(null, null), { lines: [], button: '' });
+});
+
+test('meaningModel: counts ready papers of those with text and offers to prepare the rest', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const m = meaningModel({ enabled: true, backend: 'local', model: 'm/x', with_text: 16, ready: 12,
+    not_ready: 4, no_text: 1 }, null);
+  assert.equal(m.lines[0], '12 of 16 papers are ready for the model m/x.');
+  assert.match(m.lines[1], /other 4 are matched by words only until prepared/);
+  assert.match(m.lines[2], /1 more has details only and cannot be matched/);
+  assert.equal(m.button, 'Prepare 4 papers');
+  const done = meaningModel({ enabled: true, backend: 'local', model: 'm/x', with_text: 1, ready: 1, not_ready: 0 }, null);
+  assert.equal(done.button, '');
+  assert.equal(done.lines[0], '1 of 1 paper is ready for the model m/x.');
+});
+
+test('meaningModel: a run that did nothing is not reported as a run; failures are counted', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const st = { enabled: true, backend: 'local', model: 'm', with_text: 3, ready: 2, not_ready: 1 };
+  const none = meaningModel(st, { ran: false, reason: 'No embedding model can be loaded.' });
+  assert.equal(none.lines[0], 'Nothing was prepared. No embedding model can be loaded.');
+  const some = meaningModel(st, { ran: true, asked: 3, embedded: 2, failed: [{ paper_id: 'p', reason: 'out of memory' }] });
+  assert.equal(some.lines[0], 'Prepared 2 of 3 papers.');
+  assert.match(some.lines[1], /1 could not be prepared\. The first reason given: out of memory/);
+  assert.equal(some.button, 'Prepare 1 paper');
+});
+
+test('meaningModel: says when passages go to the remote service', async () => {
+  const { meaningModel } = await import('../../research_companion/lab/static/js/settingsHelpers.js');
+  const m = meaningModel({ enabled: true, backend: 'remote', model: 'm', with_text: 2, ready: 2, not_ready: 0 }, null);
+  assert.match(m.lines.join(' '), /sent to the Hugging Face service with your token/);
+});

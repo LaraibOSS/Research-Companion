@@ -705,10 +705,11 @@ def converse(
     draft_id = store.get_draft_paper_id()
 
     if all_units:
-        import os as _os
 
 
-        if embed_query is not None or _os.environ.get("HF_TOKEN"):
+        from research_companion.embed import can_embed
+
+        if embed_query is not None or can_embed():
             from research_companion import store as _store
             seen: set[str] = set()
             for u in all_units:

@@ -135,7 +135,10 @@ def retrieve_sources(query: str, *, k: int = K_SOURCES, pinned: list[str] | None
         return []
     units = (build_section_index(ids) if ids else []) + [
         {**u, "tokens": tokenize(f"{u.get('paper_title', '')} {u.get('text', '')}")} for u in extra]
-    ranked = rank_units(query, tokenize(query), units, k=max(k, len(units)))
+    from research_companion.embed import configured_model
+
+    ranked = rank_units(query, tokenize(query), units, k=max(k, len(units)),
+                        embed_model=configured_model())
     mode = ranked[0]["mode"] if ranked else "bm25"
     chosen: list[tuple[dict, bool, bool]] = []      # (unit, pinned, matched)
     taken: set[int] = set()

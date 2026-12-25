@@ -264,6 +264,84 @@ def embed_sections_with(
     return payload
 
 
+#: Loaded local models, one per name, for the life of the process: loading
+#: takes seconds and a search must not pay that every time.
+_LOCAL_MODELS: dict[str, Any] = {}
+
+#: Why the last attempt to load each model failed, in the loader's own words.
+_LOAD_ERRORS: dict[str, str] = {}
+
+
+def local_load_error(model: str) -> str:
+    """Why *model* did not load the last time it was tried; "" when unknown."""
+    return _LOAD_ERRORS.get(model, "")
+
+
+def local_enabled() -> bool:
+    """Whether the owner switched on matching by meaning on this machine."""
+    try:
+        from research_companion.settings import get_settings
+
+        return get_settings().get("local_embeddings") is True
+    except Exception:
+        return False
+
+
+def configured_model() -> str:
+    """The embedding model named in Settings, or the default."""
+    try:
+        from research_companion.settings import get_settings
+
+        return str(get_settings().get("embed_model") or DEFAULT_EMBED_MODEL)
+    except Exception:
+        return DEFAULT_EMBED_MODEL
+
+
+def local_embedder(model: str = DEFAULT_EMBED_MODEL) -> Callable[[list[str]], list[list[float]]] | None:
+    """A batched embedder from the model installed on this machine, or None.
+
+    None when the optional package is absent or the model cannot be loaded.
+    No text leaves the machine. A model that is not on disk yet is downloaded
+    by the package on first load.
+    """
+    if model not in _LOCAL_MODELS:
+        _LOAD_ERRORS.pop(model, None)
+        try:
+            loaded = _load_local_model(model)
+        except Exception as exc:
+            _LOAD_ERRORS[model] = f"{type(exc).__name__}: {exc}"
+            loaded = None
+        if loaded is None:
+            return None
+        _LOCAL_MODELS[model] = loaded
+    st_model = _LOCAL_MODELS[model]
+
+    def _local(texts: list[str]) -> list[list[float]]:
+        return [list(map(float, v)) for v in st_model.encode(texts)]
+
+    return _local
+
+
+def query_embedder(model: str = DEFAULT_EMBED_MODEL) -> Callable[[str], list[float]] | None:
+    """A one-text embedder for a search question, or None for words only.
+
+    The model on this machine when the owner switched that on; otherwise the
+    remote service when a token is set.
+    """
+    if local_enabled():
+        local = local_embedder(model)
+        if local is not None:
+            return lambda q: local([q])[0]
+    if os.environ.get("HF_TOKEN"):
+        return lambda q: hf_embed([q], model=model)[0]
+    return None
+
+
+def can_embed() -> bool:
+    """Whether a paper could be embedded at all, without loading a model."""
+    return local_enabled() or bool(os.environ.get("HF_TOKEN"))
+
+
 def embed_paper_sections(
     paper_id: str,
     *,
@@ -273,11 +351,18 @@ def embed_paper_sections(
 ) -> dict | None:
     """Embed all non-boilerplate sections of *paper_id* and cache results.
 
-    Returns ``None`` (without error, without writing) when no HF token is
-    available — callers should fall back to BM25.
+    Uses the model on this machine when the owner switched that on and it
+    loads. Otherwise the remote service, when a token is set. Returns ``None``
+    (without error, without writing) when neither is available — callers
+    fall back to BM25.
 
     Returns the embeddings payload dict on success.
     """
+    if token is None and post is None and local_enabled():
+        local = local_embedder(model)
+        if local is not None:
+            return embed_sections_with(paper_id, embed_fn=local, embed_model=model)
+
     # Graceful degradation: no token -> None
     resolved_token = token if token is not None else os.environ.get("HF_TOKEN")
     if not resolved_token:
@@ -302,7 +387,10 @@ def _load_local_model(model: str):
     """
     try:
         from sentence_transformers import SentenceTransformer
-    except ImportError:
+    except ImportError as exc:
+        # "Not installed" and "installed but broken" both end here. Keep the
+        # package's own words: they are what tells the two apart.
+        _LOAD_ERRORS[model] = str(exc)
         return None
     return SentenceTransformer(model)
 

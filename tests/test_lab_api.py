@@ -1970,6 +1970,7 @@ class TestSettingsEndpoints:
             "embed_model": "sentence-transformers/all-MiniLM-L6-v2",
             "auto_add_citations": False,
             "connectors": ["pubmed"],
+            "local_embeddings": True,
             "semantic_overlap": True,
             "semantic_overlap_allow_remote": True,
             "semantic_overlap_threshold": 0.9,

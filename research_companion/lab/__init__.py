@@ -89,12 +89,20 @@ def _default_strengther():
 
 
 def _default_embedder():
-    """Return embed_paper_sections if importable, else None."""
+    """Embed a newly added paper with the model named in Settings, or None.
+
+    The model must be the one searches use: vectors made under another model
+    read as missing, and the paper would be matched by words only.
+    """
     try:
-        from research_companion.embed import embed_paper_sections
-        return embed_paper_sections
+        from research_companion.embed import configured_model, embed_paper_sections
     except ImportError:
         return None
+
+    def _embed(paper_id: str):
+        return embed_paper_sections(paper_id, model=configured_model())
+
+    return _embed
 
 
 def _build_llm_callable(provider: str, model: str | None) -> Callable[[str], str]:
