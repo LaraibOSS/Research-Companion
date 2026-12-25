@@ -612,3 +612,88 @@ def test_a_word_broken_across_a_line_is_one_word_again():
     assert "Deep equilibrium models." in refs[0].raw
     assert "Stabilizing equilibrium models" in refs[1].raw
     assert not any(mark in r.raw for r in refs for mark in "\u00ad\ufffe\uffff")
+
+
+# ---------------------------------------------------------------------------
+# A list with no numbers whose authors are written in full, given name first.
+# The lines below are a published paper's reference list as the PDF reader
+# gave it: one blank line after every physical line.
+# ---------------------------------------------------------------------------
+
+_FULL_NAME_LIST = "\n\n".join([
+    "Joshua Ainslie, James Lee-Thorp, Michiel de Jong, Yury Zemlyanskiy, Federico Lebrón, and Sumit Sanghai.",
+    "GQA: training generalized multi-query transformer models from multi-head checkpoints. In Proceedings of",
+    "the 2023 Conference on Empirical Methods in Natural Language Processing, EMNLP 2023, Singapore, December",
+    "6-10, 2023, pages 4895–4901, 2023a. doi: 10.18653/V1/2023.EMNLP-MAIN.298.",
+    "Joshua Ainslie, James Lee-Thorp, Michiel De Jong, Yury Zemlyanskiy, Federico Lebrón, and Sumit Sanghai.",
+    "Gqa: Training generalized multi-query transformer models from multi-head checkpoints. arXiv preprint",
+    "arXiv:2305.13245, 2023b.",
+    "Loubna Ben Allal, Anton Lozhkov, Elie Bakouch, Leandro von Werra, and Thomas Wolf. Smollm - blazingly fast",
+    "and remarkably powerful, 2024.",
+    "Sangmin Bae, Jongwoo Ko, Hwanjun Song, and Se-Young Yun. Fast and robust early-exiting framework for",
+    "autoregressive language models with synchronized parallel decoding. In Houda Bouamor, Juan Pino, and",
+    "Kalika Bali, editors, Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing,",
+    "pages 5910–5924, Singapore, dec 2023. Association for Computational Linguistics. doi: 10.18653/v1/2023.",
+    "emnlp-main.362. URL https://aclanthology.org/2023.emnlp-main.362.",
+    "Muzhi Dai, Chenxu Yang, and Qingyi Si. S-grpo: Early exit via reinforcement learning in reasoning models.",
+    "arXiv preprint arXiv:2505.07686, 2025.",
+    "Tri Dao. Flashattention-2: Faster attention with better parallelism and work partitioning. arXiv preprint",
+    "arXiv:2307.08691, 2023.",
+    "Tri Dao, Dan Fu, Stefano Ermon, Atri Rudra, and Christopher Ré. Flashattention: Fast and memory-efficient",
+    "exact attention with io-awareness. Advances in neural information processing systems, 35:16344–16359, 2022.",
+    "DeepSeek-AI. Deepseek-v3 technical report. arXiv preprint arXiv: 2412.19437, 2024.",
+])
+
+
+def test_a_list_of_full_names_is_split_one_entry_per_reference():
+    """An author line such as "Joshua Ainslie, James Lee-Thorp, ..." read as
+    the wrapped tail of the entry above, so two references came out glued
+    together: 89 of 106 entries of this list did not start with an author."""
+    from research_companion.refcheck.parse import split_reference_entries
+
+    entries, unparsed = split_reference_entries(_FULL_NAME_LIST)
+    assert unparsed == []
+    assert [e.split(",")[0].split(".")[0] for e in entries] == [
+        "Joshua Ainslie", "Joshua Ainslie", "Loubna Ben Allal", "Sangmin Bae",
+        "Muzhi Dai", "Tri Dao", "Tri Dao", "DeepSeek-AI"]
+    assert entries[1].endswith("arXiv:2305.13245, 2023b.")
+    assert entries[5].startswith("Tri Dao. Flashattention-2")          # one author
+
+
+def test_a_link_broken_across_a_line_stays_with_its_entry():
+    """"emnlp-main.362. URL https://..." carries a year, so it used to start
+    an entry of its own. No entry opens in lower case."""
+    from research_companion.refcheck.parse import split_reference_entries
+
+    entries, _ = split_reference_entries(_FULL_NAME_LIST)
+    bae = next(e for e in entries if e.startswith("Sangmin Bae"))
+    assert bae.endswith("emnlp-main.362. URL https://aclanthology.org/2023.emnlp-main.362.")
+    assert not any(e.startswith("emnlp-main") for e in entries)
+
+
+def test_a_surname_particle_in_lower_case_still_opens_an_entry():
+    from research_companion.refcheck.parse import split_reference_entries
+
+    section = "\n".join([
+        "Hinton, G. Distilling the knowledge in a neural network. arXiv preprint, 2015.",
+        "van der Maaten, L. and Hinton, G. Visualizing data using t-SNE. JMLR, 2008.",
+        "Vaswani, A. Attention is all you need. NeurIPS, 2017.",
+    ])
+    entries, _ = split_reference_entries(section)
+    assert len(entries) == 3 and entries[1].startswith("van der Maaten")
+
+
+def test_a_publisher_line_is_not_an_author_in_a_list_written_surname_first():
+    """"Morgan Kaufmann. San Francisco" has the shape of "Tri Dao. Flash...".
+    It is trusted as an author only in a list seen to write names in full."""
+    from research_companion.refcheck.parse import split_reference_entries
+
+    section = "\n".join([
+        "Pearl, J. Probabilistic reasoning in intelligent systems, 1988.",
+        "Morgan Kaufmann. San Francisco",
+        "Quinlan, J. R. C4.5: programs for machine learning, 1993.",
+        "Vaswani, A. Attention is all you need. NeurIPS, 2017.",
+    ])
+    entries, _ = split_reference_entries(section)
+    assert len(entries) == 3
+    assert entries[0].endswith("Morgan Kaufmann. San Francisco")

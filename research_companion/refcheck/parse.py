@@ -403,6 +403,32 @@ def _split_on_marker(lines: list[str], marker: re.Pattern) -> list[str]:
     return blocks
 
 
+#: Words that sit inside a surname in lower case: "Leandro von Werra".
+_NAME_PARTICLE = r"(?:de|del|der|den|di|da|dos|van|von|la|le|bin|ibn|al|el|ter|ten)"
+
+#: One author written in full, given name first: "Joshua Ainslie",
+#: "Nicholas D Lane", "Michiel de Jong", "Se-Young Yun".
+_FULL_NAME = (rf"[A-ZÀ-Þ][\w'’\-]*\.?"
+              rf"(?:\s+(?:{_NAME_PARTICLE}\s+)*[A-ZÀ-Þ][\w'’\-]*\.?){{1,3}}")
+
+#: A line that opens with two such authors: "Sangmin Bae, Jongwoo Ko, ...".
+_FULL_NAME_LIST_RE = re.compile(
+    rf"^\s*{_FULL_NAME}(?:,\s+(?:and\s+)?|\s+and\s+){_FULL_NAME}(?=[,.\s]|$)")
+
+#: A line that opens with one such author and then a title: "Tri Dao. Flash...".
+#: Trusted only in a list already seen to write its authors this way, because
+#: "Morgan Kaufmann. San Francisco" has the same shape.
+_FULL_NAME_SOLO_RE = re.compile(rf"^\s*{_FULL_NAME}\.\s+[A-ZÀ-Þ0-9]")
+
+#: This many lines opening with two full names mark a list as written that way.
+MIN_FULL_NAME_LINES = 3
+
+#: A line that starts in lower case and is not a surname particle
+#: ("van der Maaten, L."): "emnlp-main.362. URL https://...". No entry opens
+#: so; it is the rest of the entry above, whatever year it carries.
+_LOWER_TAIL_RE = re.compile(rf"^\s*(?!(?:{_NAME_PARTICLE}\s+)+[A-ZÀ-Þ])[a-zß-ÿ]")
+
+
 def _split_unnumbered_block(block: str) -> list[str]:
     """Split one blank-line-delimited block that has no numeric markers.
 
@@ -427,16 +453,29 @@ def _split_unnumbered_block(block: str) -> list[str]:
     if sum(1 for ln in lines if _BULLET_MARKER_RE.match(ln)) >= 2:
         return _split_on_marker(lines, _BULLET_MARKER_RE)
 
+    # Authors written in full ("Joshua Ainslie, James Lee-Thorp, ...") open an
+    # entry too. Without this, such a line after a closed entry read as that
+    # entry's wrapped tail, and 89 of 106 entries of one real list came out
+    # as two references glued together.
+    full_names = sum(1 for ln in lines if _FULL_NAME_LIST_RE.match(ln)) >= MIN_FULL_NAME_LINES
+
+    def opens_entry(ln: str) -> bool:
+        return bool(_AUTHOR_START_RE.match(ln) or (full_names and (
+            _FULL_NAME_LIST_RE.match(ln) or _FULL_NAME_SOLO_RE.match(ln))))
+
     pieces, current = [], []
     for ln in lines:
         if _PAGE_ARTIFACT_RE.match(ln):
             pieces.append(ln.strip())
             continue
         if (not current and pieces and not _PAGE_ARTIFACT_RE.match(pieces[-1])
-                and not _ENTRY_YEAR_RE.search(ln) and not _AUTHOR_START_RE.match(ln)):
+                and (_LOWER_TAIL_RE.match(ln)
+                     or (not _ENTRY_YEAR_RE.search(ln) and not opens_entry(ln)))):
             # The entry above already closed, and this line neither carries a
             # year nor opens with an author: it is that entry's wrapped tail
             # ("In Advances in ..., pp. 5998-6008."), not the start of the next.
+            # A line that starts in lower case is a tail even with a year in
+            # it: a DOI or a link broken across the line carries one.
             pieces[-1] = f"{pieces[-1]} {ln.strip()}"
             continue
         current.append(ln.strip())
