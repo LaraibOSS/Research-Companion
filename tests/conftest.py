@@ -6,6 +6,14 @@ from pathlib import Path
 
 import pytest
 
+# Imported before any test runs. `extract` copies `store.load_text` and other
+# store functions into its own names when it is first imported. If that first
+# import happened inside a test that had replaced `store.load_text`, the module
+# kept the replacement for the rest of the run: every later ingest read the
+# stand-in text ("body"), failed the text-quality gate and skipped its stages.
+# Seen when the agent tests ran before the Lab API tests with nothing else first.
+import research_companion.extract  # noqa: E402, F401
+
 
 @pytest.fixture(autouse=True)
 def _restore_os_environ():
