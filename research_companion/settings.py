@@ -52,6 +52,10 @@ DEFAULTS: dict[str, Any] = {
     "embed_model": "sentence-transformers/all-MiniLM-L6-v2",
     "auto_add_citations": True,
     "connectors": [],
+    # Rank passages by meaning as well as by words, with the embedding model
+    # installed on this machine. Off by default: the first use of a model that
+    # is not on disk downloads its weights, and embedding a library takes time.
+    "local_embeddings": False,
     "semantic_overlap": False,
     "semantic_overlap_allow_remote": False,
     "semantic_overlap_threshold": 0.83,
@@ -423,7 +427,7 @@ def update_settings(patch: dict, *, env_path: Path | None = None) -> dict:
             raise SettingsError(
                 f"connectors must be a list of {sorted(VALID_CONNECTORS)}, got {v!r}")
 
-    for bool_field in ("semantic_overlap", "semantic_overlap_allow_remote",
+    for bool_field in ("local_embeddings", "semantic_overlap", "semantic_overlap_allow_remote",
                        "readiness_narrative", "mcp_costed_tools", "claim_audit"):
         if bool_field in regular_patch:
             v = regular_patch[bool_field]

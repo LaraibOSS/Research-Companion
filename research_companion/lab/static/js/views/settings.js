@@ -21,6 +21,7 @@ import { themeVars, applyTheme } from '../theme.js';
 import {
   buildSettingsPatch, validateSettings, buildConnectorsPatch, providerFields,
   OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX, COMPATIBLE_PRESETS, compatiblePreset,
+  meaningModel,
 } from '../settingsHelpers.js';
 import { PROVIDER_LABELS } from '../keyPromptHelpers.js';
 import { showToast } from '../components/toast.js';
@@ -177,6 +178,21 @@ function _render(s) {
     </div>
     <div class="settings-section-actions">
       <button class="btn btn-accent btn-sm" id="save-search">Save</button>
+    </div>
+    <div class="settings-field" id="meaning-box" style="margin-top:16px">
+      <label class="settings-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="s-local-embeddings" ${s.local_embeddings === true ? 'checked' : ''}>
+        Match passages by meaning on this machine
+      </label>
+      <span class="settings-hint">Off by default. Ask, the assistant and the paper writer then find a
+        passage that says the same thing in other words. It uses the embedding model named above,
+        installed on this machine (the optional <code>semantic</code> extra): no passage text leaves
+        this machine and no model provider is called. A model that is not on disk yet is downloaded
+        once, when you press Prepare.</span>
+      <div id="meaning-status" class="settings-hint" role="status" style="margin-top:8px"></div>
+      <div class="settings-section-actions">
+        <button class="btn btn-secondary btn-sm" id="meaning-prepare" hidden>Prepare</button>
+      </div>
     </div>
   </div>
 
@@ -680,6 +696,49 @@ function _wireEvents(s) {
       } catch (err) {
         autoAdd.checked = !autoAdd.checked;
         showToast(`Save failed: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  // Matching by meaning: the toggle saves at once; Prepare embeds the papers.
+  const localEmb = _el.querySelector('#s-local-embeddings');
+  const meaningBtn = _el.querySelector('#meaning-prepare');
+  const meaningLine = _el.querySelector('#meaning-status');
+  const showMeaning = (status, result) => {
+    if (!meaningLine || !meaningBtn) return;
+    const m = meaningModel(status, result);
+    meaningLine.textContent = m.lines.join(' ');
+    meaningBtn.hidden = !m.button;
+    meaningBtn.textContent = m.button;
+    meaningBtn.disabled = false;
+  };
+  const loadMeaning = () => api.getMeaningStatus().then((st) => showMeaning(st, null))
+    .catch((err) => { if (meaningLine) meaningLine.textContent = `Could not read the status: ${err.message}`; });
+  if (localEmb) {
+    loadMeaning();
+    localEmb.addEventListener('change', async () => {
+      try {
+        const updated = await api.putSettings({ local_embeddings: localEmb.checked });
+        store.setSettings(updated);
+        _settings = updated;
+        await loadMeaning();
+      } catch (err) {
+        localEmb.checked = !localEmb.checked;
+        showToast(`Save failed: ${err.message}`, 'error');
+      }
+    });
+  }
+  if (meaningBtn) {
+    meaningBtn.addEventListener('click', async () => {
+      meaningBtn.disabled = true;
+      meaningBtn.textContent = 'Preparing…';
+      if (meaningLine) meaningLine.textContent = 'Reading your papers. This can take a few minutes; keep this page open.';
+      try {
+        const result = await api.prepareMeaning();
+        showMeaning(result, result);
+      } catch (err) {
+        showToast(`Could not prepare: ${err.message}`, 'error');
+        await loadMeaning();
       }
     });
   }

@@ -195,6 +195,7 @@ try:
         accent: str | None = None
         auto_add_citations: bool | None = None
         connectors: list[str] | None = None
+        local_embeddings: bool | None = None
         semantic_overlap: bool | None = None
         semantic_overlap_allow_remote: bool | None = None
         semantic_overlap_threshold: float | None = None
@@ -3925,6 +3926,26 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
             return update_settings(patch)
         except SettingsError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # -----------------------------------------------------------------
+    # /api/meaning -- matching passages by meaning (research_companion/meaning.py)
+    # -----------------------------------------------------------------
+    @app.get("/api/meaning/status")
+    async def meaning_status() -> dict:
+        from research_companion import meaning
+
+        return await asyncio.to_thread(meaning.status)
+
+    @app.post("/api/meaning/prepare", dependencies=[Depends(require_active_workspace)])
+    async def meaning_prepare() -> dict:
+        """Embed the papers that have no vectors for the current model.
+
+        Free: runs on this machine, or through the owner's own token when
+        they set one and switched the local model off. Can take minutes.
+        """
+        from research_companion import meaning
+
+        return await asyncio.to_thread(meaning.prepare)
 
     # -----------------------------------------------------------------
     # GET /api/suggestions[?status=]

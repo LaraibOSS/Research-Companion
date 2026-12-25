@@ -4562,3 +4562,21 @@ def test_the_library_toolbar_wraps():
 
     css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
     assert "flex-wrap: wrap" in re.search(r"\n\.library-add-row \{(.*?)\n\}", css, re.S).group(1)
+
+
+def test_settings_has_a_control_for_matching_by_meaning_on_this_machine():
+    """`local_embeddings` is a setting, so it needs a control, and the control
+    must say what it costs in privacy and download before it is switched on."""
+    js = (STATIC_DIR / "js" / "views" / "settings.js").read_text(encoding="utf-8")
+    assert 'id="s-local-embeddings"' in js
+    assert "putSettings({ local_embeddings: " in js
+    assert "no passage text leaves" in js
+    assert "downloaded" in js
+    assert "api.prepareMeaning()" in js
+    api = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+    assert "post('/api/meaning/prepare'" in api          # never a GET
+
+
+def test_the_writer_points_at_the_setting_when_passages_were_matched_by_words_only():
+    js = (STATIC_DIR / "js" / "paperHelpers.js").read_text(encoding="utf-8")
+    assert 'Match passages by meaning' in js

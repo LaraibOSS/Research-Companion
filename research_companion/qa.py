@@ -354,11 +354,11 @@ def answer(
     # --- 2. Hybrid ranking (BM25 + optional embeddings) --------------------------
     # Lazy embedding backfill for papers missing vectors — only when hybrid is
     # even possible (an embed_query is provided or an HF token is configured).
-    import os as _os
 
+    from research_companion.embed import can_embed
     from research_companion.retrieve import rank_units
 
-    if embed_query is not None or _os.environ.get("HF_TOKEN"):
+    if embed_query is not None or can_embed():
         if backfill is None:
             from research_companion.embed import embed_paper_sections
 

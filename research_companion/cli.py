@@ -1839,6 +1839,53 @@ def _cmd_check_results(args: argparse.Namespace) -> int:
     return 0
 
 
+def _meaning_lines(st: dict) -> list[str]:
+    """The status of matching by meaning as sentences, each with its denominator."""
+    if not st["enabled"]:
+        return [st["reason"],
+                "Switch it on with: research-companion embed --enable"]
+    lines = [f"Model: {st['model']} ({'this machine' if st['backend'] == 'local' else 'Hugging Face service'})",
+             f"{st['ready']} of {st['with_text']} papers with text are ready."]
+    if st["not_ready"]:
+        lines.append(f"{st['not_ready']} are matched by their words only until prepared.")
+    if st["no_text"]:
+        lines.append(f"{st['no_text']} more have details only and cannot be matched.")
+    return lines
+
+
+def _cmd_embed(args: argparse.Namespace) -> int:
+    """Prepare the library for matching passages by meaning. Free."""
+    from research_companion import meaning
+
+    if args.enable:
+        from research_companion.settings import update_settings
+
+        update_settings({"local_embeddings": True})
+    if args.status:
+        st = meaning.status()
+        print(json.dumps(st, indent=2) if args.json else "\n".join(_meaning_lines(st)))
+        return 0
+
+    def progress(i: int, n: int, pid: str) -> None:
+        if not args.json:
+            print(f"  [{i}/{n}] {pid}", flush=True)
+
+    res = meaning.prepare(progress=progress)
+    if args.json:
+        print(json.dumps(res, indent=2))
+        return 0 if res["ran"] else 1
+    if not res["ran"]:
+        print(f"Nothing was prepared. {res['reason']}", file=sys.stderr)
+        if not res["enabled"]:
+            print("Switch it on with: research-companion embed --enable", file=sys.stderr)
+        return 1
+    print(f"Prepared {res['embedded']} of {res['asked']} papers.")
+    for f in res["failed"]:
+        print(f"  could not prepare {f['paper_id']}: {f['reason']}")
+    print("\n".join(_meaning_lines(res)))
+    return 0
+
+
 def _cmd_export_bib(args: argparse.Namespace) -> int:
     from research_companion.interop import papers_to_bibtex, papers_to_ris
     from research_companion.store import list_papers
@@ -2653,6 +2700,16 @@ def _build_parser() -> argparse.ArgumentParser:
     pcc.add_argument("--venue", required=True, help="Target venue slug/name")
     pcc.add_argument("--json", action="store_true", help="JSON output")
     pcc.set_defaults(func=_cmd_check_compliance)
+
+    pem = sub.add_parser("embed",
+                         help="Prepare the library so passages are matched by meaning as well as words. Free.")
+    pem.add_argument("--status", action="store_true",
+                     help="Only say how many papers are ready; prepare nothing")
+    pem.add_argument("--enable", action="store_true",
+                     help="Switch on the embedding model on this machine first "
+                          "(a model not on disk is downloaded once)")
+    pem.add_argument("--json", action="store_true", help="Print the result as JSON")
+    pem.set_defaults(func=_cmd_embed)
 
     peb = sub.add_parser("export-bib",
                          help="Export the library to BibTeX or RIS")

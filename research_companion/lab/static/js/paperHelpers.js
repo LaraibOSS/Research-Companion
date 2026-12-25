@@ -203,7 +203,8 @@ export function retrievalLine(sources) {
   if (mode === 'hybrid') return 'Passages were matched by their words and by their meaning.';
   if (mode === 'bm25') {
     return 'Passages were matched by their words only, so a paper that says the same thing '
-      + 'in other words can be missed. Choose it under "Papers to draw on" to include it.';
+      + 'in other words can be missed. Choose it under "Papers to draw on" to include it, or switch on '
+      + '"Match passages by meaning" in Settings.';
   }
   return '';
 }

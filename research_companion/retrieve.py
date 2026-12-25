@@ -10,7 +10,6 @@ embedding-related reasons.
 from __future__ import annotations
 
 import math
-import os
 from collections.abc import Callable, Sequence
 
 from research_companion.embed import DEFAULT_EMBED_MODEL
@@ -31,17 +30,16 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return dot / (na * nb)
 
 
-def _auto_embed_query() -> Callable[[str], list[float]] | None:
-    """Real single-text query embedder when HF_TOKEN is configured, else None."""
-    if not os.environ.get("HF_TOKEN"):
-        return None
+def _auto_embed_query(embed_model: str = DEFAULT_EMBED_MODEL) -> Callable[[str], list[float]] | None:
+    """A query embedder when one is available, else None (words only).
 
-    def _embed(q: str) -> list[float]:
-        from research_companion.embed import hf_embed
+    The model on this machine when the owner switched that on, otherwise the
+    remote service when HF_TOKEN is set. The question is embedded with the
+    same model as the passages: vectors from two models cannot be compared.
+    """
+    from research_companion.embed import query_embedder
 
-        return hf_embed([q])[0]
-
-    return _embed
+    return query_embedder(embed_model)
 
 
 def _load_unit_vectors(units: list[dict], embed_model: str) -> dict[int, list[float]]:
@@ -97,7 +95,7 @@ def rank_units(
 
     bm25_raw = BM25([u.get("tokens", []) for u in units]).score(q_tokens)
 
-    resolved_embed = embed_query if embed_query is not None else _auto_embed_query()
+    resolved_embed = embed_query if embed_query is not None else _auto_embed_query(embed_model)
 
     unit_vectors: dict[int, list[float]] = {}
     q_vector: list[float] | None = None
