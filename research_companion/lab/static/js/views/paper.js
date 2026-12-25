@@ -15,7 +15,7 @@ import {
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
   togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
-  pdfBuildModel, figuresNotDrawnLine, scoreModel,
+  pdfBuildModel, figuresNotDrawnLine, scoreModel, readDraftModel,
 } from '../paperHelpers.js';
 
 import * as bench from './paperBench.js';
@@ -43,6 +43,7 @@ let _score = null;       // GET …/score, once asked for
 let _pdfTool = null;     // which LaTeX tool would build the PDF; null until asked
 let _styleFolder = '';   // the folder of venue style files typed for the PDF build
 let _showBench = false;  // the Benchmark panel is shown in place of the project
+let _reading = null;     // what POST …/read-draft answered
 
 export function mount(el) {
   _el = el;
@@ -81,6 +82,7 @@ async function _loadList() {
 async function _open(id) {
   try {
     _setProject(await api.getPaperProject(id));
+    _reading = null;
     _lit = null;
     _added = [];
     _error = '';
@@ -285,6 +287,12 @@ async function _onClick(ev) {
   }
   if (act === 'download') return _download(btn.dataset.what, btn.dataset.id);
   if (act === 'build-pdf') return _buildPdf();
+  if (act === 'read-draft') {
+    return _run('A model is reading the paper', async () => {
+      _reading = await api.readPaperDraft(_pid());
+      return _reading.project;
+    }, { keepDrafts: true });
+  }
   return null;
 }
 
@@ -1015,8 +1023,12 @@ function _paperHtml() {
   if (!_paper) return '<div class="paper-card"><p class="muted">Putting the paper together…</p></div>';
   const line = paperStatsLine(_paper.stats);
   const done = handoffLine(_handoff || _project.handoff);
+  const read = readDraftModel(_project, _reading);
+  const readBtn = read.button
+    ? ` <button class="btn btn-secondary btn-sm" data-act="read-draft"${_dis()}>${e(read.button)}</button>` : '';
+  const readHtml = done && read.show ? `<p class="paper-hint">${e(read.line)}${readBtn}</p>` : '';
   const handoffHtml = done
-    ? `<p class="paper-hint">${e(done)} <a href="#/agents">Open the Agents page</a> to run the checks.</p>` : '';
+    ? `<p class="paper-hint">${e(done)} <a href="#/agents">Open the Agents page</a> to run the checks.</p>${readHtml}` : '';
   const pdf = pdfBuildModel(_pdfTool, _paper.latex_style);
   const notDrawn = figuresNotDrawnLine(_paper.stats);
   const notDrawnHtml = notDrawn ? `<p class="paper-hint">${e(notDrawn)}</p>` : '';

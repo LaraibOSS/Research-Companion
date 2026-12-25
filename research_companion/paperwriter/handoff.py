@@ -103,9 +103,30 @@ def save_as_draft(project: dict) -> dict:
         parse_source=HANDOFF_SOURCE,
         full_text_available=True,
     ).save()
+    # A model's reading belongs to the text it read. When the paper changed,
+    # the old reading would be offered to the checks as a reading of this one.
+    reading_dropped = (store.load_text(paper_id) or "") != text and drop_reading(paper_id)
     store.save_text(paper_id, text)
     store.save_sections(paper_id, sections)
     stats = paper["stats"]
     return {"paper_id": paper_id, "words": len(text.split()),
             "sections_written": stats["sections_written"],
-            "sections_missing": stats["sections_missing"]}
+            "sections_missing": stats["sections_missing"],
+            "reading_dropped": bool(reading_dropped)}
+
+
+def drop_reading(paper_id: str) -> bool:
+    """Remove the saved model reading of *paper_id*. True when there was one."""
+    folder = store.paper_dir(paper_id)
+    path = folder / "extraction.json" if folder is not None else None
+    if path is None or not path.exists():
+        return False
+    path.unlink()
+    return True
+
+
+def was_read(paper_id: str) -> bool:
+    """Whether a model's reading of the handed-over paper is saved."""
+    from research_companion.prompts import extraction_prompt_sha256
+
+    return store.load_extraction(paper_id, prompt_sha=extraction_prompt_sha256()) is not None
