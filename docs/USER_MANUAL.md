@@ -1968,6 +1968,16 @@ this again after you change the paper. The saved copy is marked as written by
 this tool, so the writer never cites it and it is never counted as a paper
 that was read.
 
+**Have a model read it (optional, 1 model call).** After the hand-off the page
+says *"No model has read this paper yet. The checks that read its text can run;
+the ones that search by its ideas, such as the Literature scout, use its title
+only."* and offers **Read it with a model (1 model call)**. This is the same
+reading every library paper gets when it is added. Nothing is called until you
+press it, and pressing it again calls nothing. If the call fails, the paper
+stays "not read" and the page says why. If you change the paper and hand it
+over again, the page says *"The paper changed, so the model's reading of the
+earlier text was removed."*: a reading belongs to the text it read.
+
 ### From the command line
 
 `research-companion paper …` works on the same projects. See "Paper writer
@@ -2070,6 +2080,10 @@ and no model provider is called**. It is free.
    sentence-transformers/all-MiniLM-L6-v2."* and *"The other 4 are matched by
    words only until prepared."* Press **Prepare 4 papers** to embed the rest.
    A model that is not on disk yet is downloaded once, when you press Prepare.
+4. Ticking the box does not prove the model works. Until something has loaded
+   it, the status says it is not yet known that the model can be loaded. If a
+   load fails, the status gives the loader's own reason and says passages are
+   matched by their words only, however many papers are ready.
 
 The model used is the one named under **Embedding model** in the same card.
 Vectors made by another model are counted as not ready: vectors from two
