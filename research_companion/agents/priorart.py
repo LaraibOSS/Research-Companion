@@ -120,6 +120,52 @@ def rank_by_shared_terms(papers: list, title: str, concepts: list[str]) -> list[
     return [(s, p) for s, _i, p in scored]
 
 
+def what_is_shared(paper, title: str, concepts: list[str]) -> dict:
+    """What one result has in common with the paper, so a reader can see why
+    it is listed: the paper's ideas whose every word is in the result's title
+    and abstract, and how many of the title's words are.
+
+    Words only. A result that shares one idea and nothing else may be about
+    something else entirely (a "recursive" network for medical images); it
+    may also be the closest work there is. That is the reader's call, and
+    this is what they need to make it.
+    """
+    have = _words(f"{getattr(paper, 'title', '')} {getattr(paper, 'abstract', '') or ''}")
+    whole = [c.strip() for c in concepts if _words(c) and _words(c) <= have]
+    wanted = _words(title)
+    return {"concepts": list(dict.fromkeys(whole)), "title_words": len(wanted & have),
+            "title_words_of": len(wanted), "has_abstract": bool(getattr(paper, "abstract", None))}
+
+
+def rank_by_meaning(papers: list, about: str, embed_fn) -> list[tuple[float, object]]:
+    """Order results by how close each title and abstract is to *about*.
+
+    *embed_fn* turns texts into vectors on this machine. One call embeds the
+    paper's own description and every result. Equal scores keep the order
+    the catalogue gave. No result is read and no model provider is asked.
+    """
+    from research_companion.retrieve import cosine
+
+    texts = [about] + [f"{getattr(p, 'title', '')}. {getattr(p, 'abstract', '') or ''}".strip()
+                       for p in papers]
+    vectors = embed_fn(texts)
+    if len(vectors) != len(texts):
+        raise ValueError(f"asked for {len(texts)} vectors, got {len(vectors)}")
+    scored = [(round(cosine(vectors[0], v), 3), -i, p)
+              for i, (p, v) in enumerate(zip(papers, vectors[1:], strict=True))]
+    scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
+    return [(s, p) for s, _i, p in scored]
+
+
+def _local_embedder():
+    """The embedder on this machine when the owner switched it on, else None."""
+    from research_companion import embed
+
+    if not embed.local_enabled():
+        return None
+    return embed.local_embedder(embed.configured_model())
+
+
 def _same_paper_key(p) -> str:
     return _arxiv_key(getattr(p, "arxiv_id", None)) or (getattr(p, "doi", None) or "").lower() \
         or _title_key(getattr(p, "title", ""))
@@ -170,12 +216,27 @@ class PriorArtAgent(Agent):
             raise last_error
         candidates, n_self, n_later = split_prior_art(
             results, title=title, paper_id=ctx.paper_id, year=year)
-        ranked = rank_by_shared_terms(candidates, title, concepts)
+        # By meaning when the owner switched that on and the model loads:
+        # words alone cannot tell "recursive transformers" from a "recursive"
+        # network for medical images. Otherwise, and if that fails, by words.
+        ranked, ranked_by, meaning_failed = None, "shared_terms", ""
+        embed_fn = await asyncio.to_thread(_local_embedder) if candidates else None
+        if embed_fn is not None:
+            about = ". ".join(x for x in [title, (meta.abstract if meta else "") or "",
+                                          ", ".join(c for c in concepts if c)] if x)
+            try:
+                ranked = await asyncio.to_thread(rank_by_meaning, candidates, about, embed_fn)
+                ranked_by = "meaning"
+            except Exception as exc:  # noqa: BLE001 - said in the result; words are used
+                meaning_failed = f"{type(exc).__name__}: {exc}"
+        if ranked is None:
+            ranked = rank_by_shared_terms(candidates, title, concepts)
         found = [p for _s, p in ranked[:KEEP]]
         ctx.data["_priorart_papers"] = found
         papers = [
             {"title": p.title, "year": p.year,
-             "id": p.arxiv_id or p.doi or p.s2_id or ""}
+             "id": p.arxiv_id or p.doi or p.s2_id or "",
+             "shares": what_is_shared(p, title, concepts)}
             for p in found
         ]
         await ctx.bus.publish(events.Finding(
@@ -194,4 +255,6 @@ class PriorArtAgent(Agent):
             "excluded_later": n_later, "cutoff_year": year,
             # Left out only because the list is kept short.
             "not_shown": max(0, len(candidates) - len(found)),
-            "ranked_by": "shared_terms"})
+            "ranked_by": ranked_by,
+            # Ranking by meaning was tried and failed; the list is by words.
+            "meaning_failed": meaning_failed})

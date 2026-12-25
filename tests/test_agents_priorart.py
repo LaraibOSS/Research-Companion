@@ -32,7 +32,12 @@ async def test_priorart_returns_related_papers_and_query_uses_concepts():
 
     assert result.ok
     assert result.data["count"] == 2
-    assert result.data["papers"][0] == {"title": "GraphRAG", "year": 2024, "id": "2401.00001"}
+    # Each row now also says what it shares with the paper, so a reader can
+    # see why it is listed; the three fields below are unchanged.
+    first = result.data["papers"][0]
+    assert {k: first[k] for k in ("title", "year", "id")} == {
+        "title": "GraphRAG", "year": 2024, "id": "2401.00001"}
+    assert first["shares"]["title_words_of"] == 3
     assert "Graph RAG Survey" in seen_queries[0]
     assert "Knowledge graph" in seen_queries[0]
     assert any(isinstance(e, events.Finding) and e.kind == "prior_art"
@@ -208,3 +213,110 @@ def test_the_catalogue_is_asked_only_for_work_up_to_the_papers_year(monkeypatch)
     ctx = AgentContext(paper_id="local:pa8", bus=Bus(), data={"_extraction": {"concepts": []}})
     asyncio.run(PriorArtAgent().run(ctx))
     assert seen == [(25, 2023)]
+
+
+# ---------------------------------------------------------------------------
+# Why a result is listed, and ranking by meaning when the owner switched it on
+# ---------------------------------------------------------------------------
+
+def _with_abstract(title, abstract, arxiv_id):
+    return DiscoveredPaper(title=title, authors=["A"], year=2020, citation_count=1,
+                           arxiv_id=arxiv_id, doi=None, s2_id=None, url="", abstract=abstract)
+
+
+def test_what_is_shared_names_the_ideas_found_in_full_and_counts_title_words():
+    from research_companion.agents.priorart import what_is_shared
+
+    p = _with_abstract("Recursive pyramid network for medical image registration",
+                       "A recursive transformers variant.", "1")
+    got = what_is_shared(p, "Looped transformers for recursive depth",
+                         ["recursive transformers", "adaptive halting", ""])
+    assert got == {"concepts": ["recursive transformers"], "title_words": 2,
+                   "title_words_of": 4, "has_abstract": True}
+    bare = what_is_shared(_paper("Something else entirely"), "Looped transformers", ["halting"])
+    assert bare["concepts"] == [] and bare["has_abstract"] is False
+
+
+def test_the_result_row_says_what_is_shared_in_plain_words():
+    from research_companion.agents.findings import _shares_line
+
+    assert _shares_line({"concepts": ["recursive transformers"], "title_words": 2,
+                         "title_words_of": 4, "has_abstract": True}) == (
+        "In its title and abstract: recursive transformers; 2 of 4 title words.")
+    assert _shares_line({"concepts": [], "title_words": 1, "title_words_of": 10,
+                         "has_abstract": False}) == (
+        "In its title (no abstract was given): 1 of 10 title words, and none of the "
+        "paper's main ideas in full.")
+    assert _shares_line(None) == ""
+
+
+class _Model:
+    """Stands in for a loaded model: only texts about loops point the same way."""
+    def encode(self, texts):
+        return [[1.0, 0.0] if "loop" in t.lower() else [0.0, 1.0] for t in texts]
+
+
+@pytest.fixture
+def scout_paper(isolated_papergraph_dir, monkeypatch):
+    import research_companion.embed as embed_mod
+
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    embed_mod._LOCAL_MODELS.clear()
+    store.PaperMetadata(paper_id="local:loop", title="Looped transformers", authors=[],
+                        year=2024, abstract="We loop one block many times.").save()
+    results = [_with_abstract("Recursive networks for medical images", "Image registration.", "1"),
+               _with_abstract("Weight sharing across depth", "We loop the same layer.", "2")]
+    ctx = AgentContext(paper_id="local:loop", bus=Bus(), data={
+        "_extraction": {"concepts": [{"name": "recursive networks"}]},
+        "_search": lambda q: list(results)})
+    yield ctx, embed_mod
+    embed_mod._LOCAL_MODELS.clear()
+
+
+@pytest.mark.asyncio
+async def test_results_are_listed_by_words_unless_meaning_is_switched_on(scout_paper):
+    ctx, _embed = scout_paper
+    data = (await PriorArtAgent().run(ctx)).data
+    assert data["ranked_by"] == "shared_terms" and data["meaning_failed"] == ""
+    assert data["papers"][0]["title"] == "Recursive networks for medical images"
+
+
+@pytest.mark.asyncio
+async def test_with_meaning_on_the_closest_work_comes_first(scout_paper, monkeypatch):
+    from research_companion import settings
+
+    ctx, embed_mod = scout_paper
+    monkeypatch.setattr(embed_mod, "_load_local_model", lambda name: _Model())
+    settings.update_settings({"local_embeddings": True})
+    data = (await PriorArtAgent().run(ctx)).data
+    assert data["ranked_by"] == "meaning"
+    assert data["papers"][0]["title"] == "Weight sharing across depth"
+
+
+@pytest.mark.asyncio
+async def test_when_ranking_by_meaning_fails_the_list_is_by_words_and_says_so(scout_paper, monkeypatch):
+    from research_companion import settings
+    from research_companion.agents.findings import _priorart
+
+    class _Broken:
+        def encode(self, texts):
+            raise RuntimeError("out of memory")
+
+    ctx, embed_mod = scout_paper
+    monkeypatch.setattr(embed_mod, "_load_local_model", lambda name: _Broken())
+    settings.update_settings({"local_embeddings": True})
+    data = (await PriorArtAgent().run(ctx)).data
+    assert data["ranked_by"] == "shared_terms"
+    assert data["meaning_failed"] == "RuntimeError: out of memory"
+    notes = " ".join(_priorart(data, {})["notes"])
+    assert "tried and failed" in notes and "out of memory" in notes
+
+
+def test_the_notes_say_when_the_list_is_by_meaning():
+    from research_companion.agents.findings import _priorart
+
+    view = _priorart({"papers": [{"title": "T", "year": 2020, "id": "1"}], "ranked_by": "meaning",
+                      "not_shown": 4, "found": 9}, {})
+    notes = " ".join(view["notes"])
+    assert "close each title and abstract is in meaning" in notes
+    assert "4 more results were less close in meaning and are not listed." in notes
