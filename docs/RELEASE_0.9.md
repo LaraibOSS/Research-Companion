@@ -63,6 +63,10 @@ tables and figures, outline, write, check, paper.
   page says why.
 - **Make this paper my draft** hands the paper to the Agents page so the
   existing checks can run on it. Free.
+- **Read it with a model (1 model call)**, offered after the hand-off, gives
+  the handed-over paper the same reading every library paper gets, so the
+  checks that search by its ideas have more than its title. Only on a click.
+  Handing over a changed paper removes the reading of the earlier text.
 - **The paper in counts** (`paper score`): how much is written, how many
   citations were verified, how many numbers were found, and, beside a library
   paper, how many of that paper's references the draft also cites. Counts with
@@ -177,6 +181,13 @@ text leaves the machine and no model provider is called. Free.
 
 ### Fixes
 
+- **Matching by meaning was reported as in use when the model could not
+  load.** Ticking the box said the papers were ready although nothing had
+  loaded the model. The status now says whether the model was loaded, failed
+  (with the loader's reason) or has not been tried.
+- **Three labels were hard to read** with the teal accent in the light theme
+  and on Home in the dark theme, and the LaTeX citation dialog stayed open
+  after going to another page.
 - **A failed load was shown as an empty page.** Gaps, Timeline, Report and
   Graph caught their fetch error and drew the empty state, so a server fault
   read as a fact about the library. Each now says the request failed, gives
@@ -216,7 +227,8 @@ notes say it works well.
   numbers, and a long run is a single request whose behaviour on a browser
   timeout is untested.
 - **Matching by meaning was tested with a stand-in model only.** No real
-  embedding model was loaded in testing. Whether it finds better passages,
+  embedding model was loaded in testing, and no model read a handed-over
+  paper. Whether it finds better passages,
   whether the scout's ranking by meaning puts the closest work first, and how
   long **Prepare** takes on a real library are not measured.
 - **No venue style files are shipped.** The paper writer loads a style you

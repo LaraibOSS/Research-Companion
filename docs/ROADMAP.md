@@ -98,9 +98,11 @@ tests; it does not mean it was measured. What was not verified is listed under
 - ✅ **Hand-off to the Agents page** — the assembled paper is saved as a library record and made the draft, marked as written by this tool so the writer never cites it. → `paperwriter/handoff.py`. Lab only.
 - ✅ **The paper in counts** — sections, citations verified, numbers found, and, beside a library paper, how many of that paper's references the draft also cites. Counts with totals; not a quality score. → `paperwriter/score.py`; CLI `paper score [--against]`.
 - 🟠 **Benchmark on real papers** — writes a library paper again from its title and abstract with its own text withheld, then counts what was cited and verified. Cost is stated before a run (papers × sections model calls). The harness ships, on the command line and as a panel on the Paper page; **a benchmark large enough to trust has not been run** (see open item 3). → `paperwriter/bench.py`; CLI `paper bench`; Lab `lab/static/js/views/paperBench.js` + `paperBenchHelpers.js`.
+- ✅ **One-call model reading of a handed-over paper** — offered on the Paper step after the hand-off; a changed paper drops the earlier reading. Tested with a stand-in model only. → `paperwriter/handoff.py`, `POST /api/paper-projects/{id}/read-draft`.
 
 ### Matching by meaning
 - 🟠 **Embedding model on this machine** — a setting (`local_embeddings`, off by default) that ranks passages by meaning for Ask, the chat assistant and the paper writer with a model installed locally (the optional `semantic` extra). No passage text leaves the machine. Settings shows how many papers are ready and prepares the rest; vectors made by another model count as not ready. Tested with a stand-in model only (open item 5). → `research_companion/meaning.py`, `embed.py`; Lab `/api/meaning/status`, `/api/meaning/prepare`; CLI `research-companion embed [--status] [--enable]`.
+- ✅ **The status says what is known about the model** — loaded, failed (with the loader's reason) or not tried; a failed model is never counted as in use. → `embed.local_model_state`, `meaning.status`.
 
 ### Agents page
 - ✅ **Results checker agent** — the reported-numbers-against-your-logs check as a free agent that needs a results folder. → `agents/results.py` over `results_check.py`; CLI `run-agents <paper> results --results-folder`.
