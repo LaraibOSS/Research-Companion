@@ -38,8 +38,8 @@ Status: ✅ shipped · 🟠 partial · ⬜ not started
 
 ## Shipped beyond the original plan (0.6.1–0.7.1)
 - ✅ **Statistical soundness (Statcheck + GRIM)** — recompute reported p-values from the test statistic + df and flag inconsistencies; check reported means for arithmetic plausibility. Deterministic, dependency-free. → `research_companion/statcheck/` + `agents/statsoundness.py`; CLI `check-stats`.
-- 🟠 **Reported numbers against your logs** — looks for each number a paper reports in a folder of experiment logs and result files, and says which it found. Deterministic and local; a number that is not found is reported as not found, never as wrong. Command line only so far: no agent, no Lab view, and tried on one real write-up. → `research_companion/results_check.py`; CLI `check-results`.
-- ✅ **Interoperability** — BibTeX/RIS export, `.bib` import (Zotero/Mendeley), and LaTeX `\cite`-key resolution. → `research_companion/interop/`; CLI `export-bib` / `import-bib` / `cite-tex`.
+- 🟠 **Reported numbers against your logs** — looks for each number a paper reports in a folder of experiment logs and result files, and says which it found. Deterministic and local; a number that is not found is reported as not found, never as wrong. Since 0.8 it is also a free agent on the Agents page (see "Shipped since 0.8"). Still tried on one real write-up only. → `research_companion/results_check.py`; CLI `check-results`.
+- ✅ **Interoperability** — BibTeX/RIS export, `.bib` import (Zotero/Mendeley), and LaTeX `\cite`-key resolution. → `research_companion/interop/`; CLI `export-bib` / `import-bib` / `cite-tex`. All three are in the Lab since 0.8.
 - ✅ **MCP trust-layer server** — exposes four deterministic, key-free verification tools (`verify_citation`, `ground_claim`, `citation_coverage`, `search_library`) to external agents. → `research_companion/mcp_server.py` + `mcp_tools.py`; CLI `mcp serve`.
 - ✅ **Domain connectors (PubMed + Europe PMC)** — biomedical citation
   verification (incl. PMID-only refs), prior-art, and OA full-text ingest.
@@ -82,17 +82,78 @@ Status: ✅ shipped · 🟠 partial · ⬜ not started
   → `mcp_tools.py`, `mcp_server.py`, `cost.py`, `review_runner.py`,
   `docs/mcp-schemas/tools.v2.json`.
 
+## Shipped since 0.8
+
+Everything here is in the code on `main`. "Shipped" means it runs and has
+tests; it does not mean it was measured. What was not verified is listed under
+"What's genuinely open" below and in `docs/RELEASE_0.9.md`.
+
+### Paper writer
+- ✅ **Paper projects: idea and results in, checked draft out** — six steps (idea, tables and figures, outline, write, check, paper). A model writes one section per call from passages of the library. A citation counts as verified only when its quote is found, word for word, in the passage the model was shown; every number is looked up in the result tables and files, then in the cited passages, and one that is not found is reported as not found, never as wrong. → `research_companion/paperwriter/` (`project.py`, `outline.py`, `write.py`, `review.py`, `assemble.py`, `api.py`); prompts in `research_companion/prompts.py`; Lab page `lab/static/js/views/paper.js` + `paperHelpers.js`; CLI `research-companion paper new|list|show|write|check`.
+- ✅ **Tables and figures from a results folder** — tables read from `.csv`/`.tsv`/`.json`/`.jsonl`/`.md` with every cell kept as written; bar and line charts and method diagrams drawn by code as SVG; charts suggested by rule from the columns. No model. → `paperwriter/tables.py`, `paperwriter/figures.py`; CLI `paper tables`.
+- ✅ **Find the literature, and papers to draw on** — several searches of the public catalogues merged into one list; a failed search is listed as failed. A found paper the author ticks is cited from its abstract only, and every place that shows the citation says so. Up to 8 library papers can be pinned to a section. → `paperwriter/literature.py`, `write.retrieve_sources`; CLI `paper find|found|use`.
+- ✅ **Fix flagged sections** — one model call per flagged section; the revision is kept only when the check finds fewer problems in it. Code decides. → `write.revise_section(only_if_better=True)`, `write.sections_to_fix`. Lab only.
+- ✅ **Reviewer's read, and answering the concerns** — one model call lists concerns, each of which must quote the paper; the quote is looked up and a concern whose quote is not there is kept and marked. Answering revises one section per call and keeps a revision only when the check finds no more problems in it. → `paperwriter/reviewer.py`. Lab only.
+- ✅ **Exports** — Markdown, one print-ready HTML page, LaTeX with the figures written as TikZ, BibTeX, a zip of all of them, and a PDF build with a LaTeX tool already on the machine (latexmk, pdflatex or tectonic; none found means not built, with the reason). → `paperwriter/assemble.py`, `html.py`, `tikz.py`, `pdf.py`; CLI `paper export [--pdf] [--style-dir]`.
+- ✅ **Hand-off to the Agents page** — the assembled paper is saved as a library record and made the draft, marked as written by this tool so the writer never cites it. → `paperwriter/handoff.py`. Lab only.
+- ✅ **The paper in counts** — sections, citations verified, numbers found, and, beside a library paper, how many of that paper's references the draft also cites. Counts with totals; not a quality score. → `paperwriter/score.py`; CLI `paper score [--against]`.
+- 🟠 **Benchmark on real papers** — writes a library paper again from its title and abstract with its own text withheld, then counts what was cited and verified. Cost is stated before a run (papers × sections model calls). The harness ships, on the command line and as a panel on the Paper page; **a benchmark large enough to trust has not been run** (see open item 3). → `paperwriter/bench.py`; CLI `paper bench`; Lab `lab/static/js/views/paperBench.js` + `paperBenchHelpers.js`.
+- ✅ **One-call model reading of a handed-over paper** — offered on the Paper step after the hand-off; a changed paper drops the earlier reading. Tested with a stand-in model only. → `paperwriter/handoff.py`, `POST /api/paper-projects/{id}/read-draft`.
+
+### Matching by meaning
+- 🟠 **Embedding model on this machine** — a setting (`local_embeddings`, off by default) that ranks passages by meaning for Ask, the chat assistant and the paper writer with a model installed locally (the optional `semantic` extra). No passage text leaves the machine. Settings shows how many papers are ready and prepares the rest; vectors made by another model count as not ready. Tested with a stand-in model only (open item 5). → `research_companion/meaning.py`, `embed.py`; Lab `/api/meaning/status`, `/api/meaning/prepare`; CLI `research-companion embed [--status] [--enable]`.
+- ✅ **The status says what is known about the model** — loaded, failed (with the loader's reason) or not tried; a failed model is never counted as in use. → `embed.local_model_state`, `meaning.status`.
+
+### Agents page
+- ✅ **Results checker agent** — the reported-numbers-against-your-logs check as a free agent that needs a results folder. → `agents/results.py` over `results_check.py`; CLI `run-agents <paper> results --results-folder`.
+- ✅ **Rebuttal drafter in the Lab, with an editable split** — reviewer comments are split into concerns by fixed rules (free); the split can be corrected before the paid run, and the page states two model calls per concern. → `agents/rebuttal.py`, `rebuttal/segment.py`; Lab `/api/agents/split-reviews`; CLI `run-agents --reviews FILE`.
+- ✅ **Result colours follow what was found** — green only when something was examined and every group passed; neutral when nothing was examined or something could not be checked. → `agents/findings.py` (`result_tone`).
+- ✅ **Cost counts prerequisites** — a free agent that runs after a paid one is badged "Needs a paid check". → `agents/catalog.py`, `lab/static/js/agentsHelpers.js`.
+- ✅ **Literature scout: more searches, what each result shares** — up to four searches limited to work up to the paper's year; each result says which of the paper's ideas and how many title words it shares; results are ranked by meaning when that is on and the model loads, and the result says which ordering was used. Ranking by meaning was tested with a stand-in model only. → `agents/priorart.py`.
+- ✅ **Reference checker reads the paper's own reference list** — not the extraction's related-work strings; the result says which list was checked and how many lines could not be read. → `agents/citation.py`, `refcheck/parse.py`.
+- ✅ **Statistics checker: result numbers and signs of spread** — a count from the text, shown when no test statistic is found. Not a finding. → `statcheck/spread.py`.
+
+### Library, Draft and Settings
+- ✅ **`.bib` import from the Lab, with a preview** — entries are added as details only (title, authors, year). → `interop/bibimport.py`; Lab `/api/library/import-bib`.
+- ✅ **BibTeX / RIS export from the Library page** → `interop/bibtex.py`, `interop/ris.py`; Lab `/api/library/export`.
+- ✅ **Details-only papers and "Add PDF"** — a paper with no text is shown as that, not as queued, and can be given its PDF. → `details_only` on the paper summary in `lab_api.py`; `lab/static/js/libraryHelpers.js`.
+- ✅ **Check LaTeX citations from the Draft page** → `interop/latex.py`; Lab `/api/cite-tex`, `lab/static/js/components/citeTexDialog.js`.
+- ✅ **Settings covers every setting** — NCBI key, embedding model, the reworded-passage overlap check, the command-line reviewer's summary, the MCP cost options. → `settings.py`, `lab/static/js/views/settings.js`.
+- ✅ **Open-model providers** — `ollama` (native API, with a context length that refuses rather than cuts) and `openai_compatible` (any server speaking the OpenAI chat API), with one-click addresses for Gemini, Groq, OpenRouter, Together and LM Studio. A provider whose price is not known gets "price not known", never a dollar figure. → `research_companion/llm.py`, `cost.py`, `lab/static/js/settingsHelpers.js` (`COMPATIBLE_PRESETS`).
+
+### Graph, Compare, Timeline, chat
+- ✅ **Links between papers and one node per thing** — citation edges read from reference lists, shared-entity links, and "similar name" links that stay separate nodes. → `graph.py`.
+- ✅ **Compare agrees with the graph** — the same naming rule; nearly-same names listed apart; a paper that was never read is said to be not read rather than to share nothing. → `compare.py`.
+- ✅ **Timeline: one row per idea** — an idea that papers gave two kinds is one row. → `temporal.py`.
+- ✅ **The chat assistant is shown the draft** it is asked about. → `converse.py`.
+
+### Lab quality
+- ✅ **A failed load is shown as a failure**, with the reason and "Try again", on Gaps, Timeline, Report and Graph. → `lab/static/js/loadStateHelpers.js`.
+- ✅ **Cost stated on paid buttons before the click.** → `lab/static/js/costNotes.js`.
+- ✅ **One notice row, grouped navigation, light-theme contrast, narrow windows.** → `lab/static/js/bannerStack.js`, `lab/static/index.html`, `lab/static/css/`.
+- 🟠 **Keyboard focus kept inside open dialogs** — every dialog except the reader (open item 6). → `lab/static/js/focusTrap.js`.
+
+### Reading reference lists
+- 🟠 **Titles, margin line numbers, broken words, unnumbered lists** — a surname-first author list is no longer taken for the title; a run of margin line numbers is dropped; a list whose authors are written in full is split at the right places. One style is still read badly (open item 7). → `refcheck/parse.py`.
+
 ---
 
 ## What's genuinely open
 
 Phases 1–3 are shipped, plus statistical soundness, interoperability, the MCP
 trust-layer (now including the cost-gated `ask_library`/`review_draft` v2
-tools), local near-duplicate detection, and semantic (paraphrase) overlap. The
-remaining items are deliberately deferred:
+tools), local near-duplicate detection, semantic (paraphrase) overlap, and the
+work listed under "Shipped since 0.8". Items 1 and 2 are deliberately
+deferred. Items 3 to 7 are things that shipped without the evidence or the
+last piece they need:
 
 1. **True web-corpus plagiarism** (🔵) — the local near-duplicate check ships (`overlap.py`, plus an opt-in embedding/paraphrase pass in `semoverlap.py`); detecting reuse against an external corpus needs a similarity service + a privacy model. The consent-gated `ExternalOverlapProvider` seam already exists; design the boundary before shipping a provider.
 2. **Entity databases** (🟡) — additional metadata sources beyond the shipped DBLP/PubMed/Europe PMC connectors.
+3. **A paper-writer benchmark large enough to trust** — `paper bench` and the Benchmark panel exist, and were run once on two papers (introduction and related work, one run each). That is an indication only: nothing can be concluded from it about how well the writer does, and no claim is made. Open: a run on enough papers, in more than one field, with the library each paper needs; and a look at how a long run behaves in the browser, where it is one request.
+4. **Venue style files** — the paper writer loads a LaTeX style the author names and copies style files from a folder the author gives. No venue's style file is shipped, and none is fetched.
+5. **Matching by meaning with a real model** — `local_embeddings`, `embed` and the scout's ranking by meaning were tested with a stand-in model only. No real embedding model was loaded in testing, so whether it finds better passages, and how long preparing a library takes, are not measured.
+6. **Focus in the reader** — open dialogs keep Tab inside them; the reader view does not, because it embeds a PDF frame.
+7. **Reference lists with the year straight after the authors** — such a list still glues some entries together. Entries that cannot be read are counted and reported as not read.
 
 Ongoing (no code, data authoring): grow the venue KB (`docs/VENUE_KB.md`) with
 more venues/disciplines as needed — this is expected maintenance, not a blocking
