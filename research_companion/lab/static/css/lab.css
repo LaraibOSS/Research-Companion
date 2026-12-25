@@ -208,8 +208,10 @@
 
 /* The same accents, dark enough to read on a light page. */
 [data-theme="light"][data-accent="teal"] {
-  --color-accent: #0f766e;
-  --accent-rgb: 15, 118, 110;
+  /* #0f766e read 4.2:1 as text on its own 15% tint (the version pill, a
+     selected density button). This is 5.2:1 there and 6.9:1 on white. */
+  --color-accent: #0d655e;
+  --accent-rgb: 13, 101, 94;
 }
 [data-theme="light"][data-accent="teal"] .btn-accent:hover,
 [data-theme="light"][data-accent="teal"] .nav-btn.active {
@@ -6844,7 +6846,8 @@ sup.cite:hover { background: rgba(var(--accent-rgb), 0.15); }
 .home-nav-desc { font-size: var(--text-sm); color: var(--color-fg-dim); }
 .home-nav-count {
   font-size: var(--text-xs); background: var(--color-border);
-  border-radius: var(--radius-sm); padding: 0 var(--space-2); color: var(--color-fg-dim);
+  /* The dim text colour on this grey chip was 3.97:1 in the dark theme. */
+  border-radius: var(--radius-sm); padding: 0 var(--space-2); color: var(--color-fg);
 }
 
 /* First-run A/B entry chooser — reuses .home-nav-card's ring + hover-lift. */
