@@ -26,9 +26,20 @@ is verified verbatim against the source text, and when something cannot be
 verified the tool says so on screen instead of hiding it.
 
 It runs entirely on your machine (a local store in `~/.research-companion`),
-talks to an AI provider you configure (Anthropic or OpenAI) only when a task
-needs it, and costs pennies per paper. It ships with zero-key offline demos
-so you can see everything work before configuring any account.
+talks to an AI provider you configure (Anthropic, OpenAI, a local model
+through Ollama, or any server that speaks the OpenAI chat API — see section
+37) only when a task needs it, and costs pennies per paper. It ships with
+zero-key offline demos so you can see everything work before configuring any
+account.
+
+Every action states its cost in one of three ways, and this manual uses the
+same words:
+
+| Cost | Meaning |
+|---|---|
+| **Free** | Runs on this machine. No key, nothing sent anywhere. |
+| **Free, online** (network) | Sends titles or identifiers to public catalogues. No key. |
+| **Uses your model** (model) | Makes paid calls to your model provider, or unpaid ones if it is a local model. |
 
 **Who it is for:** researchers and students preparing a submission; anyone
 managing a growing pile of PDFs; reviewers and educators who want a working
@@ -49,6 +60,8 @@ walks you in:
 1. **Connect a model** — open Settings, paste an Anthropic or OpenAI API key.
    Keys are stored in a local `.env` file (never in JSON, never committed),
    masked everywhere in the UI, and take effect immediately — no restart.
+   A local model (Ollama) or another OpenAI-style service works too; see
+   section 37.
 2. **Add your draft** — the Add Papers dialog opens on the Upload tab; drag
    your PDF in and tick **"This is my draft ★"**.
 3. **Ingest a folder** — point it at the directory where your PDFs already
@@ -219,9 +232,26 @@ beside it (e.g. Researches: "track all your research projects at a glance").
 On narrow screens, where the sidebar collapses to icons only, this
 description is replaced by the tab's plain name instead.
 
+The pages are grouped by research stage. **Home** and **Researches** stay on
+top, then:
+
+- **Collect** — Brainstorm, Library
+- **Understand** — Graph, Timeline, Gaps, Ask, Compare
+- **Write** — Draft, Citations, Report, Paper, Notes
+- **Check** — Agents
+
+**Help** and **Settings** sit below the groups.
+
+### One notice at a time
+
+Up to three notices can apply at once (no model key, papers missing from the
+library, papers missing metadata). Only one is on screen, in one row. A button
+on it says how many others are waiting ("1 more notice") and steps to the
+next, so no notice is dropped without a count.
+
 ## 5. Adding papers
 
-Click **"+ Add papers"** (top right). Four tabs:
+Click **"+ Add papers"** (top right). Five tabs:
 
 - **Upload PDF** (default) — drag a PDF onto the dropzone or click to browse.
   The **"This is my draft ★"** checkbox uploads and marks your draft in one
@@ -252,6 +282,18 @@ Click **"+ Add papers"** (top right). Four tabs:
   your library are skipped, and the report lists anything that could not be
   added with its reason. Nothing is written to Zotero and no analysis is
   started. CLI: `research-companion import-zotero --dry-run`.
+- **Import .bib file** — choose a BibTeX file (`.bib` or `.bibtex`) exported
+  from your reference manager. Free: the file is read in the browser and its
+  text goes only to the Lab on this machine. Choosing the file shows a
+  **preview** first and adds nothing: *"Preview of 40 entries: 31 would be
+  added as details only, 7 already in your library, 2 cannot be added. Nothing
+  has been added yet."* Entries that cannot be added are listed with the
+  reason. **Import** then adds them. Each entry is added with its title,
+  authors and year. **No paper text is downloaded**, so these papers cannot be
+  searched, mapped or analysed until you add their PDF (see "Details-only
+  papers" in section 6). Entries already in your library are left alone. A
+  file too large for the page can be imported with
+  `research-companion import-bib <file.bib>`.
 
 Files that cannot be parsed (scanned/corrupt PDFs) become red failure cards
 with the exact reason and a one-click **Retry** — no silent failures.
@@ -315,6 +357,32 @@ marked as your draft ★ clears the draft flag automatically.
 Click any row/card for the drawer: metadata, sections, alignment summary,
 **Set as draft** / **Unset draft** (marking a draft is no longer one-way),
 and Remove.
+
+### Details-only papers and "Add PDF"
+
+A paper added from a `.bib` file, or from Zotero without a PDF, has only its
+title, authors and year. The Library shows it as **details only** (hover the
+label: *"Only the title, authors and year are stored. Add the PDF to read and
+analyse this paper."*). Nothing is queued for it and there is nothing to read
+yet.
+
+Both the list and the card grid show an **Add PDF** button for such a paper;
+on the card it stands where **Read** would be. Choose the PDF and the toast
+reads *"PDF uploaded. Reading it now."* The paper is then read like any other
+upload. Until then a details-only paper cannot be cited by the paper writer
+and cannot be matched by meaning; both places say so rather than counting it
+as a failure.
+
+### Export the library (BibTeX / RIS)
+
+The **Export…** menu in the Library header saves the papers of the open
+research as a reference file: **BibTeX (.bib)** or **RIS (.ris)**. Free; the
+file is written on this machine. Your draft is left out, and the toast says
+so (*"Exported 12 papers to …. Your draft was left out."*). An empty library
+downloads nothing and says there are no papers to export. Every entry is
+written as a journal article, so check the entry type of preprints and books
+before you use the file. CLI: `research-companion export-bib [--format
+bibtex|ris] [-o FILE]`.
 
 ### Find a PDF online
 
@@ -487,6 +555,9 @@ runs in the background with live *Analyzing N/M* progress, and the sections
 populate with stance chips as each paper completes. Re-run it any time you've
 added papers or reworked the draft.
 
+**Writing in LaTeX?** The Draft page also has a free **Check LaTeX
+citations** button, with or without a draft set. See section 38.
+
 ## 11. Reading papers and sections
 
 The Lab has a built-in **reader** so the source text is always one click from
@@ -593,8 +664,12 @@ first use, but your text never leaves the machine. Without the local backend
 you can pass `--allow-remote` (or set `semantic_overlap_allow_remote`), which
 sends both your draft's and your library's passage text to the Hugging Face
 Inference API and requires `HF_TOKEN`. If neither backend is available the
-tool falls back to the lexical check (`check-overlap --semantic` tells you
-why it was skipped; the setting-driven path skips quietly). Semantic matches are advisory warnings — they never block a review and are never labeled plagiarism.
+tool falls back to the lexical check and says so: a reworded-passage pass that
+was asked for (by the flag or by the setting) and did not run is reported as
+not run, with the reason, and the summary line ends *"the check for reworded
+passages did not run"*. Semantic matches are advisory warnings — they never block a review and are never labeled plagiarism.
+The same three options are in the Lab under **Settings → Overlap Check**
+(section 18).
 
 **Reviewer's take (readiness narrative):** on top of the deterministic
 go/no-go readiness verdict, an opt-in LLM pass can add a short "reviewer's
@@ -610,6 +685,9 @@ top, never a replacement.
 Lanes run concurrently with failure isolation: one failing lane degrades the
 report, never the run. `--fast` runs only LLM-free lanes. Every run appends
 to a JSONL audit log.
+
+Each lane is also an **agent** you can run on its own, from the Lab's
+**Agents** page or with `research-companion run-agents`. See section 33.
 
 ## 13. Suggestions & revision tracking
 
@@ -639,7 +717,10 @@ sources. Questions can be scoped to a single section of your draft.
 
 **Hybrid semantic search:** add a free Hugging Face token in Settings and
 retrieval fuses BM25 with embedding similarity. Without the token, ranking
-is byte-identical to pure BM25 — a tested degradation contract.
+is byte-identical to pure BM25 — a tested degradation contract. You can also
+match by meaning with a model installed on this machine, with no token and no
+passage text leaving the machine; that is a separate switch, off by default
+(section 36).
 
 **Long sections are chunked, not truncated.** A section longer than roughly
 1200 characters is split into overlapping, boundary-aware sub-chunks before
@@ -672,6 +753,13 @@ are limitations papers admitted in their own limitation/future-work sections
 (quoted and verified verbatim); your draft is the blue diamond. Click a gap
 for the evidence quote and a Discuss button. Gaps your draft addresses are
 highlighted; open gaps relevant to your draft become suggestions.
+
+An idea gets **one row**, even when your papers gave it two kinds (one paper
+calls it a concept, another a method). The row takes the more specific kind
+(dataset, then method, then concept) and holds every paper from both. Hover
+its label to see the other kind: *"Shown as a method. Also given as a concept
+in your papers; both are on this row."* The graph itself still keeps the two
+apart.
 
 ### The Gaps tab
 
@@ -717,25 +805,76 @@ A tab opened mid-work picks up running tasks immediately. Idle = invisible.
 
 ## 18. Settings reference
 
-- **Model** — provider (Anthropic/OpenAI), model override, API keys
-  (write-only fields, masked, stored in local `.env`, applied without
-  restart).
-- **Semantic search** — Hugging Face token for hybrid retrieval.
-- **Appearance** — dark/light theme, three accents, comfortable/compact
-  density.
-- **Retrieval** — `k_sections` (default 6) and `char_budget` (default 8000)
-  control how much context Ask/Companion retrieve.
-- **Citations** — "Automatically download papers cited by your draft"
-  (default on).
-- **Contact email (open-access lookups)** — optional, blank by default. Used
-  only when you click **Find PDF** (section 6) to identify you politely to
-  one of the lookup sources (Unpaywall). Leaving it blank just skips that
+The Settings page is a column of cards, in this order:
+
+- **Model Provider** — the provider (**Anthropic**, **OpenAI**, **Local model
+  (Ollama)**, or **Other OpenAI-compatible server**), the model name, and the
+  fields that provider needs. API keys are write-only fields, masked, stored
+  in the local `.env`, and applied without a restart. The model name is an
+  optional override for Anthropic and OpenAI and is required for the other
+  two. For an OpenAI-compatible server there is a **Server URL** with
+  one-click addresses for **Google Gemini**, **Groq**, **OpenRouter**,
+  **Together AI** and **LM Studio (this computer)**, and an optional API key.
+  For Ollama there is an **Ollama URL** and a **Context length (tokens)**.
+  Section 37 explains each.
+- **Semantic Search** — the **Hugging Face token** for hybrid retrieval, the
+  **Embedding model** (the model that turns passages into numbers for semantic
+  search and for the reworded-passage check; blank means the default,
+  `sentence-transformers/all-MiniLM-L6-v2`), and the box **Match passages by
+  meaning on this machine** with its status line and **Prepare** button
+  (section 36).
+- **Open-Access Lookups** — **Contact email**, optional, blank by default.
+  Used only when you click **Find PDF** (section 6) to identify you politely
+  to one of the lookup sources (Unpaywall). Leaving it blank just skips that
   one source; the rest of the search still runs.
-- **MCP costed tools** — `mcp_costed_tools` (default off) opts the MCP server
-  into also exposing `ask_library`/`review_draft`, and `mcp_cost_cap_usd`
-  (default `$1.00`) is the per-call estimate cap that refuses any call over
-  it. See "MCP tools for external agents" in section 19.
-- **About** — replay the intro tour; links to docs.
+- **Catalogue Lookups** — three optional, free keys. Each is sent only to its
+  own service.
+  - **OpenAlex API key** — without one, OpenAlex answers about 100 title
+    searches a day, shared by everyone on your network; after that a reference
+    only OpenAlex would have matched is reported as *could not verify* until
+    the next day. A key raises this to about 1,000 a day.
+  - **Semantic Scholar API key** — requests without a key share one allowance
+    with everyone else and are often refused.
+  - **NCBI (PubMed) API key** — only used when the biomedical sources are
+    switched on (see Biomedical Connectors below). Without a key, lookups are
+    paced at about 3 a second; with one, about 10 a second, so a long
+    reference list is checked faster.
+- **Downloads Folder** — where your browser saves files. When a paper can only
+  be fetched by you, the tool watches this folder only for the ten minutes
+  after you click *Open at publisher*, only for new `.pdf` files, and only to
+  read page one for an identifier. Blank uses the detected folder.
+- **Appearance** — dark/light theme, three accents (blue, teal, violet),
+  comfortable/compact density.
+- **Retrieval** — `k_sections` (default 6, range 1–20) and `char_budget`
+  (default 8000, range 1000–50000) control how much context Ask/Companion
+  retrieve.
+- **Citations** — "Automatically download papers cited by your draft"
+  (default on; each downloaded paper costs one model extraction call), and
+  "Check whether cited sources actually support the claim" (default off; one
+  model call per citation, and only when you press **Check citations** in the
+  Report or the Draft).
+- **Overlap Check** — **Also look for reworded passages** (off by default):
+  the overlap check then also compares passages by meaning, using an embedding
+  model installed on this machine (the optional `semantic` extra). No passage
+  text leaves this machine and no model provider is called. If no model is
+  installed, the result says the check did not run and why. **Allow a remote
+  embedding model when none is installed here** (off by default) sends
+  passages from your draft and your papers to the Hugging Face Inference API
+  with your token, and only in that case. **Similarity threshold** — default
+  0.83, range 0–1; lower finds more, with more false alarms.
+- **Command-Line Review** — **Write a short reviewer's summary and fix plan**
+  (off by default). Applies to `research-companion review`. One model call per
+  review, and only when the review found something to fix.
+- **Other Programs (MCP)** — **Let other programs use the paid tools** (off by
+  default; the `mcp_costed_tools` setting) and **Cost cap per call (US
+  dollars)** (default 1, range 0–100; `mcp_cost_cap_usd`). A call estimated to
+  cost more than the cap is refused. A provider whose price is not known is
+  refused too, because its cost cannot be checked against the cap. See "MCP
+  tools for external agents" in section 19.
+- **Biomedical Connectors** — "Verify and search biomedical sources (PubMed /
+  Europe PMC)", off by default.
+- **About / Help** — replay the intro tour; links to the manual and the
+  repository.
 
 Close Settings with the **×** button (top-right) or **Escape** — it returns you
 to the view you came from.
@@ -756,7 +895,11 @@ research-companion set-draft <paper-id>             # anchor your draft
 research-companion align <paper-id>                 # one alignment verdict
 research-companion compare <A> <B>                  # side-by-side comparison
 research-companion review <paper-id> [--serve] [--venue <slug>] [--connectors NAMES]  # the full review (+ dashboard, venue-fit)
-research-companion rebuttal <paper-id> <reviews>    # grounded reviewer responses
+research-companion rebuttal <paper-id> --reviews FILE  # grounded reviewer responses (--emit-segments / --segments to correct the split first)
+research-companion agents [--json]                  # every agent: what it does, what it costs, how to run it
+research-companion run-agents <paper-id> <agent>... # run chosen agents; their dependencies are added for you
+research-companion embed [--status] [--enable]      # prepare the library for matching passages by meaning (free)
+research-companion paper <subcommand>               # the paper writer; see "Paper writer commands" below
 research-companion refcheck <paper-id> [--connectors NAMES]  # citation validator standalone
 research-companion check-compliance <paper-id> --venue <slug>  # desk-reject linter (page/sections/anonymity/citations)
 research-companion check-stats <paper-id>           # recompute p-values + GRIM (Statcheck)
@@ -786,6 +929,70 @@ omitted. Available names:
   text.
 
 Example: `research-companion refcheck my-paper --connectors europepmc,pubmed,dblp`.
+
+### Agent commands
+
+```
+research-companion agents [--json]
+research-companion run-agents <paper-id> <agent> [<agent> ...]
+        [--venue VENUE] [--problem-statement TEXT] [--reviews FILE]
+        [--results-folder FOLDER] [--json]
+```
+
+`agents` lists every agent with its cost and the exact name to run it by.
+`run-agents` adds the agents your choice depends on. `--venue` is for the
+agents that need a venue, `--problem-statement` for the Problem statement
+refiner, `--reviews` (a text file of reviewer comments) for the Rebuttal
+drafter, and `--results-folder` for the Results checker. See section 33.
+
+### Paper writer commands
+
+These work on the same projects as the Lab's **Paper** page (section 34).
+
+```
+research-companion paper new "Working title" [--idea-file FILE] [--venue VENUE] [--results FOLDER]
+research-companion paper list [--json]
+research-companion paper show <project-id>
+research-companion paper tables <project-id>
+research-companion paper write <project-id> [--section ID] [--yes] [--provider P] [--model M]
+research-companion paper find <project-id> [--query "a few words" ...] [--all]
+research-companion paper found <project-id> [--all] [--json]
+research-companion paper use <project-id> KEY [KEY ...] | --none
+research-companion paper check <project-id> [--json]
+research-companion paper score <project-id> [--against PAPER_ID] [--all] [--json]
+research-companion paper bench [PAPER_ID ...] [--sections KINDS] [--find N] [--yes] [--json] [--provider P] [--model M]
+research-companion paper export <project-id> --out FOLDER [--force] [--pdf] [--style-dir DIR]
+```
+
+| Command | What it does | Cost |
+|---|---|---|
+| `new` | Starts a project with the standard outline. | Free |
+| `list`, `show` | The projects of the open research; one project's outline and what each written section's check found. | Free |
+| `tables` | Reads the tables in the results folder. | Free |
+| `write` | Writes sections, one model call each. Prints the plan and calls nothing without `--yes`. `--section ID` writes (or writes again) one section. | Uses your model |
+| `find` | Searches the public catalogues for papers to cite. Only the words of each search are sent. Without `--query` the searches come from the title and outline. | Free, online |
+| `found` | The papers the last search found, and which are in use. | Free |
+| `use` | Chooses which found papers the writer may cite, from their abstracts only. `--none` uses none. | Free |
+| `check` | What could not be verified. No model, no network. | Free |
+| `score` | The paper in counts. With `--against`, how many of a library paper's references the draft also cites; `--all` lists every one not cited. | Free |
+| `bench` | Writes library papers again from their abstracts, their own text withheld, and counts the result. With no paper named it lists which can be used. Prints the plan; spends only with `--yes`. | Listing free; a run uses your model |
+| `export` | Writes `paper.html`, `paper.tex`, `paper.md`, `refs.bib` and `figures/` to a folder. `--pdf` also builds `paper.pdf` with the LaTeX tool on this computer (latexmk, pdflatex or tectonic); `--style-dir` names a folder with the venue's style files, copied beside `paper.tex`. | Free |
+
+The `--provider` choices are `anthropic`, `openai`, `openai_compatible` and
+`ollama`. Four things the Paper page does have no command yet: fixing flagged
+sections, the reviewer's read, answering the reviewer's concerns, and making
+the paper your draft.
+
+### Matching by meaning
+
+```
+research-companion embed [--status] [--enable] [--json]
+```
+
+`--status` only says how many papers are ready and prepares nothing.
+`--enable` switches on the embedding model on this machine first (a model not
+on disk is downloaded once). With neither, it prepares every paper that is not
+ready. See section 36.
 
 ### MCP tools for external agents
 
@@ -840,7 +1047,19 @@ Only the cost cap (`mcp_cost_cap_usd`) re-read on every call and applies live wi
   when you've set a contact email in Settings — Unpaywall requires one as
   its polite identifier, so leaving that field empty means Unpaywall is
   never contacted at all; optional embeddings go to the Hugging Face
-  Inference API. Nothing else.
+  Inference API — unless you switch on **Match passages by meaning on this
+  machine** (section 36), in which case passages are embedded here and no
+  passage text leaves the machine. With a local Ollama model the AI steps stay
+  on your machine too. Nothing else.
+- **What the paper writer sends** (section 34): a writing call sends your
+  idea, your tables and the chosen passages of your library to your model
+  provider. **Find the literature** sends only the words of each search to the
+  public catalogues. Your results folder is read on this machine and is not
+  sent anywhere; the cells of the tables you tick are part of what the writer
+  is shown. Reading tables, drawing charts and diagrams, the check, the
+  counts, the exports and the PDF build call no model. (Tectonic, if that is
+  your LaTeX tool, downloads the LaTeX packages it needs the first time it
+  runs.)
 - **Costs, measured live:** extraction ≈ $0.02 per paper (GPT-4o class);
   re-extracting a 16-paper library cost $0.51; an alignment or a grounded
   answer is one model call. Everything cached is free to re-run. The
@@ -868,6 +1087,24 @@ Only the cost cap (`mcp_cost_cap_usd`) re-read on every call and applies live wi
 - **Coverage caveats are load-bearing.** The "Analysis covers N of M cited
   papers" banner and the amber related-work-fallback note exist because
   partial context should never masquerade as a full picture.
+- **A finished check is not a passed check.** On the Agents page a result is
+  green only when something was examined and every part passed. A result
+  where nothing was examined, or where something could not be checked, is
+  shown in a neutral colour.
+- **In the paper writer, "verified" still only means the quote was found.** A
+  citation counts as verified when its quote is in the passage the writer was
+  shown. Whether the sentence follows from that passage is for you to read.
+  A number "not found" in your results is not called wrong: the run may not
+  be in the folder. A citation that rests on an abstract only means the paper
+  itself was not read.
+- **"The paper in counts" and the benchmark are counts, not quality scores.**
+  They say how much was written, cited and verified. No model judges the
+  writing, and nothing here says the writer is good or better than anything
+  else. A benchmark run on fewer than ten papers is labelled an indication,
+  not a result.
+- **A reviewer's read is one model's reading.** "No concern" is not a pass.
+- **A page that failed to load says so.** "Could not be loaded" is about the
+  request; it is not a statement that your library is empty.
 
 ## 22. Troubleshooting & FAQ
 
@@ -891,6 +1128,21 @@ Only the cost cap (`mcp_cost_cap_usd`) re-read on every call and applies live wi
   `~/.research-companion/workspaces/main/`; nothing was lost.
 - **Switching research reloads other tabs** — intentional; a tab must never
   show one research's data against another's store.
+- **A paper says "details only"** — it came from a `.bib` file or from Zotero
+  without a PDF. Use **Add PDF** on its row or card (section 6).
+- **A page says "could not be loaded" with a Try again button** — the request
+  failed; nothing is known about your data. Check that the Lab server is still
+  running, then press **Try again** (section 39).
+- **"Nothing was prepared" under Match passages by meaning** — the line after
+  it gives the reason: the option is off, the optional package is not
+  installed (`pip install "research-companion[semantic]"`), or the model could
+  not be loaded, with the loader's own words (section 36).
+- **The Build PDF button is off** — no LaTeX tool (latexmk, pdflatex or
+  tectonic) was found on this computer. Use **Download to print as PDF
+  (.html)** instead, or install one of the three (section 34).
+- **A paper-writer section "was written without sources"** — no passage in
+  your library matched it. Choose papers under **Papers to draw on**, or find
+  some with **Find the literature**, and write it again.
 
 ## 23. Notes — capture anything, from anywhere
 
@@ -1325,10 +1577,692 @@ Once you've generated a report, a **Download (.md)** button next to "Score evide
 
 ---
 
+## 33. The Agents page — run one check at a time
+
+Every lane of the review team (section 12) is also an **agent**: a named
+helper that does one job on one paper and reports back. Open **Agents** (the
+**Check** group of the sidebar), choose a paper from the **Paper** menu (your
+draft is chosen by default), tick the agents you want, and press **Run**.
+
+The agents are listed in five stages:
+
+| Stage | Agents |
+|---|---|
+| **Prepare** | Reader, Literature scout |
+| **Check the paper** | Reference checker, Statistics checker, Results checker, Overlap checker, Venue rules checker, Reproducibility checker, Declarations checker |
+| **Position the work** | Novelty assessor, Citation stance reader, Theme mapper, Benchmark finder, Venue fit assessor, Problem statement refiner, New work watcher |
+| **Decide what to fix first** | Confidence scorer, Triage |
+| **Respond to reviewers** | Rebuttal drafter |
+
+`research-companion agents` prints the same list with one sentence on what
+each does, what it costs, and how to run it alone.
+
+### The cost is on every card, and again before you press Run
+
+Each card carries a badge:
+
+- **Free** — runs on this machine. No key, nothing sent.
+- **Free, online** — looks titles and identifiers up in public catalogues.
+- **Uses your model** — makes paid calls to your model provider.
+- **Needs a paid check** — the agent is free itself, but it runs after an
+  agent that is paid. Triage and the Confidence scorer are badged this way,
+  because both run after the Novelty assessor.
+
+When you tick agents, the footer tells you three things before anything runs:
+which other agents will run because yours depend on them (*"Also runs,
+because the chosen agents need them: …"*), the cost of the whole selection
+(*"Free. Runs on this machine."*, *"Free. Looks things up in public
+catalogues."* or *"Makes paid calls to your model provider."*), and anything
+still missing (*"Venue rules checker needs a venue."*). The button reads
+**Run 3 agents**. If a chosen agent uses a model and none is set up, the page
+says so and Run stays off.
+
+Some agents need something from you. The field appears in the footer, next to
+the Run button, when you tick the agent:
+
+| Field | Needed by |
+|---|---|
+| **Target venue** | Venue rules checker, Venue fit assessor |
+| **Your problem statement** | Problem statement refiner |
+| **Results folder** | Results checker |
+| **Reviewer comments** | Rebuttal drafter |
+
+### Reading a result
+
+After a run each card shows **Last run:** with one line that includes the
+count it was found in, for example *"9 found, 1 with mismatched details, 2 not
+found, of 12 references"*. **View results** opens the full result in a side
+panel. Running one agent never erases what another found earlier.
+
+The colour of the line follows what was found, not the fact that the agent
+finished:
+
+- **red** when a group of problems is present;
+- **amber** when only warnings are present;
+- **green** only when something was examined and every group passed;
+- **neutral** when nothing was examined, when something could not be checked,
+  when the result cannot be read, or when the agent has no pass-or-fail
+  reading (the Literature scout or the Theme mapper, for example).
+
+A failed agent shows **Failed** with the reason.
+
+### Results checker (free)
+
+Looks for each number the paper reports in the logs and result files in a
+folder you choose. Type the full path of the folder under **Results folder**.
+It is read on this machine only; nothing is uploaded and no file is changed.
+
+- A number found in a file is listed with the file, the line and the value.
+- A number that is not in the folder is listed as **not found**, in a neutral
+  colour, never as wrong. The run may simply not be in the folder.
+- When nothing could be checked, the result says *"Nothing was checked. This
+  is not a pass and not a failure."*
+- The result states how many numbers were found and how many were not, out of
+  how many reported numbers, with how many files were read and how many were
+  not. The first files that were not read are listed with the reason for
+  each.
+
+It is not part of `research-companion review`. From the command line:
+`research-companion run-agents <paper-id> results --results-folder ~/results`,
+or the older `research-companion check-results <paper-id> --against ~/results`.
+
+### Rebuttal drafter (uses your model)
+
+Paste the reviews into **Reviewer comments**. The hint under the box states
+the cost and what is sent: the comments are split into separate concerns,
+**each concern costs two model calls** (one to sort it, one to draft the
+reply), and the comments and passages of your paper are sent to your model
+provider. Every quote in a reply is then checked against your paper on this
+machine.
+
+**Check the split first** is free and runs on this machine. It shows the
+concerns the comments were split into, so a bad split is corrected before it
+is paid for:
+
+- edit the text of any concern;
+- **Join with above** joins a concern onto the one before it;
+- **Add below** adds an empty concern for the same reviewer;
+- **Remove** drops a concern, which then gets no reply;
+- **Discard this split** goes back to letting the server split the text.
+
+The line above the list restates the cost of what is left: *"5 concerns will
+each get a reply: 10 model calls."* The list is sent as it stands and is not
+split again. Changing the pasted text discards a split made from the old
+text.
+
+The result groups the drafted replies by what the quote check found:
+
+- **Quotes words that are not in the paper** — listed first; the result is
+  amber.
+- **Quotes nothing from the paper, so not checked** — neutral. A reply that
+  quotes nothing could not be checked against the paper. That is not a pass.
+- **Every quote was found in the paper**.
+
+Every reply is a draft written by a model. Read and edit each one before
+sending. From the command line the same split can be written out and fed
+back: `research-companion rebuttal <paper-id> --reviews FILE --emit-segments
+segments.json`, then `--segments segments.json`.
+
+### Literature scout: what each result shares
+
+The Literature scout searches the public catalogues (it sends the paper's
+title and the names of its main ideas), sets aside the paper itself and work
+published after it, and keeps up to 15 results. None of them is read. So that
+you can judge each one, its line says what it has in common with your paper:
+*"In its title and abstract: recursive transformers; 2 of 10 title words."* A
+result that shares none of the main ideas in full says so.
+
+The notes under the list say how it was ordered:
+
+- by how much of the paper's own wording each title and abstract shares (the
+  default); or
+- by how close each title and abstract is in meaning to the paper's own,
+  worked out on this machine, when **Match passages by meaning on this
+  machine** is switched on and the model loads (section 36).
+
+If ordering by meaning was tried and failed, the list is ordered by shared
+wording and the note gives the reason. The notes also say how many searches
+ran, how many did not answer, and how many results are not listed. An empty
+list after a search *"does not show there is no related work"*.
+
+### Statistics checker: what it says when it finds no test statistics
+
+The Statistics checker recomputes test statistics written the way psychology
+papers write them. On a paper with none it still says nothing was recomputed,
+and it adds a count made from the text with no model: how many result numbers
+the paper reports, and which signs of spread (a ±, a standard deviation, a
+number of seeds, and so on) are in the text. It is a count, not a finding. A
+spread shown only in a figure is not seen.
+
+---
+
+## 34. Paper — write a draft paper from your idea, results and library
+
+The **Paper** page (the **Write** group of the sidebar) takes you from an idea
+and a folder of result files to a draft paper. A model writes; the page checks
+every citation and every number and shows what it could not verify. The draft
+is for you to edit. Read and check every line before you submit it.
+
+Type a working title in the box at the top and choose **New paper**. The menu
+beside it switches between the paper projects of the open research. A line
+starting **Next:** always names the one thing to do next, with a **Go there**
+button.
+
+The work is six steps, shown as tabs.
+
+### Step 1 · Idea
+
+| Field | What it is for |
+|---|---|
+| **Working title** | The paper's title. |
+| **Your idea and findings, in your own words** | What the problem is, what you did, and what you found. The writer is given only this, your tables and passages from your library. It is told not to add results you did not give it. |
+| **Target venue (optional)** | For example ACL, NeurIPS, ICLR. Used by the venue-rules part of the check. |
+| **Authors (optional)** | Names as they should appear, separated by commas. |
+| **LaTeX style of the venue (optional)** | The name of the venue's style file without `.sty`, for example `neurips_2026`. The exported LaTeX then loads it. The file itself comes from the venue; none is shipped with this tool. |
+| **Folder with your results (optional)** | A folder on this computer with your result files (`.csv`, `.tsv`, `.json`, `.jsonl`, `.md`) and logs. Tables are read from it, and every number in the paper is looked up in it. Nothing in it is sent anywhere. |
+
+**Save** stores them. Free.
+
+### Step 2 · Tables and figures
+
+Everything in this step is free and drawn by code, except one optional button.
+
+- **Read tables from the results folder** — reads the result files on this
+  computer. Every cell is kept as written: nothing is rounded, reformatted or
+  computed. Each table shows the file it came from and its size, and a file
+  that was not used is listed with the reason. At most 200 files are read, and
+  a table is cut to its first 60 rows and 12 columns; the page says when rows
+  or columns were left out. A folder that does not exist is reported as that,
+  not as a folder with no tables.
+- For each table: tick **In the paper**, edit the caption, and choose where it
+  goes (**Where it fits best**, or after a section you name).
+- **Charts** — the page lists the charts your tables can make, worked out by
+  rule from the columns; no model looks at your results. **Draw the suggested
+  charts** draws them in one click. You can also draw one by hand: choose the
+  **Table**, the column to plot **Across**, **Bars** or **Lines**, tick the
+  **Columns to plot**, and press **Draw chart**. Rows where a chosen column is
+  not a number are not plotted, and the figure says how many.
+- **Method diagram** — write boxes and arrows, one chain per line, for example
+  `Input tokens -> Encoder -> Output head`. Name an arrow after a colon.
+  **Draw diagram** draws it by code from your text.
+- **Suggest from my idea** — the one paid button in this step: one call to
+  your model provider. It fills the box for you to correct; nothing is drawn
+  until you choose **Draw diagram**.
+
+Each figure can be ticked in or out, captioned, placed, or removed.
+
+### Step 3 · Outline
+
+The writer follows the points you give each section. A new project starts with
+the standard outline (the usual nine sections). You can edit each section's
+title, kind and points (one point per line), move it up or down, remove it,
+**Add a section**, and untick **In the paper** to leave a section out while
+keeping its text. **Save outline** stores your changes.
+
+- **Replace with the standard outline** — free.
+- **Suggest an outline from my idea** — replaces the outline. One call to your
+  model provider. If the answer cannot be read, nothing is changed; the
+  standard outline is not put in its place without saying so.
+
+### Step 4 · Write
+
+Writing is the paid step, and the page says so: **Write**, **Write again** and
+**Revise** each use one call to your model provider. Saving your own edit is
+free.
+
+- **Write this section** writes one section. **Write all unwritten sections**
+  writes every ticked section that has no text, and states the cost first:
+  *"9 sections to write: 9 model calls, one per section."* It never replaces a
+  section that is already written, and it stops at the first failure and says
+  how many were written.
+- Each written section shows whether it was **Written by the model**,
+  **Revised by the model** or **Edited by you**, and one line of counts with
+  their totals: *"3 of 4 citations verified by a quote · 1 of 6 numbers not
+  found in your results · 1 TODO for you"*.
+- You can edit the text yourself and press **Save my edit and check it**
+  (free; the check runs again, no model is called). **Put the earlier text
+  back** undoes the last change.
+- **Revise** asks for a change in your own words (*"What to change
+  (optional). The problems found are always passed on."*).
+
+**What was checked** opens under each section:
+
+- **Citations.** The model must give a quote for every source it cites. A
+  citation is marked **Quote found in the passage** only when that quote is
+  found, word for word, in the passage the model was shown. The other states
+  are **Quote not found in the passage**, **Quote is in a different passage**
+  (the page names it) and **No quote was given**. A quote shorter than five
+  words is not evidence. A marker that points at a source the model was not
+  given is removed, and counted.
+- **Numbers.** Every number with a decimal point or a percent sign and at
+  least three significant digits is looked up in your tables and results
+  folder, then in the cited passages. One that is found shows where: the
+  table, the column and the row. One found in neither is **Not found in your
+  results or a cited passage**. It is not called wrong: the run may not be in
+  the folder. If a number sits in a table column the sentence does not name,
+  or the sentence puts a different word on the row's label, the page asks you
+  to read the sentence again. It does not say the sentence is wrong.
+- **Passages the model was given.** The passages of your library that matched
+  this section (up to 8; up to 12 for related work), with **(shortened to
+  fit)** where one was cut. A line below says whether passages were matched by
+  their words only, or by their words and by their meaning (section 36). A
+  section with no matching passage says it was written without sources.
+
+**Papers to draw on.** Under each section you can tick up to 8 library papers.
+A ticked paper is sure to have one of its passages among those the writer is
+given, the next time the section is written. A paper with details only cannot
+be ticked: it has no text to quote. Your draft, and earlier copies of it, are
+not listed, and the page names any it left out.
+
+**Find the literature.** One search per line, a few words each. The searches
+start from your title and the points of your outline, and you edit them before
+anything is sent. **Search the catalogues** is free and online: it sends only
+those words to the public catalogues, and no model. Up to six searches are
+run and the results are merged.
+
+- The line above the results says how many searches ran: *"5 of 6 searches ran
+  and returned 48 papers."* A search that failed is listed as failed with the
+  reason. An empty list is *"not the same as there being no such paper"*.
+- Tick **Cite from its abstract** to let the writer cite a found paper, up to
+  40. Such a paper is cited from its abstract only: the paper itself was not
+  read, a quote is still checked against that abstract, and the reference list
+  and the check both say so. A found paper with no abstract in the catalogue
+  cannot be used: there is nothing to quote.
+- **Add to library** adds a found paper to your library, to have it cited from
+  its full text instead. It is read in the background, like any paper you
+  add, and can be cited once the Library shows it as read.
+
+**Fix flagged sections** revises each section the check flagged, one model
+call per section, and states that number first. A revision is kept only when
+the check finds fewer problems in it; otherwise the earlier text stays, and
+the section says which happened (*"The last fix was kept: 3 problems before, 1
+after."*). Code decides this, not the model.
+
+### Step 5 · Check
+
+- **Check the paper** — free. Runs on this computer, no model, no network. It
+  looks at the ticked sections as they are now and reports, each part with its
+  total:
+  - **Sections** — how many ticked sections are written.
+  - **Citations** — how many are verified by a quote found in the cited
+    passage, and how many rest on an abstract only.
+  - **Found papers** — of the found papers in use, how many are cited, and how
+    many searches could not be run.
+  - **Numbers** — how many were found in your results or a cited passage.
+  - **TODO** — any `[TODO]` the writer left for you.
+  - **Tables and figures** — text that refers to a table or figure that is not
+    in the paper.
+  - **Your library** — papers that several of your library papers cite and
+    this paper does not.
+  - **Copied wording** — passages that match the wording of a paper in your
+    library. The web is not searched.
+  - **Venue rules** — when a target venue is set.
+
+  A part that could not run reads **Not checked** with the reason. It is never
+  shown as nothing found.
+- **The paper in counts** — free. **Count** says how much is written, how many
+  citations were verified, how many papers are cited from your library and
+  from catalogue abstracts, and how many numbers were found. Choose a paper
+  from your library under **Beside a real paper (optional)** to see how many
+  of that paper's references this draft also cites. These are counts, not a
+  judgement of quality. A comparison that cannot be made says *"Not
+  compared"* with the reason; it is never shown as nothing in common.
+- **A reviewer's read** — **Ask for a reviewer's read** uses one call to your
+  model provider. A model reads the written sections as a reviewer would and
+  lists up to ten concerns, each marked Major or Minor. It is a judgement, not
+  a check: each concern must quote your paper, and the page looks the quote
+  up and labels it **Quoted from your paper**, **These words are not in that
+  section** or **No quote was given**. A section that was shortened to fit is
+  said, and so is a section that changed since the review. *"No concern"* is
+  one model's reading, not a pass.
+- **Use this in Revise** fills a concern into that section's Revise box on the
+  Write step. Nothing is sent until you choose Revise there.
+- **Answer the reviewer's concerns** revises each section the reviewer quoted,
+  one model call per section, with the number stated first. A concern with no
+  quote found in a written section, or about a section changed since the
+  review, is left out and counted. A revision is kept only when the check
+  finds no more problems in it than before. The check cannot tell whether a
+  concern was answered: read each revision. The earlier text can be put back.
+
+### Step 6 · Paper
+
+The last step shows the paper as it will be exported, built from the sections,
+tables and figures you ticked, with one line above it on what is still
+unverified. Everything here is free.
+
+| Button | What you get |
+|---|---|
+| **Download everything (.zip)** | The LaTeX, the references, the Markdown and the figures in one zip. |
+| **Download to print as PDF (.html)** | One HTML page. Open it in any browser, print, and choose "Save as PDF". No LaTeX is needed. Tables and figures are in place, and a line on what could not be verified is printed at the top. |
+| **Download Markdown** | The paper as `.md`. |
+| **Download LaTeX** | The paper as `.tex`. Figures are written as TikZ, so LaTeX draws them itself and the file compiles as it is. If you named a venue style in step 1, the file loads it. |
+| **Download references (.bib)** | The cited papers as BibTeX. |
+| *figure*`.svg` | Each figure on its own. |
+
+**Build the PDF with LaTeX.** The page looks for a LaTeX tool already on this
+computer: latexmk, pdflatex or tectonic. Nothing is installed and nothing is
+bundled.
+
+- If one is found, the card names it and **Build PDF** builds and downloads
+  the PDF. No model is called. Tectonic downloads the LaTeX packages it needs
+  the first time it runs, so its first build can take several minutes.
+- If none is found, the button is off and the card says so. Use **Download to
+  print as PDF (.html)** instead.
+- **Folder with the venue's style files (optional)** — only needed if the
+  paper uses a venue style. Style files in that folder are copied beside the
+  paper. If the paper asks for a style and its file is not there, no PDF is
+  built.
+- A build counts as done only when the tool exited cleanly and a new PDF is
+  there. Otherwise it is a failure, shown with the end of the tool's own
+  output.
+- A figure that could not be written for LaTeX appears as a box in the LaTeX
+  paper and its PDF, and the page names it. The print page shows every figure.
+
+**Check it with the agents.** **Make this paper my draft** saves the paper to
+your library and makes it your draft, so the Agents page (section 33) can run
+its checks on it: references, statistics, reproducibility, venue rules, and
+more. Free: no model, no network. A draft you already have stays in your
+library but is no longer the draft, and the page names the paper it replaced.
+Ticked sections that are not written yet are left out and counted. You can do
+this again after you change the paper. The saved copy is marked as written by
+this tool, so the writer never cites it and it is never counted as a paper
+that was read.
+
+### From the command line
+
+`research-companion paper …` works on the same projects. See "Paper writer
+commands" in section 19. Fixing flagged sections, the reviewer's read,
+answering the reviewer and making the paper your draft are on the page only.
+
+---
+
+## 35. The paper-writer benchmark
+
+The benchmark is a way to look at what the paper writer does on papers whose
+answer you know. It writes a published paper of your library again from its
+title and abstract, **with its own text withheld**, then counts what could be
+verified and how many of the real paper's references the draft also cites.
+
+It reports counts with their totals. It does not say how good the writing is,
+and no model is asked to judge it.
+
+### On the Paper page
+
+**Benchmark**, at the top of the Paper page, opens the panel (**Back to the
+paper** closes it).
+
+1. **Papers to write again** lists the papers of the research with, for each,
+   how many of its references are in your library, or why it cannot be used. A
+   paper is refused before any money is spent when it has no abstract, when
+   its reference list could not be read, or when none of its references are in
+   your library. Your draft and papers handed over from the writer are not
+   offered. Listing is free.
+2. **Sections to write** — Introduction and Related work are ticked by
+   default: they are the sections a reference list can be compared on.
+3. **Papers to find in the public catalogues first, for each (0 to 40;
+   free)** — with a number above 0, the catalogues are searched by each
+   paper's title first and the first usable papers are cited from their
+   abstracts. Only the words of the title are sent. The paper being written
+   again is never put in use.
+4. The line above the button states the cost: *"2 papers × 2 sections = 4
+   model calls on your provider."* The button carries the number too: **Run
+   the benchmark (4 model calls)**. At most 10 papers in one run.
+
+A run takes a minute or more for each paper; keep the page open.
+
+**Last run** shows, for the whole run and per paper:
+
+- how many papers were written again, and with how many model calls;
+- sections written, of those asked for;
+- citations whose quote was found in the source, of all citations;
+- references of the real papers that the drafts also cite — of all of them,
+  and of the ones the writer could cite at all (those in your library, or
+  found and used). Read the two together: a reference that is not in your
+  library and was not found could not have been cited.
+
+It also says what limits the result: reference entries of the real papers that
+could not be read and are not counted; catalogue searches that could not be
+run; and, with fewer than ten papers, that *"this is an indication, not a
+result"*. If any passage of a paper's own text reached the writer, the panel
+says that number must be 0 and not to use the run. A paper whose model call
+failed is recorded as not run with the reason, and the rest go on.
+
+**Read the draft** opens the project the benchmark wrote. Those projects are
+marked *(written by the benchmark)* in the project menu. The last run is saved
+with the research.
+
+### From the command line
+
+```
+research-companion paper bench                                   # lists which papers can be used. Free.
+research-companion paper bench <paper-id> [<paper-id> ...]       # prints the plan and the number of model calls; calls nothing
+research-companion paper bench <paper-id> ... --yes              # makes the calls
+research-companion paper bench <paper-id> ... --find 10 --sections introduction,related_work --yes
+```
+
+### What has and has not been run
+
+The benchmark has been run once on two papers. That is an indication only. No
+benchmark large enough to trust has been run, and this manual makes no claim
+about how well the writer does.
+
+---
+
+## 36. Matching passages by meaning on this machine
+
+Ask, the chat assistant and the paper writer rank passages by their words. A
+passage that says the same thing in other words can then be missed. When a
+paper's passages have been embedded, they are ranked by meaning as well.
+
+There are two ways to get that. A Hugging Face token (section 14) sends the
+passages to Hugging Face's hosted service. The option here does it with a
+model installed on this machine instead: **no passage text leaves this machine
+and no model provider is called**. It is free.
+
+### Switching it on
+
+1. Install the optional package once:
+   `pip install "research-companion[semantic]"`.
+2. In **Settings → Semantic Search**, tick **Match passages by meaning on this
+   machine**. It is off by default (the `local_embeddings` setting).
+3. The status line under it says how much of the library is ready, for example
+   *"12 of 16 papers are ready for the model
+   sentence-transformers/all-MiniLM-L6-v2."* and *"The other 4 are matched by
+   words only until prepared."* Press **Prepare 4 papers** to embed the rest.
+   A model that is not on disk yet is downloaded once, when you press Prepare.
+
+The model used is the one named under **Embedding model** in the same card.
+Vectors made by another model are counted as not ready: vectors from two
+models cannot be compared. After you change the model, prepare again.
+
+### What the status line can say
+
+- A paper with details only has no text and can never be matched. It is
+  counted apart (*"2 more have details only and cannot be matched."*), not as
+  a failure.
+- *"Prepared 3 of 4 papers. 1 could not be prepared. The first reason given:
+  …"* — a paper that fails is recorded with the reason and the rest go on.
+- *"Nothing was prepared."* followed by the reason: the option is switched
+  off, the optional package is not installed, or the model could not be
+  loaded, with the loader's own words. A run that did nothing is not reported
+  as a run.
+- If the option is off and a Hugging Face token is set, the line says that
+  passages are sent to the Hugging Face service with your token.
+
+### Where it shows
+
+- The paper writer's **What was checked** says, per section, whether passages
+  were matched *"by their words and by their meaning"* or *"by their words
+  only"*.
+- The Literature scout lists its results by meaning when this is on and the
+  model loads, and says which ordering it used (section 33).
+- The reworded-passage overlap check (**Settings → Overlap Check**) is a
+  separate switch that uses the same embedding model.
+
+### From the command line
+
+```
+research-companion embed --status     # how many papers are ready; prepares nothing
+research-companion embed --enable     # switch it on, then prepare what is not ready
+research-companion embed              # prepare what is not ready
+```
+
+`--json` prints the result as JSON. When nothing can be prepared the command
+says why and exits with an error.
+
+### Not verified
+
+Matching by meaning on this machine has been tested with a stand-in model
+only. No real embedding model was loaded in testing, so how well it ranks, and
+how long **Prepare** takes on a real library, are not measured.
+
+---
+
+## 37. Open models and other providers
+
+Every model call goes to the provider you choose in **Settings → Model
+Provider**. There are four choices.
+
+| Provider | What it is | Model name | Key |
+|---|---|---|---|
+| **Anthropic** | The hosted Anthropic API. | Optional override | Anthropic API key |
+| **OpenAI** | The hosted OpenAI API. | Optional override | OpenAI API key |
+| **Local model (Ollama)** | A model running on this computer through Ollama (Gemma, Llama, Qwen, Mistral and others). | Required | None |
+| **Other OpenAI-compatible server** | Any server that speaks the OpenAI chat API: vLLM, LM Studio, a llama.cpp server, or a hosted gateway. | Required | Optional |
+
+The two local or self-hosted choices have no default model. You must type the
+name of the model your server runs; if it is missing, the tool says which
+setting to fill in rather than guessing a name.
+
+### A local model through Ollama
+
+Install Ollama, pull a model (for example `ollama pull llama3.1:8b`), choose
+**Local model (Ollama)** and type the model name. No key is needed and there
+is no per-token cost.
+
+- **Ollama URL** — leave blank for Ollama on this machine.
+- **Context length (tokens)** — how much text the model sees at once. The
+  default is 16384. Paper extraction needs about 14,000. A request that does
+  not fit is refused with a message; it is not silently cut. Keep the value
+  within what your model supports.
+
+Small local models follow the JSON instructions less reliably than the hosted
+ones, so expect more failed extractions.
+
+### Another OpenAI-style service
+
+Choose **Other OpenAI-compatible server**. Under **Server URL**, press one of
+the buttons to fill in the address of a known service, or type your own:
+
+| Button | Fills in | Notes |
+|---|---|---|
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai/` | Needs a Gemini API key from Google AI Studio. Type the model name as Google lists it. |
+| **Groq** | `https://api.groq.com/openai/v1` | Hosted open models (Llama, Gemma, Qwen). Needs a Groq API key. |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | One key for many open and closed models. Needs an OpenRouter API key. |
+| **Together AI** | `https://api.together.xyz/v1` | Hosted open models. Needs a Together API key. |
+| **LM Studio (this computer)** | `http://localhost:1234/v1` | Runs on this computer. Start the local server in LM Studio first. No key needed. |
+
+A button fills the address only. Nothing is saved until you press **Save**,
+and you still type the model name and, where the service needs one, the key
+under **API key (optional)**.
+
+The price of such a server is not known to the tool. Cost estimates therefore
+read *"price not known"* instead of a dollar figure, and the paid MCP tools
+refuse to run on it, because the cost cannot be checked against the cap.
+
+### The same settings as environment variables
+
+| Variable | Purpose |
+|---|---|
+| `RESEARCH_COMPANION_PROVIDER` | `anthropic`, `openai`, `ollama` or `openai_compatible` |
+| `RESEARCH_COMPANION_MODEL` | The model name. Required for `ollama` and `openai_compatible` |
+| `RESEARCH_COMPANION_BASE_URL` | The address of an OpenAI-compatible server |
+| `RESEARCH_COMPANION_API_KEY` | An optional key for that server |
+| `RESEARCH_COMPANION_OLLAMA_URL` | The Ollama address (default `http://localhost:11434`) |
+| `RESEARCH_COMPANION_OLLAMA_NUM_CTX` | The context length sent to Ollama (default `16384`) |
+
+Commands that call a model also take `--provider` and `--model` for one run.
+
+---
+
+## 38. Check LaTeX citations
+
+If you write in LaTeX, the **Draft** page has a **Check LaTeX citations**
+button (it is there with and without a draft set). It is free: the two files
+are read on this machine, nothing is saved, and nothing is looked up online.
+
+1. Choose your `.tex` file, or paste the LaTeX.
+2. Choose your `.bib` file, or paste the BibTeX.
+3. Press **Check**.
+
+The result says, each with its total:
+
+- how many `\cite` keys have no entry in the `.bib` (*"2 of 31 keys cited have
+  no entry in the .bib."*), and lists them under **Cited, with no entry in the
+  .bib**;
+- which entries are never cited (**In the .bib, never cited**);
+- which keys appear more than once (**In the .bib more than once**).
+
+Things to know:
+
+- Only the keys are compared. Whether each entry is a real paper is the
+  Reference checker's job (section 33).
+- If the keys could not be looked up, they are listed as *"Not looked up"*
+  with the reason. That is never shown as a pass.
+- With `\nocite{*}` in the draft, every entry of the `.bib` is printed and
+  none is counted as unused.
+- Only one `.tex` file is read. A draft split over `\input` files must be
+  checked file by file; the dialog reminds you of this when it finds no
+  `\cite`.
+
+CLI: `research-companion cite-tex <file.tex> [--bib refs.bib] [--json]`.
+
+---
+
+## 39. How the Lab tells you what happened
+
+A few behaviours are the same on every page.
+
+**A failed load is shown as a failure.** When Gaps, Timeline, Report or Graph
+cannot fetch their data, the page shows one block that says so, gives the
+reason, and has a **Try again** button: *"Your gaps could not be loaded (the
+Lab server did not answer). Nothing is shown because the request failed, not
+because there is nothing to show."* If data from an earlier load is on screen
+it stays, with a notice that it *"may be out of date"*. An empty page is shown
+only when the page is known to be empty.
+
+**A paid button says what it costs before the click.** Next to each button
+that calls your model there is a line in model calls, for example *"Each
+question uses one call to your model provider."* (Ask) or *"Refresh gaps uses
+your model provider: up to one call per paper, one per gap a paper states, and
+one to group them."* (Gaps). The Paper page, the Benchmark panel and the
+Rebuttal drafter state the number of calls for what you ticked. An action
+whose cost is not known is never described as free.
+
+**Light theme.** The light theme has its own colours for links, badges,
+warnings and labels, so they can be read on a white page. The graph stays dark
+in both themes.
+
+**Narrow windows.** In a narrow window the page gives way instead of being cut
+off at the edge: the Library toolbar wraps, and the controls in the top bar
+stay in reach.
+
+**Dialogs and the keyboard.** While a dialog is open (Add Papers, Check LaTeX
+citations, a confirmation, saving a graph view, the set-up dialog), Tab stays
+inside it, and closing it returns focus to where it was. The reader is the
+exception: it embeds a PDF frame, so it does not keep Tab inside.
+
+---
+
 ### Roadmap (what's next)
 
 The MCP trust-layer server shipped in 0.7.0 (`research-companion mcp serve`, four
 deterministic key-free tools) and near-duplicate/overlap detection in 0.7.1. The
 cost-gated `ask_library`/`review_draft` MCP tools (opt-in setting + key + a
 per-call cost cap) have since shipped too — see "MCP tools for external agents"
-above. Still ahead: venue-checklist skill packs. See [ROADMAP.md](ROADMAP.md).
+above. Since 0.8 the Agents page gained the Results checker and the Rebuttal
+drafter, and the paper writer, its benchmark, matching by meaning on this
+machine, `.bib` import and library export, and the LaTeX citation check
+shipped (sections 33–39; see [RELEASE_0.9.md](RELEASE_0.9.md)). Still open: a
+benchmark run large enough to trust, venue style files, and a test of matching
+by meaning with a real model. See [ROADMAP.md](ROADMAP.md).
