@@ -21,6 +21,7 @@ import { draftSectionModel } from '../draftHelpers.js';
 import { buildNoteRecord } from '../noteRecord.js';
 import { claimAuditBadge, claimAuditSummaryLine, CLAIM_AUDIT_DISCLAIMER } from '../claimAuditHelpers.js';
 import { sectionFromHash } from '../handoffHelpers.js';
+import { openCiteTexDialog } from '../components/citeTexDialog.js';
 // strengthColor is used for chip dot colors (paper strength) below
 
 let _el = null;
@@ -264,8 +265,16 @@ function _renderNoDraft(papers) {
       <div class="empty-title">Set your draft to unlock alignment</div>
       <div class="empty-sub muted">Select a paper below to mark it as your draft manuscript.</div>
       ${listHtml}
+      <div class="empty-sub muted" style="margin-top:16px">Writing in LaTeX?
+        <button class="btn btn-sm btn-secondary" id="draft-citetex-btn" type="button"
+                title="Free. Reads a .tex file and a .bib file on this machine and says which \\cite keys have no entry. Nothing is saved.">
+          Check LaTeX citations
+        </button>
+      </div>
     </div>
   `;
+  const texBtn = _el.querySelector('#draft-citetex-btn');
+  if (texBtn) texBtn.addEventListener('click', () => openCiteTexDialog());
 
   // Wire paper clicks
   _el.querySelectorAll('.draft-paper-item').forEach(item => {
@@ -359,6 +368,10 @@ function _toolbarHtml() {
               ${auditDisabled}>
         ${escapeHtml(auditLabel)}
       </button>
+      <button class="btn btn-sm btn-secondary" id="draft-citetex-btn" type="button"
+              title="Free. Reads a .tex file and a .bib file on this machine and says which \\cite keys have no entry. Nothing is saved.">
+        Check LaTeX citations
+      </button>
     </div>
     ${_auditError ? `<div class="draft-audit-error">${escapeHtml(_auditError)}</div>` : ''}
     ${summaryLine ? `<div class="draft-audit-summary">
@@ -372,6 +385,8 @@ function _wireToolbar() {
   if (btn) btn.addEventListener('click', _analyzeDraft);
   const auditBtn = _el.querySelector('#draft-audit-btn');
   if (auditBtn) auditBtn.addEventListener('click', _runAudit);
+  const texBtn = _el.querySelector('#draft-citetex-btn');
+  if (texBtn) texBtn.addEventListener('click', () => openCiteTexDialog());
 }
 
 // ---------------------------------------------------------------------------

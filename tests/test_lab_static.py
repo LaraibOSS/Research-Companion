@@ -4,7 +4,7 @@ Run from repo root with: python -m pytest -q tests/test_lab_static.py
 
 Node JS tests (run separately from repo root; the list below is asserted complete
 by test_documented_node_command_lists_every_js_test):
-  node --test tests/js/reducer.test.mjs tests/js/sse.test.mjs tests/js/format.test.mjs tests/js/mapping.test.mjs tests/js/snapshotRefresher.test.mjs tests/js/graphview.test.mjs tests/js/graph_pipeline.test.mjs tests/js/draftdock.test.mjs tests/js/ingesthelpers.test.mjs tests/js/askcompare.test.mjs tests/js/theme.test.mjs tests/js/settingsHelpers.test.mjs tests/js/viewsHelpers.test.mjs tests/js/suggestionHelpers.test.mjs tests/js/home.test.mjs tests/js/timelineLayout.test.mjs tests/js/converse.test.mjs tests/js/glossary.test.mjs tests/js/libraryHelpers.test.mjs tests/js/draftLayout.test.mjs tests/js/workspaceHelpers.test.mjs tests/js/citationsHelpers.test.mjs tests/js/activityHelpers.test.mjs tests/js/placementHelpers.test.mjs tests/js/readerHelpers.test.mjs tests/js/readerPdfHelpers.test.mjs tests/js/readerSimplifiedHelpers.test.mjs tests/js/metadataForm.test.mjs tests/js/homehelpers.test.mjs tests/js/keyPromptHelpers.test.mjs tests/js/researchNudgeHelpers.test.mjs tests/js/citationPolarityColors.test.mjs tests/js/settings-connectors.test.mjs tests/js/oaLinkHelpers.test.mjs tests/js/opportunityHelpers.test.mjs tests/js/noteRecord.test.mjs tests/js/researchGuard.test.mjs tests/js/gapHelpers.test.mjs tests/js/discoverHelpers.test.mjs tests/js/directionsHelpers.test.mjs tests/js/noveltyHelpers.test.mjs tests/js/scaffoldHelpers.test.mjs tests/js/reportHelpers.test.mjs tests/js/helpContent.test.mjs tests/js/drafthelpers.test.mjs tests/js/brainstormSessionHelpers.test.mjs tests/js/briefHelpers.test.mjs tests/js/directionsProvenance.test.mjs tests/js/addReceipt.test.mjs tests/js/viewSymbols.test.mjs tests/js/timelineGuide.test.mjs tests/js/claimAuditHelpers.test.mjs tests/js/reportView.static.test.mjs tests/js/draftClaimAudit.static.test.mjs tests/js/signalHelpers.test.mjs tests/js/acquireHelpers.test.mjs tests/js/libraryGapsHelpers.test.mjs tests/js/handoffHelpers.test.mjs tests/js/noteOriginHelpers.test.mjs tests/js/agentsHelpers.test.mjs tests/js/agentResultHelpers.test.mjs tests/js/pathHelpers.test.mjs tests/js/zoteroHelpers.test.mjs tests/js/loadStateHelpers.test.mjs tests/js/gapsViewLoadError.test.mjs tests/js/costNotes.test.mjs tests/js/toast.test.mjs tests/js/exportHelpers.test.mjs tests/js/bannerStack.test.mjs tests/js/focusTrap.test.mjs tests/js/bibImportHelpers.test.mjs tests/js/paperHelpers.test.mjs
+  node --test tests/js/reducer.test.mjs tests/js/sse.test.mjs tests/js/format.test.mjs tests/js/mapping.test.mjs tests/js/snapshotRefresher.test.mjs tests/js/graphview.test.mjs tests/js/graph_pipeline.test.mjs tests/js/draftdock.test.mjs tests/js/ingesthelpers.test.mjs tests/js/askcompare.test.mjs tests/js/theme.test.mjs tests/js/settingsHelpers.test.mjs tests/js/viewsHelpers.test.mjs tests/js/suggestionHelpers.test.mjs tests/js/home.test.mjs tests/js/timelineLayout.test.mjs tests/js/converse.test.mjs tests/js/glossary.test.mjs tests/js/libraryHelpers.test.mjs tests/js/draftLayout.test.mjs tests/js/workspaceHelpers.test.mjs tests/js/citationsHelpers.test.mjs tests/js/activityHelpers.test.mjs tests/js/placementHelpers.test.mjs tests/js/readerHelpers.test.mjs tests/js/readerPdfHelpers.test.mjs tests/js/readerSimplifiedHelpers.test.mjs tests/js/metadataForm.test.mjs tests/js/homehelpers.test.mjs tests/js/keyPromptHelpers.test.mjs tests/js/researchNudgeHelpers.test.mjs tests/js/citationPolarityColors.test.mjs tests/js/settings-connectors.test.mjs tests/js/oaLinkHelpers.test.mjs tests/js/opportunityHelpers.test.mjs tests/js/noteRecord.test.mjs tests/js/researchGuard.test.mjs tests/js/gapHelpers.test.mjs tests/js/discoverHelpers.test.mjs tests/js/directionsHelpers.test.mjs tests/js/noveltyHelpers.test.mjs tests/js/scaffoldHelpers.test.mjs tests/js/reportHelpers.test.mjs tests/js/helpContent.test.mjs tests/js/drafthelpers.test.mjs tests/js/brainstormSessionHelpers.test.mjs tests/js/briefHelpers.test.mjs tests/js/directionsProvenance.test.mjs tests/js/addReceipt.test.mjs tests/js/viewSymbols.test.mjs tests/js/timelineGuide.test.mjs tests/js/claimAuditHelpers.test.mjs tests/js/reportView.static.test.mjs tests/js/draftClaimAudit.static.test.mjs tests/js/signalHelpers.test.mjs tests/js/acquireHelpers.test.mjs tests/js/libraryGapsHelpers.test.mjs tests/js/handoffHelpers.test.mjs tests/js/noteOriginHelpers.test.mjs tests/js/agentsHelpers.test.mjs tests/js/agentResultHelpers.test.mjs tests/js/pathHelpers.test.mjs tests/js/zoteroHelpers.test.mjs tests/js/loadStateHelpers.test.mjs tests/js/gapsViewLoadError.test.mjs tests/js/costNotes.test.mjs tests/js/toast.test.mjs tests/js/exportHelpers.test.mjs tests/js/bannerStack.test.mjs tests/js/focusTrap.test.mjs tests/js/bibImportHelpers.test.mjs tests/js/paperHelpers.test.mjs tests/js/citeTexHelpers.test.mjs
 Tests:
   - Every file referenced by index.html exists in lab/static
   - index.html contains the module script tag and vendor script tag
@@ -4165,7 +4165,7 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
     comp = STATIC_DIR / "js" / "components"
     modal = sorted(p.name for p in comp.glob("*.js")
                    if "aria-modal" in p.read_text(encoding="utf-8"))
-    assert modal == ["confirmDialog.js", "drawer.js", "ingestModal.js",
+    assert modal == ["citeTexDialog.js", "confirmDialog.js", "drawer.js", "ingestModal.js",
                      "reader.js", "saveViewModal.js", "welcomeDialog.js"], (
         "a new modal dialog must use focusTrap.js and be added here")
     for name in modal:
@@ -4580,3 +4580,17 @@ def test_settings_has_a_control_for_matching_by_meaning_on_this_machine():
 def test_the_writer_points_at_the_setting_when_passages_were_matched_by_words_only():
     js = (STATIC_DIR / "js" / "paperHelpers.js").read_text(encoding="utf-8")
     assert 'Match passages by meaning' in js
+
+
+def test_draft_page_offers_the_free_latex_citation_check():
+    """`cite-tex` was command-line only. The button must say it is free and
+    saves nothing, and everything the dialog shows must be escaped."""
+    draft = (STATIC_DIR / "js" / "views" / "draft.js").read_text(encoding="utf-8")
+    assert draft.count('id="draft-citetex-btn"') == 2          # with and without a draft set
+    assert "Nothing is saved" in draft
+    dialog = (STATIC_DIR / "js" / "components" / "citeTexDialog.js").read_text(encoding="utf-8")
+    assert "trapFocus(_modal)" in dialog
+    assert "escapeHtml(k)" in dialog and "escapeHtml(m.headline)" in dialog
+    assert "nothing is looked up online" in dialog
+    api = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+    assert "post('/api/cite-tex'" in api

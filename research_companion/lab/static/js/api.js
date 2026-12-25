@@ -232,6 +232,9 @@ export const getSettings = () => get('/api/settings');
 /** PUT /api/settings — partial update; returns updated settings */
 export const putSettings = (patch) => _fetch('PUT', '/api/settings', patch);
 
+/** POST /api/cite-tex — which \\cite keys have a .bib entry. Free; nothing is saved. */
+export const checkCiteTex = (tex, bib) => post('/api/cite-tex', { tex, bib: bib || '' });
+
 /** GET /api/meaning/status — how much of the library is embedded for the current model */
 export const getMeaningStatus = () => get('/api/meaning/status');
 

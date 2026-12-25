@@ -170,6 +170,11 @@ try:
         content: str = ""
         dry_run: bool = True
 
+    class _CiteTexBody(_BaseModel):
+        """POST /api/cite-tex. Both are the text of a file, read in the page."""
+        tex: str = ""
+        bib: str = ""
+
     class _ZoteroImportBody(_BaseModel):
         """POST /api/zotero/import. dry_run defaults to True: a request that
         forgets the flag previews instead of importing a whole library."""
@@ -1125,6 +1130,25 @@ def create_lab_app(bus: Bus, *, llm=None):  # -> FastAPI
                 "count": len(kept),
                 "draft_excluded": len(kept) != len(papers),
                 "content": content}
+
+    @app.post("/api/cite-tex")
+    async def cite_tex_endpoint(body: _CiteTexBody) -> dict:
+        """Which \\cite keys of a LaTeX draft have an entry in a .bib file.
+
+        Free: no network, no model. Nothing is saved; the two texts are read
+        and forgotten. POST because the texts are long, not because anything
+        changes.
+        """
+        from research_companion.interop.latex import MAX_TEX_CHARS, check_tex
+
+        if len(body.tex) > MAX_TEX_CHARS or len(body.bib) > MAX_TEX_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"That file is too large to check here (over {MAX_TEX_CHARS:,} "
+                       "characters). Use research-companion cite-tex on the command line.")
+        if not body.tex.strip():
+            raise HTTPException(status_code=400, detail="Give the text of your .tex file first.")
+        return await asyncio.to_thread(check_tex, body.tex, body.bib)
 
     @app.post("/api/library/import-bib",
               dependencies=[Depends(require_active_workspace)])
