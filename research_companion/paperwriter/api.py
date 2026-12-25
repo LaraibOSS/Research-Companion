@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from research_companion import store
 from research_companion.paperwriter import (
+    bench,
     figures,
     handoff,
     literature,
@@ -93,6 +94,12 @@ class _UseBody(BaseModel):
 
 class _PdfBody(BaseModel):
     style_folder: str = Field(default="", max_length=1000)
+
+
+class _BenchBody(BaseModel):
+    paper_ids: list[str] = Field(default_factory=list)
+    sections: list[str] = Field(default_factory=list)
+    find: int = Field(default=0, ge=0, le=40)
 
 
 class _RemoveBody(BaseModel):
@@ -562,6 +569,39 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
     async def get_assembled_paper(pid: str) -> dict:
         """The paper built from what is ticked. Read-only."""
         return await asyncio.to_thread(assemble, load(pid))
+
+    @app.get("/api/paper-bench/cases")
+    async def get_paper_bench_cases() -> dict:
+        """Which library papers can be written again, and why not. Free."""
+        cases = await asyncio.to_thread(bench.library_cases)
+        return {"cases": cases, "sections": bench.kinds(),
+                "default_sections": list(bench.DEFAULT_KINDS), "max_cases": bench.MAX_CASES,
+                "note": bench.NOTE}
+
+    @app.get("/api/paper-bench/last")
+    async def get_paper_bench_last() -> dict:
+        last = await asyncio.to_thread(bench.load_last)
+        return {"ran": last is not None, **(last or {})}
+
+    @app.post("/api/paper-bench/run", dependencies=needs_workspace)
+    async def run_paper_bench(body: _BenchBody) -> dict:
+        """Write the ticked papers again: ONE model call per paper per section.
+
+        Paid. The page states the number of calls before the click. With
+        `find`, the public catalogues are searched by each paper's title
+        first (free; only the words of the title are sent).
+        """
+        llm = model()
+
+        def go() -> dict:
+            return bench.run(body.paper_ids, llm, find=body.find,
+                             section_kinds=tuple(body.sections) or bench.DEFAULT_KINDS)
+
+        try:
+            result = await asyncio.to_thread(go)
+        except bench.BenchError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ran": True, **result}
 
     @app.get("/api/paper-pdf-tool")
     async def get_paper_pdf_tool() -> dict:

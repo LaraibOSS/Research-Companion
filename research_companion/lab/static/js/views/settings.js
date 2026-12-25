@@ -191,7 +191,7 @@ function _render(s) {
         once, when you press Prepare.</span>
       <div id="meaning-status" class="settings-hint" role="status" style="margin-top:8px"></div>
       <div class="settings-section-actions">
-        <button class="btn btn-secondary btn-sm" id="meaning-prepare" hidden>Prepare</button>
+        <button class="btn btn-secondary btn-sm" id="meaning-prepare" style="display:none">Prepare</button>
       </div>
     </div>
   </div>
@@ -708,7 +708,7 @@ function _wireEvents(s) {
     if (!meaningLine || !meaningBtn) return;
     const m = meaningModel(status, result);
     meaningLine.textContent = m.lines.join(' ');
-    meaningBtn.hidden = !m.button;
+    meaningBtn.style.display = m.button ? '' : 'none';
     meaningBtn.textContent = m.button;
     meaningBtn.disabled = false;
   };

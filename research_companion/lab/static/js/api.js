@@ -719,6 +719,13 @@ export function scaffoldDraft(direction = {}) {
 
 const _pp = (id, tail = '') => `/api/paper-projects/${encodeURIComponent(id)}${tail}`;
 
+/** GET /api/paper-bench/cases — which library papers can be written again, and why not. Free. */
+export const getPaperBenchCases = () => get('/api/paper-bench/cases');
+/** GET /api/paper-bench/last — the last run of this research, or { ran: false }. */
+export const getPaperBenchLast = () => get('/api/paper-bench/last');
+/** POST /api/paper-bench/run — PAID: one model call per paper per section. */
+export const runPaperBench = (body) => post('/api/paper-bench/run', body);
+
 /** GET /api/paper-projects — { projects: [{id, title, updated_at, n_sections, n_written}] } */
 export const listPaperProjects = () => get('/api/paper-projects');
 /** POST /api/paper-projects — the new project, with the standard outline. */

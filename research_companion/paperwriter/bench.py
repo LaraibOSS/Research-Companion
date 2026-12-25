@@ -169,3 +169,89 @@ def _get(case: dict, path: str) -> int:
     for key in path.split("."):
         value = value[key]
     return value
+
+
+# ---------------------------------------------------------------------------
+# A whole run: the library's cases, running some of them, and the last run
+# ---------------------------------------------------------------------------
+
+#: The most papers one run from the Lab writes again. A run is one request,
+#: and each paper is one model call per section asked for.
+MAX_CASES = 10
+LAST_FILE = "paper_bench_last.json"
+
+
+class BenchError(ValueError):
+    """Raised with a message a person can act on."""
+
+
+def library_cases() -> list[dict]:
+    """Every library paper as a possible case: usable, or why not. Free.
+
+    The draft and papers handed over from the writer are left out: they are
+    the owner's own work, not published papers to write again.
+    """
+    draft = store.get_draft_paper_id()
+    out = []
+    for meta in store.list_papers():
+        if meta.paper_id == draft or meta.parse_source == project.HANDOFF_SOURCE:
+            continue
+        out.append(case_for(meta.paper_id))
+    return out
+
+
+def run(paper_ids: list[str], llm: Callable[[str], str], *, section_kinds=DEFAULT_KINDS,
+        find: int = 0, search_fn=None) -> dict:
+    """Write each named paper again and count the result; save it as the last run.
+
+    A paper whose model call fails outright is recorded as not run with the
+    reason, and the rest go on: three finished cases are not thrown away
+    because the fourth met a provider error.
+    """
+    asked = [k for k in dict.fromkeys(section_kinds) if k]
+    unknown = [k for k in asked if k not in kinds()]
+    if unknown or not asked:
+        raise BenchError(f"Not a section of the standard outline: {', '.join(unknown) or '(none given)'}.")
+    ids = list(dict.fromkeys(pid for pid in paper_ids if pid))
+    if not ids:
+        raise BenchError("Tick at least one paper to write again.")
+    if len(ids) > MAX_CASES:
+        raise BenchError(f"At most {MAX_CASES} papers in one run; {len(ids)} were ticked.")
+    cases = []
+    for pid in ids:
+        try:
+            cases.append(run_case(pid, llm, section_kinds=tuple(asked), find=find, search_fn=search_fn))
+        except Exception as exc:  # noqa: BLE001 - recorded with the reason; the run goes on
+            meta = store.PaperMetadata.load(pid)
+            cases.append({"paper_id": pid, "title": (meta.title if meta else "") or pid,
+                          "usable": False, "failed": True,
+                          "reason": f"The model call failed ({type(exc).__name__}: {exc})."})
+    result = {"ran_at": project._now(), "sections_asked": asked, "find": find,
+              "cases": cases, "summary": summary(cases)}
+    save_last(result)
+    return result
+
+
+def save_last(result: dict) -> None:
+    import json
+
+    path = store.workspace_path(LAST_FILE)
+    if path is None:
+        raise BenchError("No research is open, so there is nowhere to save the run.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    store.atomic_write_text(path, json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def load_last() -> dict | None:
+    """The last run of the open research, or None when there is none or it
+    cannot be read."""
+    import json
+
+    path = store.workspace_path(LAST_FILE)
+    if path is None or not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and "cases" in data else None

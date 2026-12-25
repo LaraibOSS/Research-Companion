@@ -260,3 +260,92 @@ def test_related_work_is_shown_more_passages_and_spread_and_method_is_not(lab, m
     write.write_section(p, by_kind["method"], model)
     assert asked == {True: write.K_RELATED_WORK, False: write.K_SOURCES}
     assert "go through the SOURCES one by one" in model.prompts[0]
+
+
+# ---------------------------------------------------------------------------
+# A whole run, as the Lab's Benchmark panel asks for it
+# ---------------------------------------------------------------------------
+
+def _lab_client(llm=None):
+    from fastapi.testclient import TestClient
+
+    from research_companion.agents.bus import Bus
+    from research_companion.lab_api import create_lab_app
+
+    return TestClient(create_lab_app(Bus(), llm=llm))
+
+
+def test_the_library_cases_leave_out_the_draft_and_papers_handed_over_from_the_writer(lab):
+    _real_paper([0, 1])
+    _real_paper([0], paper_id="arxiv:8", title="My Own Draft About Loops")
+    store.set_draft_paper_id("arxiv:8")
+    store.PaperMetadata(paper_id="paperwriter:pp-1", title="Handed over", authors=[],
+                        parse_source=project.HANDOFF_SOURCE).save()
+    ids = [c["paper_id"] for c in bench.library_cases()]
+    assert REAL in ids and "arxiv:8" not in ids and "paperwriter:pp-1" not in ids
+    usable = [c["paper_id"] for c in bench.library_cases() if c["usable"]]
+    assert usable == [REAL]
+
+
+def test_a_run_is_saved_and_read_back_with_its_totals(lab):
+    _real_paper([0, 1])
+    assert bench.load_last() is None
+    result = bench.run([REAL, REAL], Model(), section_kinds=("introduction",))
+    assert [c["paper_id"] for c in result["cases"]] == [REAL]            # named twice, run once
+    assert result["summary"]["ran"] == 1 and result["summary"]["model_calls"] == 1
+    assert result["sections_asked"] == ["introduction"]
+    assert bench.load_last() == result
+
+
+def test_a_run_refuses_no_papers_too_many_papers_and_an_unknown_section(lab):
+    model = Model()
+    for ids, kinds in (([], ("introduction",)),
+                       ([f"arxiv:{i}" for i in range(bench.MAX_CASES + 1)], ("introduction",)),
+                       ([REAL], ("poetry",))):
+        with pytest.raises(bench.BenchError):
+            bench.run(ids, model, section_kinds=kinds)
+    assert model.prompts == [] and bench.load_last() is None
+
+
+def test_a_paper_whose_model_call_fails_is_recorded_and_the_rest_go_on(lab, monkeypatch):
+    _real_paper([0, 1])
+    _real_paper([0, 1], paper_id="arxiv:7", title="Another Paper On Depth In Loops")
+    real = bench.run_case
+
+    def flaky(pid, llm, **kw):
+        if pid == "arxiv:7":
+            raise ConnectionError("provider is down")
+        return real(pid, llm, **kw)
+
+    monkeypatch.setattr(bench, "run_case", flaky)
+    result = bench.run(["arxiv:7", REAL], Model(), section_kinds=("introduction",))
+    failed, ok = result["cases"]
+    assert failed["usable"] is False and failed["failed"] is True
+    assert "provider is down" in failed["reason"]
+    assert ok["usable"] is True
+    assert (result["summary"]["cases"], result["summary"]["ran"], result["summary"]["not_run"]) == (2, 1, 1)
+
+
+def test_the_lab_lists_cases_runs_only_on_a_post_and_keeps_the_last_run(lab):
+    _real_paper([0, 1])
+    model = Model()
+    c = _lab_client(llm=model)
+    listed = c.get("/api/paper-bench/cases").json()
+    assert listed["default_sections"] == list(bench.DEFAULT_KINDS)
+    assert [x["paper_id"] for x in listed["cases"] if x["usable"]] == [REAL]
+    assert c.get("/api/paper-bench/last").json() == {"ran": False}
+    assert c.get("/api/paper-bench/run").status_code == 405              # never on a bare GET
+    assert model.prompts == []
+    assert c.post("/api/paper-bench/run", json={"paper_ids": []}).status_code == 400
+    res = c.post("/api/paper-bench/run", json={"paper_ids": [REAL], "sections": ["introduction"]}).json()
+    assert res["ran"] is True and res["summary"]["model_calls"] == 1 == len(model.prompts)
+    assert c.get("/api/paper-bench/last").json()["summary"] == res["summary"]
+
+
+def test_a_benchmark_project_is_marked_in_the_list_of_projects(lab):
+    _real_paper([0, 1])
+    bench.run([REAL], Model(), section_kinds=("introduction",))
+    mine = project.new_project("My paper", "An idea.")
+    project.save_project(mine)
+    marks = {p["title"]: p["benchmark"] for p in project.list_projects()}
+    assert marks == {"Depth Matters For Accuracy In Loops": True, "My paper": False}

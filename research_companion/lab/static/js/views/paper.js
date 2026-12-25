@@ -18,6 +18,8 @@ import {
   pdfBuildModel, figuresNotDrawnLine, scoreModel,
 } from '../paperHelpers.js';
 
+import * as bench from './paperBench.js';
+
 const e = escapeHtml;
 const LAST_KEY = 'rc.paperProject';
 
@@ -40,6 +42,7 @@ let _handoff = null;     // what POST …/make-draft answered
 let _score = null;       // GET …/score, once asked for
 let _pdfTool = null;     // which LaTeX tool would build the PDF; null until asked
 let _styleFolder = '';   // the folder of venue style files typed for the PDF build
+let _showBench = false;  // the Benchmark panel is shown in place of the project
 
 export function mount(el) {
   _el = el;
@@ -53,6 +56,8 @@ export function mount(el) {
 export function unmount() {
   if (_el) { _el.onclick = null; _el.oninput = null; _el.onchange = null; }
   _el = null;
+  _showBench = false;
+  bench.reset();
 }
 
 // ---------------------------------------------------------------------------
@@ -143,6 +148,7 @@ function _onInput(ev) {
 
 function _onChange(ev) {
   const t = ev.target;
+  if (_showBench && bench.onChange(ev, _render)) return null;
   if (t.id === 'paper-pick') return t.value ? _open(t.value) : null;
   if (t.dataset.of === 'include' && _outline) {
     const row = _outline[Number(t.dataset.oi)];
@@ -161,10 +167,18 @@ function _onChange(ev) {
 }
 
 async function _onClick(ev) {
+  if (_showBench && ev.target.closest('[data-bench]')) {
+    return bench.onClick(ev, _render, (id) => { _showBench = false; _loadListQuiet().then(() => _open(id)); });
+  }
   const btn = ev.target.closest('[data-act]');
   if (!btn || btn.disabled) return null;
   const act = btn.dataset.act;
   const sid = btn.dataset.sid;
+  if (act === 'bench') {
+    _showBench = !_showBench;
+    _render();
+    return _showBench ? bench.load(_render) : null;
+  }
   if (act === 'tab') {
     _tab = btn.dataset.tab;
     _render();
@@ -548,7 +562,7 @@ function _render() {
   const options = _projects.map(p => {
     const current = _sel(_project && p.id === _project.id);
     const off = p.unreadable ? ' disabled' : '';
-    const note = p.unreadable ? ' (could not be read)' : '';
+    const note = p.unreadable ? ' (could not be read)' : (p.benchmark ? ' (written by the benchmark)' : '');
     return `<option value="${e(p.id)}"${current}${off}>${e(p.title)}${e(note)}</option>`;
   }).join('');
   const picker = _projects.length
@@ -556,7 +570,8 @@ function _render() {
   const busy = _busy ? `<p class="paper-busy" role="status">${e(_busy)}…</p>` : '';
   const error = _error ? `<p class="paper-error" role="alert">${e(_error)}</p>` : '';
   const empty = '<div class="paper-empty muted">No paper project yet. Type a working title above and choose New paper.</div>';
-  const body = _project ? _projectHtml() : empty;
+  const body = _showBench ? bench.html() : (_project ? _projectHtml() : empty);
+  const benchLabel = _showBench ? 'Back to the paper' : 'Benchmark';
   _el.innerHTML = `
     <div class="paper-view">
       <div class="paper-head">
@@ -568,6 +583,8 @@ function _render() {
           ${picker}
           <input class="add-input paper-new-title" data-draft="newTitle" placeholder="Working title of a new paper" aria-label="Working title of a new paper" value="${e(_d('newTitle', ''))}">
           <button class="btn btn-secondary btn-sm" data-act="new">New paper</button>
+          <button class="btn btn-secondary btn-sm" data-act="bench" aria-pressed="${e(String(_showBench))}"
+                  title="Write published papers of your library again and count what could be verified. Listing is free; a run states its cost first.">${e(benchLabel)}</button>
         </div>
       </div>
       ${busy}
