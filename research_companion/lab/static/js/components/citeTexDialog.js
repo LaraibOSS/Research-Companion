@@ -31,6 +31,9 @@ function _ensureDOM() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && _overlay.classList.contains('open')) closeCiteTexDialog();
   });
+  // Going to another page (the Back button, a link) must not leave the dialog
+  // open over it. Seen in a browser: it stayed open over the Library.
+  window.addEventListener('hashchange', closeCiteTexDialog);
 }
 
 function _keyList(title, items) {

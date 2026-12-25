@@ -4497,6 +4497,12 @@ def test_each_accent_has_a_light_theme_value_that_can_be_read():
         assert block, f"no light-theme value for the {accent} accent"
         colour = re.search(r"--color-accent:\s*(#[0-9a-fA-F]{6})", block.group(1)).group(1)
         assert _contrast(colour, "#ffffff") >= 4.5 and _contrast(colour, "#f6f8fa") >= 4.5
+        # Pills and selected buttons write the accent on a 15% tint of itself.
+        # The first teal was 4.2:1 there; seen in a browser on two controls.
+        fg = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+        page = [0xf6, 0xf8, 0xfa]
+        tint = "#" + "".join(f"{round(f * 0.15 + p * 0.85):02x}" for f, p in zip(fg, page, strict=True))
+        assert _contrast(colour, tint) >= 4.5, f"{accent} on its own tint: {_contrast(colour, tint):.2f}"
 
 
 def test_strength_and_stance_colours_come_from_the_stylesheet_not_a_fixed_hex():
@@ -4615,3 +4621,17 @@ def test_the_paper_page_has_a_benchmark_panel_that_states_its_cost_before_the_cl
     api = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
     assert "post('/api/paper-bench/run'" in api
     assert "get('/api/paper-bench/cases')" in api
+
+
+def test_the_citation_check_dialog_closes_when_the_page_changes():
+    """Seen in a browser: after going to another page with the dialog open, it
+    stayed open over that page."""
+    dialog = (STATIC_DIR / "js" / "components" / "citeTexDialog.js").read_text(encoding="utf-8")
+    assert "window.addEventListener('hashchange', closeCiteTexDialog)" in dialog
+
+
+def test_the_count_chip_on_home_is_written_in_the_full_text_colour():
+    """The dim text colour on the grey chip was 3.97:1 in the dark theme."""
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    rule = css[css.index(".home-nav-count {"):]
+    assert "color: var(--color-fg);" in rule[:rule.index("}")]
