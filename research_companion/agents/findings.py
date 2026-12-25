@@ -446,10 +446,28 @@ def _rebuttal(d: dict, _titles: dict) -> dict:
 
 # -- papers found by a search --------------------------------------------------------
 
+def _shares_line(shares) -> str:
+    """Why a found paper is listed, in words: which of the paper's ideas its
+    title and abstract contain in full, and how many of the title's words."""
+    if not isinstance(shares, dict):
+        return ""
+    ideas = [str(c) for c in shares.get("concepts") or [] if c]
+    k, of = _n(shares.get("title_words")), _n(shares.get("title_words_of"))
+    title = f"{k} of {of} title words" if of else ""
+    where = "its title and abstract" if shares.get("has_abstract") else "its title (no abstract was given)"
+    if ideas:
+        return (f"In {where}: " + "; ".join(ideas[:3])
+                + (f" and {len(ideas) - 3} more" if len(ideas) > 3 else "")
+                + (f"; {title}" if title else "") + ".")
+    if title:
+        return f"In {where}: {title}, and none of the paper's main ideas in full."
+    return ""
+
+
 def _found_paper(row: dict) -> dict:
     where = str(row.get("id") or "").strip()
     line = " · ".join(str(x) for x in (row.get("year"), where) if x)
-    return _item(row.get("title"), [line])
+    return _item(row.get("title"), [x for x in (line, _shares_line(row.get("shares"))) if x])
 
 
 _NOT_CHECKED_FOR_RELEVANCE = ("These came from a catalogue search on the paper's title and "
@@ -463,9 +481,16 @@ def _priorart(d: dict, _titles: dict) -> dict:
         notes.append(_NOT_CHECKED_FOR_RELEVANCE)
     else:
         notes.append("The search returned nothing, which does not show there is no related work.")
-    if rows and d.get("ranked_by") == "shared_terms":
+    by_meaning = d.get("ranked_by") == "meaning"
+    if rows and by_meaning:
+        notes.append("They are listed by how close each title and abstract is in meaning to the "
+                     "paper's own, worked out on this machine. None was read.")
+    elif rows and d.get("ranked_by") == "shared_terms":
         notes.append("They are listed by how much of the paper's own wording each title and "
                      "abstract shares. None was read.")
+    if d.get("meaning_failed"):
+        notes.append("Listing them by meaning was tried and failed, so they are listed by "
+                     f"shared wording. The reason given: {d['meaning_failed']}")
     queries = [str(q) for q in d.get("queries") or [] if q]
     if len(queries) > 1:
         notes.append(f"{len(queries)} searches were run: " + "; ".join(queries))
@@ -475,8 +500,10 @@ def _priorart(d: dict, _titles: dict) -> dict:
         notes.append(f"{_n(d.get('searches_failed'))} of {len(queries)} searches did not answer, "
                      "so their results are missing.")
     if _n(d.get("not_shown")):
-        notes.append(f"{_n(d.get('not_shown'))} more results shared less of the paper's wording "
-                     "and are not listed.")
+        notes.append(f"{_n(d.get('not_shown'))} more results "
+                     + ("were less close in meaning" if by_meaning
+                        else "shared less of the paper's wording")
+                     + " and are not listed.")
     if _n(d.get("excluded_self")):
         notes.append("The paper itself was among the results and was left out.")
     if _n(d.get("excluded_later")):
