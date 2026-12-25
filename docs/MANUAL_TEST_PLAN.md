@@ -326,6 +326,8 @@ Needs `pip install "research-companion[semantic]"` for 17.4 onward. The first Pr
 | 17.7 | Change **Embedding model** to another model, Save | Papers count as not ready for the new model until prepared again | Free |
 | 17.8 | `research-companion embed --enable` on a fresh settings file | Switches the option on, then prepares | Free |
 | 17.9 | Paper page → a written section → **What was checked** (see §21) | The line under the passages says "matched by their words and by their meaning" when ready, "by their words only" when not | — |
+| 17.10 | Tick the box on a machine where the model cannot load, press Prepare or ask a question, reopen Settings | The status gives the loader's own reason and "Until it loads, passages are matched by their words only." | Free |
+| 17.11 | Tick the box right after starting the Lab, before any question | The status says it is not yet known that the model can be loaded | Free |
 
 > ⚠️ **Record what you see in 17.5.** Matching by meaning was tested with a stand-in model only. Whether a real model loads, how long Prepare takes, and whether Ask and the paper writer find better passages with it are all unmeasured. Note the model, the number of papers and the time taken.
 
@@ -468,6 +470,10 @@ Needs a library with several read papers on the paper's topic. **Run 21.1–21.7
 | 23.11 | **Make this paper my draft** | "This paper is now your draft (n sections, w words)." If a draft existed: "It replaced "…" as the draft; that paper is still in your library." Unwritten ticked sections are counted as left out. Link to the Agents page | Free |
 | 23.12 | Follow the link; run the free agents on it (§18.7) | They run on the handed-over paper | Free |
 | 23.13 | Back on the Paper page, open **Papers to draw on** | The handed-over paper is not offered as a paper to cite | Free |
+| 23.14 | After 23.11, read the line under the hand-off message | "No model has read this paper yet. …" and a **Read it with a model (1 model call)** button | Free |
+| 23.15 | Press **Read it with a model (1 model call)** with no model set up | "No model is set up. …"; the button is still offered and the paper stays not read | Free |
+| 23.16 | With a model set up, press it | The line says a model has read the paper and how many main ideas and claims it found; the button is gone | Paid (1 call) |
+| 23.17 | Change a section, **Make this paper my draft** again | "The paper changed, so the model's reading of the earlier text was removed." and the button is offered again | Free |
 | 23.14 | `research-companion paper list` then `paper show <project-id>` | The same projects and section states as the page | Free |
 | 23.15 | `research-companion paper write <project-id>` (no `--yes`) | Prints the sections and the number of model calls, then "Nothing was written and no model was called." | Free |
 | 23.16 | `research-companion paper check <project-id>` and `paper score <project-id>` | The same counts as the page | Free |
