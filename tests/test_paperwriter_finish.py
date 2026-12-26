@@ -696,3 +696,154 @@ def test_handing_over_a_changed_paper_removes_the_reading_of_the_old_text(lab):
                 json={"section_id": "sec-2", "text": "Looped models are robust [S1]. A new sentence."})
     changed = client.post(f"/api/paper-projects/{pid}/make-draft").json()
     assert changed["reading_dropped"] is True and changed["project"]["handoff_read"] is False
+
+
+# -- the command line: fix, review, answer, make-draft -----------------------------
+
+BAD = "Looped models are robust [S1]. We saw 99.99."
+GOOD = "Looped models are robust to more loops at test time [S1]."
+
+
+def _cli_written(capsys, tmp_path, monkeypatch, text=BAD) -> str:
+    pid = _cli_new(capsys, tmp_path)
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", _llm(text, [QUOTE]))
+    assert cli.main(["paper", "write", pid, "--section", "sec-2", "--yes"]) == 0
+    capsys.readouterr()
+    return pid
+
+
+def _refuse(monkeypatch):
+    def refuse(prompt):
+        raise AssertionError("a model was called")
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", refuse)
+
+
+def test_fix_from_the_command_line_spends_nothing_without_yes(lab, capsys, tmp_path, monkeypatch):
+    pid = _cli_written(capsys, tmp_path, monkeypatch)
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "fix", pid]) == 0
+    out = capsys.readouterr().out
+    assert "1 section has a problem the check found, one model call each: 1 model call." in out
+    assert "sec-2  Introduction (1 problem)" in out
+    assert "Nothing was changed and no model was called." in out
+    assert cli.main(["paper", "fix", pid, "--section", "sec-1", "--yes"]) == 1
+    assert "has no problem the check found" in capsys.readouterr().err
+
+
+def test_fix_from_the_command_line_keeps_a_revision_only_when_it_has_fewer_problems(
+        lab, capsys, tmp_path, monkeypatch):
+    pid = _cli_written(capsys, tmp_path, monkeypatch)
+    # A revision with as many problems is not kept, and the line says so.
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm",
+                        _llm("Looped models are robust [S1]. We saw 77.77.", [QUOTE]))
+    assert cli.main(["paper", "fix", pid, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Introduction: not kept. The revision had 1 problem, the text it would replace had 1." in out
+    assert "0 of 1 revisions were kept." in out
+    assert "99.99" in project.load_project(pid)["sections"]["sec-2"]["text"]
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", _llm(GOOD, [QUOTE]))
+    assert cli.main(["paper", "fix", pid, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Introduction: kept. Problems the check found: 1 before, 0 after." in out
+    assert "1 of 1 revisions were kept." in out
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "fix", pid, "--yes"]) == 0
+    assert "No written section has a problem the check found." in capsys.readouterr().out
+
+
+def _review_answer(*concerns):
+    return lambda prompt: json.dumps({"concerns": list(concerns)})
+
+
+CONCERN = {"section": "Introduction", "severity": "major", "concern": "Robust to what?",
+           "suggestion": "Name the change.", "quote": "Looped models are robust to more loops"}
+LOOSE = {"section": "Introduction", "severity": "minor", "concern": "No baseline is named.",
+         "suggestion": "", "quote": "words that are not in the paper"}
+
+
+def test_the_reviewers_read_from_the_command_line_checks_each_quote(lab, capsys, tmp_path, monkeypatch):
+    pid = _cli_new(capsys, tmp_path)
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "review", pid, "--yes"]) == 1
+    assert "nothing to review" in capsys.readouterr().err
+
+    pid = _cli_written(capsys, tmp_path, monkeypatch, GOOD)
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "review", pid]) == 0
+    out = capsys.readouterr().out
+    assert "1 written section would be read with 1 model call." in out
+    assert "No model was called." in out
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", _review_answer(CONCERN, LOOSE))
+    assert cli.main(["paper", "review", pid, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "2 concerns from one model's read of 1 section." in out
+    assert "The words quoted were found in the paper for 1 of 2." in out
+    assert "[major] Introduction: Robust to what?" in out
+    assert 'quoted: "Looped models are robust to more loops"' in out
+    assert "quote not found in the paper" in out
+    assert "A model's opinion, not a check." in out
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", lambda prompt: "not json")
+    assert cli.main(["paper", "review", pid, "--yes"]) == 1
+    assert "could not be read as a review" in capsys.readouterr().err
+    assert len(project.load_project(pid)["review"]["concerns"]) == 2
+
+
+def test_answering_the_reviewer_from_the_command_line_counts_what_it_leaves_out(
+        lab, capsys, tmp_path, monkeypatch):
+    pid = _cli_written(capsys, tmp_path, monkeypatch, GOOD)
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "answer", pid]) == 1
+    assert "has not been read by a reviewer yet" in capsys.readouterr().err
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", _review_answer(CONCERN, LOOSE))
+    assert cli.main(["paper", "review", pid, "--yes"]) == 0
+    capsys.readouterr()
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "answer", pid]) == 0
+    out = capsys.readouterr().out
+    assert "1 of 2 concerns can be answered, in 1 section, one model call each: 1 model call." in out
+    assert "sec-2  Introduction (1 concern)" in out
+    assert "1 left out: the words quoted are not in a written, ticked section." in out
+    assert "Nothing was changed and no model was called." in out
+
+    # A revision that adds a problem the check can see is not kept.
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm", _llm(BAD, [QUOTE]))
+    assert cli.main(["paper", "answer", pid, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Introduction: not kept. The revision had 1 problem, the text it would replace had 0." in out
+    assert project.load_project(pid)["sections"]["sec-2"]["text"] == GOOD
+
+    # The clock has one-second steps; a real model call takes longer than a test does.
+    monkeypatch.setattr(write, "_now", lambda: "2999-01-01T00:00:00Z")
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "llm",
+                        _llm("Looped models keep their accuracy when loops are doubled at test time [S1].", [QUOTE]))
+    assert cli.main(["paper", "answer", pid, "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Introduction: kept. Problems the check found: 0 before, 0 after." in out
+    assert "Whether the concern is answered was not checked" in out
+    # The section changed, so the concern is no longer about its words.
+    _refuse(monkeypatch)
+    assert cli.main(["paper", "answer", pid, "--yes"]) == 0
+    assert "No concern can be answered" in capsys.readouterr().out
+
+
+def test_make_draft_from_the_command_line_sets_the_draft_and_says_what_it_replaced(
+        lab, capsys, tmp_path, monkeypatch):
+    pid = _cli_new(capsys, tmp_path)
+    assert cli.main(["paper", "make-draft", pid]) == 1
+    assert "No ticked section is written yet" in capsys.readouterr().err
+    assert store.get_draft_paper_id() is None
+
+    pid = _cli_written(capsys, tmp_path, monkeypatch, GOOD)
+    _refuse(monkeypatch)
+    store.set_draft_paper_id("arxiv:2")
+    assert cli.main(["paper", "make-draft", pid]) == 0
+    out = capsys.readouterr().out
+    assert store.get_draft_paper_id() == f"paperwriter:{pid}"
+    assert "1 of 9 ticked sections written" in out
+    assert "It replaces the draft that was set: Adaptive Computation Time." in out
+    assert "No model has read it" in out
+    assert project.load_project(pid)["handoff"]["replaced"]["paper_id"] == "arxiv:2"

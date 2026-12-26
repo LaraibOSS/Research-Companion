@@ -959,6 +959,10 @@ research-companion paper find <project-id> [--query "a few words" ...] [--all]
 research-companion paper found <project-id> [--all] [--json]
 research-companion paper use <project-id> KEY [KEY ...] | --none
 research-companion paper check <project-id> [--json]
+research-companion paper fix <project-id> [--section ID] [--yes] [--provider P] [--model M]
+research-companion paper review <project-id> [--yes] [--json] [--provider P] [--model M]
+research-companion paper answer <project-id> [--section ID] [--yes] [--provider P] [--model M]
+research-companion paper make-draft <project-id>
 research-companion paper score <project-id> [--against PAPER_ID] [--all] [--json]
 research-companion paper bench [PAPER_ID ...] [--sections KINDS] [--find N] [--yes] [--json] [--provider P] [--model M]
 research-companion paper export <project-id> --out FOLDER [--force] [--pdf] [--style-dir DIR]
@@ -974,14 +978,17 @@ research-companion paper export <project-id> --out FOLDER [--force] [--pdf] [--s
 | `found` | The papers the last search found, and which are in use. | Free |
 | `use` | Chooses which found papers the writer may cite, from their abstracts only. `--none` uses none. | Free |
 | `check` | What could not be verified. No model, no network. | Free |
+| `fix` | Revises each section whose check found a problem, one model call each. A revision is kept only when the check finds fewer problems in it; otherwise the earlier text stays and the line says so. Prints the plan and calls nothing without `--yes`. | Uses your model |
+| `review` | A reviewer's concerns from one model call. Each concern must quote the paper, and the output says for how many the quoted words were found. A model's opinion, not a check. Calls nothing without `--yes`. | Uses your model |
+| `answer` | Revises sections to answer the reviewer's quoted concerns, one model call per section. Concerns whose quote is not in the paper, or whose section changed since the review, are counted and left out. A revision is kept only when the check finds no more problems in it; whether the concern is answered is not checked. Calls nothing without `--yes`. | Uses your model |
+| `make-draft` | Saves the assembled paper to the library and makes it the draft, so the agents can check it. Says which draft it replaced. | Free |
 | `score` | The paper in counts. With `--against`, how many of a library paper's references the draft also cites; `--all` lists every one not cited. | Free |
 | `bench` | Writes library papers again from their abstracts, their own text withheld, and counts the result. With no paper named it lists which can be used. Prints the plan; spends only with `--yes`. | Listing free; a run uses your model |
 | `export` | Writes `paper.html`, `paper.tex`, `paper.md`, `refs.bib` and `figures/` to a folder. `--pdf` also builds `paper.pdf` with the LaTeX tool on this computer (latexmk, pdflatex or tectonic); `--style-dir` names a folder with the venue's style files, copied beside `paper.tex`. | Free |
 
 The `--provider` choices are `anthropic`, `openai`, `openai_compatible` and
-`ollama`. Four things the Paper page does have no command yet: fixing flagged
-sections, the reviewer's read, answering the reviewer's concerns, and making
-the paper your draft.
+`ollama`. `fix`, `review`, `answer` and `make-draft` are in the source after
+release `0.9.0`; that release has them on the Paper page only.
 
 ### Matching by meaning
 
