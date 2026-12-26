@@ -106,6 +106,9 @@ class _RemoveBody(BaseModel):
     figure_id: str = ""
 
 
+BENCH_JOB = "paper-bench"
+
+
 def public(p: dict) -> dict:
     """The project as the page needs it: without the full text of each passage."""
     out = dict(p)
@@ -639,6 +642,68 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         except bench.BenchError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ran": True, **result}
+
+    def bench_job() -> tuple[str, dict] | tuple[None, None]:
+        """The newest benchmark job of this Lab, running or finished."""
+        for jid in reversed(list(app.state.jobs)):
+            if app.state.jobs[jid].get("kind") == BENCH_JOB:
+                return jid, app.state.jobs[jid]
+        return None, None
+
+    @app.get("/api/paper-bench/status")
+    async def get_paper_bench_status() -> dict:
+        """How far the benchmark run is. Free; reads this Lab's memory only,
+        so a run that ended with the Lab is not listed here: what it saved
+        is in /api/paper-bench/last, marked unfinished."""
+        jid, job = bench_job()
+        return {"status": "none"} if job is None else {"job_id": jid, **job}
+
+    @app.post("/api/paper-bench/start", status_code=202, dependencies=needs_workspace)
+    async def start_paper_bench(body: _BenchBody) -> dict:
+        """Start writing the ticked papers again and answer at once: ONE model
+        call per paper per section, made in the background.
+
+        Paid. The page states the number of calls before the click. The run
+        goes on when the page is closed, for as long as the Lab is running;
+        what is done is saved after every paper. One run at a time, and the
+        research cannot be switched under it.
+        """
+        llm = model()
+        try:
+            ids, asked = bench.validate(body.paper_ids, tuple(body.sections) or bench.DEFAULT_KINDS)
+        except bench.BenchError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _jid, running = bench_job()
+        if running is not None and running.get("status") == "running":
+            raise HTTPException(status_code=409,
+                                detail="A benchmark run is already running. Wait for it to finish.")
+        app.state.job_counter += 1
+        job_id = f"job-{app.state.job_counter}"
+        job = {"status": "running", "detail": None, "kind": BENCH_JOB,
+               "label": "Running the paper benchmark",
+               "target": f"{len(ids)} paper{'' if len(ids) == 1 else 's'}",
+               "done": 0, "total": len(ids), "current": "",
+               "model_calls": len(ids) * len(asked)}
+        app.state.jobs[job_id] = job
+
+        def progress(done: int, total: int, title: str) -> None:
+            job["done"], job["total"], job["current"] = done, total, title
+
+        async def go() -> None:
+            try:
+                await asyncio.to_thread(bench.run, ids, llm, section_kinds=tuple(asked),
+                                        find=body.find, on_progress=progress)
+                job["status"] = "done"
+            except Exception as exc:  # noqa: BLE001 - the reason must reach the page
+                job["detail"] = str(exc) if isinstance(exc, bench.BenchError) else (
+                    f"The run stopped ({type(exc).__name__}: {exc}).")
+                job["status"] = "failed"
+            finally:
+                job["current"] = ""
+
+        # Held on the app: a task with no reference can be collected mid-run.
+        app.state.paper_bench_task = asyncio.create_task(go())
+        return {"job_id": job_id, **job}
 
     @app.get("/api/paper-pdf-tool")
     async def get_paper_pdf_tool() -> dict:

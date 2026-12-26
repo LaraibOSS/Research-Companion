@@ -2018,7 +2018,13 @@ paper** closes it).
    model calls on your provider."* The button carries the number too: **Run
    the benchmark (4 model calls)**. At most 10 papers in one run.
 
-A run takes a minute or more for each paper; keep the page open.
+A run takes a minute or more for each paper. In the source after release
+`0.9.0` it runs in the Lab, not in the page: the panel says how many papers
+are done, you can leave the page and come back, and what is done is saved
+after every paper. A run that was cut short (the Lab was closed) is shown as
+not finished, with how many papers it covers. One run at a time, and the
+research cannot be switched while it runs. In `0.9.0` itself, keep the page
+open.
 
 **Last run** shows, for the whole run and per paper:
 

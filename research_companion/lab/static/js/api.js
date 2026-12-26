@@ -728,6 +728,10 @@ export const getPaperBenchCases = () => get('/api/paper-bench/cases');
 export const getPaperBenchLast = () => get('/api/paper-bench/last');
 /** POST /api/paper-bench/run — PAID: one model call per paper per section. */
 export const runPaperBench = (body) => post('/api/paper-bench/run', body);
+/** POST /api/paper-bench/start — PAID: the same run, in the background. Answers at once. */
+export const startPaperBench = (body) => post('/api/paper-bench/start', body);
+/** GET /api/paper-bench/status — how far the background run is, or { status: 'none' }. Free. */
+export const getPaperBenchStatus = () => get('/api/paper-bench/status');
 
 /** GET /api/paper-projects — { projects: [{id, title, updated_at, n_sections, n_written}] } */
 export const listPaperProjects = () => get('/api/paper-projects');

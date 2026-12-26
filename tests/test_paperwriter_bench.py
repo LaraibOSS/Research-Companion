@@ -349,3 +349,133 @@ def test_a_benchmark_project_is_marked_in_the_list_of_projects(lab):
     project.save_project(mine)
     marks = {p["title"]: p["benchmark"] for p in project.list_projects()}
     assert marks == {"Depth Matters For Accuracy In Loops": True, "My paper": False}
+
+
+# -- a run that goes on while the page is closed ---------------------------------
+
+def _second_paper() -> str:
+    _real_paper([0], paper_id="arxiv:10", title="Loops And Depth At Test Time")
+    return "arxiv:10"
+
+
+def test_a_run_saves_what_it_has_after_each_paper_and_marks_it_unfinished(lab, monkeypatch):
+    """A run is one model call per paper per section. Saved only at the end,
+    a stopped Lab lost every paid call already made."""
+    _real_paper([0, 1])
+    other = _second_paper()
+    seen = []
+
+    def progress(done, total, title):
+        last = bench.load_last()
+        seen.append((done, total, title, last and last["finished"], last and len(last["cases"])))
+
+    result = bench.run([REAL, other], Model(), section_kinds=("introduction",), on_progress=progress)
+    assert seen == [(0, 2, "Depth Matters For Accuracy In Loops", None, None),
+                    (1, 2, "Loops And Depth At Test Time", False, 1),
+                    (2, 2, "", True, 2)]
+    assert result["finished"] is True and result["papers_asked"] == 2
+    assert bench.load_last()["finished"] is True
+
+
+def test_a_run_stops_without_saving_elsewhere_when_the_research_is_switched(lab, monkeypatch):
+    """The store follows the open research. A run that went on after a switch
+    would write its drafts and its result into the other research."""
+    _real_paper([0, 1])
+    other = _second_paper()
+    opened = {"id": store.active_workspace_id()}
+    monkeypatch.setattr(store, "active_workspace_id", lambda: opened["id"])
+    model = Model()
+
+    def progress(done, total, title):
+        if done == 1:
+            opened["id"] = "another-research"
+
+    saved = []
+    real_save = bench.save_last
+    monkeypatch.setattr(bench, "save_last", lambda r: (saved.append(len(r["cases"])), real_save(r))[1])
+    with pytest.raises(bench.BenchError) as err:
+        bench.run([REAL, other], model, section_kinds=("introduction",), on_progress=progress)
+    assert "stopped after 1 of 2 papers" in str(err.value) and "switched" in str(err.value)
+    assert len(model.prompts) == 1          # the second paper was never sent to the model
+    assert saved == [1]                     # nothing was saved after the switch
+
+
+def _wait_bench(c, timeout=15.0):
+    import time
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        status = c.get("/api/paper-bench/status").json()
+        if status["status"] != "running":
+            return status
+        time.sleep(0.05)
+    raise AssertionError("the benchmark run did not finish")
+
+
+def test_the_lab_starts_a_run_in_the_background_and_reports_how_far_it_is(lab):
+    _real_paper([0, 1])
+    other = _second_paper()
+    model = Model()
+    with _lab_client(llm=model) as c:
+        assert c.get("/api/paper-bench/status").json() == {"status": "none"}
+        assert c.get("/api/paper-bench/start").status_code == 405            # never on a bare GET
+        assert c.post("/api/paper-bench/start", json={"paper_ids": []}).status_code == 400
+        assert c.post("/api/paper-bench/start",
+                      json={"paper_ids": [REAL], "sections": ["no_such"]}).status_code == 400
+        assert model.prompts == []
+        res = c.post("/api/paper-bench/start", json={"paper_ids": [REAL, other], "sections": ["introduction"]})
+        assert res.status_code == 202
+        started = res.json()
+        assert started["status"] == "running" and started["total"] == 2 and started["model_calls"] == 2
+        done = _wait_bench(c)
+        assert (done["status"], done["done"], done["total"], done["detail"]) == ("done", 2, 2, None)
+        last = c.get("/api/paper-bench/last").json()
+        assert last["finished"] is True and last["summary"]["model_calls"] == 2 == len(model.prompts)
+        # Shown with the other running jobs while it runs, and gone from that list after.
+        assert c.get("/api/jobs").json()["jobs"] == []
+
+
+def test_a_second_run_is_refused_while_one_is_going_and_so_is_switching_research(lab):
+    import threading
+
+    _real_paper([0, 1])
+    gate, entered = threading.Event(), threading.Event()
+
+    class Slow(Model):
+        def __call__(self, prompt):
+            entered.set()
+            gate.wait(10)
+            return super().__call__(prompt)
+
+    model = Slow()
+    with _lab_client(llm=model) as c:
+        body = {"paper_ids": [REAL], "sections": ["introduction"]}
+        assert c.post("/api/paper-bench/start", json=body).status_code == 202
+        assert entered.wait(10)
+        try:
+            again = c.post("/api/paper-bench/start", json=body)
+            assert again.status_code == 409 and "already running" in again.json()["detail"]
+            running = c.get("/api/paper-bench/status").json()
+            assert (running["status"], running["done"], running["total"]) == ("running", 0, 1)
+            assert running["current"] == "Depth Matters For Accuracy In Loops"
+            assert [j["kind"] for j in c.get("/api/jobs").json()["jobs"]] == ["paper-bench"]
+            switch = c.post(f"/api/workspaces/{store.active_workspace_id()}/activate")
+            assert switch.status_code == 409
+        finally:
+            gate.set()
+        assert _wait_bench(c)["status"] == "done"
+        assert len(model.prompts) == 1
+
+
+def test_a_run_that_fails_outright_says_why_and_is_not_shown_as_done(lab, monkeypatch):
+    _real_paper([0, 1])
+
+    def boom(*a, **k):
+        raise RuntimeError("disk is full")
+
+    monkeypatch.setattr(bench, "save_last", boom)
+    with _lab_client(llm=Model()) as c:
+        assert c.post("/api/paper-bench/start",
+                      json={"paper_ids": [REAL], "sections": ["introduction"]}).status_code == 202
+        status = _wait_bench(c)
+        assert status["status"] == "failed" and "disk is full" in status["detail"]

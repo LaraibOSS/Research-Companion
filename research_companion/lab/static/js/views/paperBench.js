@@ -6,6 +6,10 @@
  * drafts also cite. Listing the papers is free; a run is one model call per
  * paper per section, and the panel states that number before the click.
  *
+ * A run goes on in the Lab, not in this page: the panel starts it, then asks
+ * how far it is every few seconds, and picks a running one up when the page
+ * is opened again.
+ *
  * The Paper page owns the element and the events; this module keeps the
  * panel's state, returns its HTML and handles its own controls.
  * Everything that reaches innerHTML goes through escapeHtml.
@@ -13,7 +17,7 @@
 import * as api from '../api.js';
 import { escapeHtml } from '../format.js';
 import { kindLabel } from '../paperHelpers.js';
-import { caseRow, benchPlan, benchResult, RESULT_COLUMNS } from '../paperBenchHelpers.js';
+import { caseRow, benchPlan, benchResult, benchProgress, RESULT_COLUMNS } from '../paperBenchHelpers.js';
 
 const e = escapeHtml;
 
@@ -23,18 +27,66 @@ let _ticked = new Set();
 let _sections = null;      // ticked section kinds; null until the defaults are known
 let _find = 0;
 let _running = false;
+let _status = null;        // GET /api/paper-bench/status while a run is going or after it stopped
+let _timer = null;
+let _gen = 0;              // raised by reset(), so an answer for a page that was left is dropped
 let _error = '';
+
+const POLL_MS = 2500;
 
 export function reset() {
   _info = null; _last = null; _ticked = new Set(); _sections = null; _find = 0; _running = false; _error = '';
+  _status = null;
+  _gen += 1;
+  if (_timer) clearTimeout(_timer);
+  _timer = null;
+}
+
+/** Ask how far the run is until it is no longer running. */
+async function _poll(render) {
+  _timer = null;
+  const gen = _gen;
+  const before = _status ? _status.done : -1;
+  let status;
+  try {
+    status = await api.getPaperBenchStatus();
+  } catch (err) {
+    if (gen !== _gen) return;
+    // The Lab did not answer. Whether the run is going is not known, so say that.
+    _running = false;
+    _error = `The Lab could not be asked how far the run is: ${err.message || 'unknown error'}. `
+      + 'What it finished is saved; open this panel again to see it.';
+    render();
+    return;
+  }
+  if (gen !== _gen) return;
+  _status = status;
+  _running = _status.status === 'running';
+  if (!_running || _status.done !== before) {
+    try {
+      const last = await api.getPaperBenchLast();
+      if (gen !== _gen) return;
+      _last = last;
+    } catch (err) {
+      if (gen !== _gen) return;
+      // While running the next poll asks again; after the end there is no next poll.
+      if (!_running) _error = `The run ended, but its result could not be loaded: ${err.message || 'unknown error'}. Open this panel again to see it.`;
+    }
+  }
+  render();
+  if (_running) _timer = setTimeout(() => _poll(render), POLL_MS);
 }
 
 /** Load the cases and the last run. Free. Calls `render` when each arrives. */
 export async function load(render) {
   _error = '';
   try {
-    [_info, _last] = await Promise.all([api.getPaperBenchCases(), api.getPaperBenchLast()]);
+    [_info, _last, _status] = await Promise.all([api.getPaperBenchCases(), api.getPaperBenchLast(),
+      api.getPaperBenchStatus()]);
     if (_sections === null) _sections = new Set(_info.default_sections || []);
+    // A run started before this page was opened is still going in the Lab.
+    _running = _status.status === 'running';
+    if (_running && !_timer) _timer = setTimeout(() => _poll(render), POLL_MS);
   } catch (err) {
     _error = `The benchmark could not be loaded: ${err.message || 'unknown error'}`;
   }
@@ -58,12 +110,15 @@ export async function onClick(ev, render, openProject) {
   _running = true; _error = '';
   render();
   try {
-    _last = await api.runPaperBench({ paper_ids: [..._ticked], sections: [..._sections], find: _find });
+    _status = await api.startPaperBench({ paper_ids: [..._ticked], sections: [..._sections], find: _find });
   } catch (err) {
-    _error = err.message || 'The run failed.';
+    _error = err.message || 'The run could not be started.';
+    _running = false;
+    render();
+    return true;
   }
-  _running = false;
   render();
+  if (!_timer) _timer = setTimeout(() => _poll(render), POLL_MS);
   return true;
 }
 
@@ -92,7 +147,7 @@ function _casesHtml() {
 }
 
 function _resultHtml() {
-  const m = benchResult(_last);
+  const m = benchResult(_last, _running);
   if (!m.ran) return '<p class="muted">No run yet in this research.</p>';
   const rows = m.rows.map(r => `<tr>
       <td>${e(r.title)}${r.ran && r.projectId ? ` <button class="btn btn-secondary btn-sm" data-bench="open" data-pid="${e(r.projectId)}" title="Open the draft the writer produced">Read the draft</button>` : ''}
@@ -113,6 +168,8 @@ export function html() {
   const error = _error ? `<p class="paper-error" role="alert">${e(_error)}</p>` : '';
   if (!_info) return `<div class="paper-card bench">${error || '<p class="muted" role="status">Loading the benchmark…</p>'}</div>`;
   const plan = _plan();
+  const progress = benchProgress(_status);
+  const stopped = progress.failed && !_running ? `<p class="paper-error" role="alert">${e(progress.line)}</p>` : '';
   const sections = (_info.sections || []).map(k => `
     <label class="bench-section"><input type="checkbox" data-bench-field="section" value="${e(k)}"${_sections && _sections.has(k) ? ' checked' : ''}${_running ? ' disabled' : ''}> ${e(kindLabel(k))}</label>`).join('');
   return `
@@ -128,7 +185,8 @@ export function html() {
       <div class="bench-sections">${sections}</div>
       <label class="bench-find">Papers to find in the public catalogues first, for each (0 to 40; free):
         <input type="number" min="0" max="40" class="add-input bench-find-input" data-bench-field="find" value="${e(String(_find))}"${_running ? ' disabled' : ''}></label>
-      <p class="bench-plan" role="status">${e(_running ? 'Writing. This takes a minute or more for each paper; keep this page open.' : plan.line)}</p>
+      <p class="bench-plan" role="status">${e(_running ? (progress.line || 'Starting the run…') : plan.line)}</p>
+      ${stopped}
 <div class="bench-actions"><button class="btn btn-accent" data-bench="run"${plan.canRun && !_running ? '' : ' disabled'}>${e(_running ? 'Running…' : (plan.calls ? `Run the benchmark (${plan.calls} model ${plan.calls === 1 ? 'call' : 'calls'})` : 'Run the benchmark'))}</button></div>
       <h4>Last run</h4>
       ${_resultHtml()}
