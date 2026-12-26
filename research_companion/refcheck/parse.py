@@ -534,6 +534,24 @@ def _without_line_numbers(lines: list[str]) -> list[str]:
     return [ln for i, ln in enumerate(lines) if i not in drop]
 
 
+#: A list is numbered when its first entry is, or when at least this many
+#: lines carry a number.
+_MIN_NUMBERED_LINES = 3
+
+
+def _is_numbered(lines: list[str]) -> bool:
+    """Whether the entries of this list are numbered ("[1] ...", "1. ...").
+
+    One numbered line is not a numbered list. Text read from a PDF can leave
+    a stray "2." in front of one entry of an unnumbered list; taken as the
+    layout, it made that entry the first and everything above it vanished:
+    one real list of 28 entries was read as 1, with nothing reported unread.
+    """
+    marked = [bool(_ENTRY_MARKER_RE.match(ln)) for ln in lines
+              if ln.strip() and not _PAGE_ARTIFACT_RE.match(ln)]
+    return bool(marked) and (marked[0] or sum(marked) >= _MIN_NUMBERED_LINES)
+
+
 def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
     """Split a bibliography into entries.
 
@@ -552,8 +570,8 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
 
     lines = _without_line_numbers(section.splitlines())
     section = "\n".join(lines)
-    if any(_ENTRY_MARKER_RE.match(ln) for ln in lines):
-        blocks, current, strays = [], [], []
+    if _is_numbered(lines):
+        blocks, current, strays, before = [], [], [], []
         for ln in lines:
             if _ENTRY_MARKER_RE.match(ln):
                 if current:
@@ -566,9 +584,15 @@ def split_reference_entries(section: str) -> tuple[list[str], list[str]]:
                 strays.append(ln.strip())
             elif current:
                 current.append(ln.strip())
+            else:
+                # Before the first number. Dropped, these lines were entries
+                # that no count ever mentioned.
+                before.append(ln)
         if current:
             blocks.append(" ".join(current))
         blocks.extend(strays)
+        for para in re.split(r"\n\s*\n", "\n".join(before)):
+            blocks.extend(_split_unnumbered_block(para))
     elif _is_double_spaced(section):
         # Blank lines here separate physical lines, not entries.
         blocks = _split_unnumbered_block(
