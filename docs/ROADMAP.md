@@ -152,7 +152,7 @@ last piece they need:
 3. **A paper-writer benchmark large enough to trust** — `paper bench` and the Benchmark panel exist, and were run once on two papers (introduction and related work, one run each). That is an indication only: nothing can be concluded from it about how well the writer does, and no claim is made. Open: a run on enough papers, in more than one field, with the library each paper needs; and a look at how a long run behaves in the browser, where it is one request.
 4. **Venue style files** — the paper writer loads a LaTeX style the author names and copies style files from a folder the author gives. No venue's style file is shipped, and none is fetched.
 5. **Matching by meaning with a real model** — `local_embeddings`, `embed` and the scout's ranking by meaning were tested with a stand-in model only. No real embedding model was loaded in testing, so whether it finds better passages, and how long preparing a library takes, are not measured.
-6. **Focus in the reader** — open dialogs keep Tab inside them; the reader view does not, because it embeds a PDF frame.
+6. **Focus in the reader** — the reader now brings focus back when it lands on the page behind. Still to do: check it by hand with a PDF frame open, where Tab passes through the frame's own controls.
 7. **Reference lists with the year straight after the authors** — such a list still glues some entries together. Entries that cannot be read are counted and reported as not read.
 
 Ongoing (no code, data authoring): grow the venue KB (`docs/VENUE_KB.md`) with

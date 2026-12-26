@@ -18,6 +18,7 @@ import * as api from '../api.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from '../format.js';
 import { costNote } from '../costNotes.js';
+import { keepFocusInside } from '../focusTrap.js';
 import { buildNoteRecord } from '../noteRecord.js';
 import {
   buildReaderModel,
@@ -128,6 +129,11 @@ export function mountReader(storeRef = store, apiRef = api) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && _open) _close();
   });
+
+  // The reader says aria-modal, and it embeds the PDF in a frame. Tab is left
+  // to the browser so the frame's own controls stay reachable; focus that
+  // lands on the page behind is brought back to the reader.
+  keepFocusInside(_panel, () => _open);
 
   window.addEventListener('rc:open-reader', (e) => {
     const detail = (e && e.detail) || {};

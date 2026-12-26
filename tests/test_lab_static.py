@@ -4159,9 +4159,10 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
     behind it is unavailable. Tab used to walk straight out of these into
     that page. Each one must use the shared focus helper.
 
-    The reader is listed as the known exception: it embeds a PDF frame, and
-    Tab cannot be wrapped across a frame from outside it. It moves focus in
-    and returns it on close, but does not trap Tab."""
+    The reader embeds a PDF frame, and Tab cannot be wrapped across a frame
+    from outside it: a key pressed inside the frame never reaches the page.
+    It watches where focus lands instead and brings it back, which leaves
+    the frame's own controls reachable."""
     comp = STATIC_DIR / "js" / "components"
     modal = sorted(p.name for p in comp.glob("*.js")
                    if "aria-modal" in p.read_text(encoding="utf-8"))
@@ -4169,10 +4170,13 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
                      "reader.js", "saveViewModal.js", "welcomeDialog.js"], (
         "a new modal dialog must use focusTrap.js and be added here")
     for name in modal:
-        if name == "reader.js":
-            continue
         src = (comp / name).read_text(encoding="utf-8")
         assert "from '../focusTrap.js'" in src, name
+        if name == "reader.js":
+            assert "keepFocusInside(_panel, () => _open)" in src
+            assert "keepTabInside(" not in src and "trapFocus(" not in src, (
+                "wrapping Tab would skip the PDF frame's controls")
+            continue
         assert "trapFocus(" in src or "keepTabInside(" in src, name
     confirm = (comp / "confirmDialog.js").read_text(encoding="utf-8")
     assert confirm.count("releaseFocus = trapFocus(") == 2, (
