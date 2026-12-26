@@ -4159,9 +4159,10 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
     behind it is unavailable. Tab used to walk straight out of these into
     that page. Each one must use the shared focus helper.
 
-    The reader is listed as the known exception: it embeds a PDF frame, and
-    Tab cannot be wrapped across a frame from outside it. It moves focus in
-    and returns it on close, but does not trap Tab."""
+    The reader embeds a PDF frame, and Tab cannot be wrapped across a frame
+    from outside it: a key pressed inside the frame never reaches the page.
+    It watches where focus lands instead and brings it back, which leaves
+    the frame's own controls reachable."""
     comp = STATIC_DIR / "js" / "components"
     modal = sorted(p.name for p in comp.glob("*.js")
                    if "aria-modal" in p.read_text(encoding="utf-8"))
@@ -4169,10 +4170,13 @@ def test_every_modal_dialog_keeps_keyboard_focus_inside():
                      "reader.js", "saveViewModal.js", "welcomeDialog.js"], (
         "a new modal dialog must use focusTrap.js and be added here")
     for name in modal:
-        if name == "reader.js":
-            continue
         src = (comp / name).read_text(encoding="utf-8")
         assert "from '../focusTrap.js'" in src, name
+        if name == "reader.js":
+            assert "keepFocusInside(_panel, () => _open)" in src
+            assert "keepTabInside(" not in src and "trapFocus(" not in src, (
+                "wrapping Tab would skip the PDF frame's controls")
+            continue
         assert "trapFocus(" in src or "keepTabInside(" in src, name
     confirm = (comp / "confirmDialog.js").read_text(encoding="utf-8")
     assert confirm.count("releaseFocus = trapFocus(") == 2, (
@@ -4653,3 +4657,22 @@ def test_the_benchmark_panel_starts_a_background_run_and_picks_a_running_one_up(
     assert "The Lab could not be asked how far the run is" in panel
     api = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
     assert "post('/api/paper-bench/start'" in api and "get('/api/paper-bench/status')" in api
+
+
+def test_the_dark_theme_stance_chips_read_at_4_5_to_1_on_a_panel():
+    """The "challenges" count on a paper card was 4.37:1: the chip lays 6%
+    white over the panel, and the red was chosen against the bare page."""
+    import re
+
+    css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
+    root = css[css.index(":root {"):]
+    dark = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;", root[:root.index("\n}")]))
+    chip_rule = css[css.index(".stance-chip {"):]
+    assert "background: rgba(255,255,255,0.06);" in chip_rule[:chip_rule.index("}")]
+    panel = dark["--color-panel"].lstrip("#")
+    chip = "#" + "".join(f"{round(int(panel[i:i + 2], 16) * 0.94 + 255 * 0.06):02x}" for i in (0, 2, 4))
+    for name in ("--stance-strengthens", "--stance-challenges", "--stance-alternative"):
+        ratio = _contrast(dark[name], chip)
+        assert ratio >= 4.5, f"{name} {dark[name]} on the chip {chip} is {ratio:.2f}:1"
+    # The same value in the explicit dark block, so the two cannot drift.
+    assert css.count("--stance-challenges:  " + dark["--stance-challenges"] + ";") == 2
