@@ -497,7 +497,7 @@ Needs a research with published papers that cite each other, each with an abstra
 | 24.6 | Set **Papers to find in the public catalogues first** to 5 | The plan line adds that the catalogues are searched by each paper's title first: free, and only the words of the title are sent. The call count does not change | Free |
 | 24.7 | `research-companion paper bench` (no ids) | Lists the same usable and unusable papers. Calls nothing | Free |
 | 24.8 | `research-companion paper bench <id> <id>` (no `--yes`) | Prints the plan with the number of model calls and "Nothing was written and no model was called." Then try `paper bench --yes` with no ids: refused, because it would spend on the whole library | Free |
-| 24.9 | Run with **1 paper × 1 section** | While running: "Writing. This takes a minute or more for each paper; keep this page open." | **Paid (1 call: papers × sections)** |
+| 24.9 | Run with **1 paper × 1 section** | While running: "Writing: 0 of 1 paper done. Now: <title>." and that the run goes on if you leave the page. Leave the page and come back: the line is still there | **Paid (1 call: papers × sections)** |
 | 24.10 | Read **Last run** | Lines with totals: papers written and model calls; sections written; citations whose quote was found; references of the real paper also cited, of all and of those the writer could cite. The warning "With 1 paper this is an indication, not a result." | — |
 | 24.11 | Check there is **no** warning that passages of a paper's own text reached the writer | That count must be 0. If the warning appears, report it as a bug | — |
 | 24.12 | **Read the draft** | Opens the project the benchmark wrote; it is marked "(written by the benchmark)" in the project menu | Free |

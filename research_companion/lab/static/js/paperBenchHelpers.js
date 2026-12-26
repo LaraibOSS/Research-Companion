@@ -54,8 +54,33 @@ export function benchPlan(cases, ticked, sections, find, maxCases) {
   return { calls, canRun: true, line };
 }
 
-/** The last run as headline sentences and one row per paper. */
-export function benchResult(result) {
+/**
+ * How far a background run is, from GET /api/paper-bench/status.
+ * @returns {{running:boolean, failed:boolean, line:string}}
+ */
+export function benchProgress(status) {
+  const s = status && typeof status === 'object' ? status : {};
+  const total = n(s.total);
+  const done = Math.min(n(s.done), total);
+  if (s.status === 'running') {
+    let line = `Writing: ${of(done, total)} ${total === 1 ? 'paper' : 'papers'} done.`;
+    if (s.current) line += ` Now: ${s.current}.`;
+    line += ' The run goes on if you leave this page, for as long as the Lab is running. What is done is saved after every paper.';
+    return { running: true, failed: false, line };
+  }
+  if (s.status === 'failed') {
+    return { running: false, failed: true,
+      line: `The run stopped after ${of(done, total)} ${total === 1 ? 'paper' : 'papers'}. ${s.detail || 'No reason was given.'}` };
+  }
+  return { running: false, failed: false, line: '' };
+}
+
+/**
+ * The last run as headline sentences and one row per paper.
+ * `running` says a run is going now, so an unfinished result is one still
+ * being written, not one that was cut short.
+ */
+export function benchResult(result, running = false) {
   const r = result && typeof result === 'object' ? result : null;
   if (!r || r.ran === false || !r.summary) return { ran: false, lines: [], rows: [], warnings: [], note: '' };
   const s = r.summary;
@@ -77,6 +102,12 @@ export function benchResult(result) {
     }
   }
   const warnings = [];
+  if (r.finished === false) {
+    const asked = n(r.papers_asked);
+    warnings.push(running
+      ? `This run is still going: ${of(s.cases, asked)} papers so far. The counts below will change.`
+      : `This run did not finish: it stopped after ${of(s.cases, asked)} papers. The rest were not written, so the counts below cover ${of(s.cases, asked)} papers.`);
+  }
   if (n(s.their_entries_not_read)) {
     warnings.push(`${plural(n(s.their_entries_not_read), 'reference entry', 'reference entries')} of the real papers could not be read and ${n(s.their_entries_not_read) === 1 ? 'is' : 'are'} not counted.`);
   }

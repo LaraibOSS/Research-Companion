@@ -4635,3 +4635,21 @@ def test_the_count_chip_on_home_is_written_in_the_full_text_colour():
     css = (STATIC_DIR / "css" / "lab.css").read_text(encoding="utf-8")
     rule = css[css.index(".home-nav-count {"):]
     assert "color: var(--color-fg);" in rule[:rule.index("}")]
+
+
+def test_the_benchmark_panel_starts_a_background_run_and_picks_a_running_one_up():
+    """A run was one long request: closing the tab, or a browser timeout,
+    lost sight of a run that was still spending. The panel now starts the run
+    in the Lab, asks how far it is, and finds a running one when reopened."""
+    panel = (STATIC_DIR / "js" / "views" / "paperBench.js").read_text(encoding="utf-8")
+    assert "api.startPaperBench(" in panel and "api.runPaperBench(" not in panel
+    assert "api.getPaperBenchStatus()" in panel
+    assert "_running = _status.status === 'running';" in panel          # on load, not only after a click
+    assert "benchResult(_last, _running)" in panel
+    assert "e(progress.line)" in panel
+    reset = panel[panel.index("export function reset()"):]
+    assert "clearTimeout(_timer)" in reset[:reset.index("}\n\n")]
+    # Not knowing is said, never shown as finished.
+    assert "The Lab could not be asked how far the run is" in panel
+    api = (STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
+    assert "post('/api/paper-bench/start'" in api and "get('/api/paper-bench/status')" in api

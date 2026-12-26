@@ -200,14 +200,9 @@ def library_cases() -> list[dict]:
     return out
 
 
-def run(paper_ids: list[str], llm: Callable[[str], str], *, section_kinds=DEFAULT_KINDS,
-        find: int = 0, search_fn=None) -> dict:
-    """Write each named paper again and count the result; save it as the last run.
-
-    A paper whose model call fails outright is recorded as not run with the
-    reason, and the rest go on: three finished cases are not thrown away
-    because the fourth met a provider error.
-    """
+def validate(paper_ids: list[str], section_kinds=DEFAULT_KINDS) -> tuple[list[str], list[str]]:
+    """The papers and section kinds a run would use, or BenchError saying
+    what is wrong. Called before anything is spent."""
     asked = [k for k in dict.fromkeys(section_kinds) if k]
     unknown = [k for k in asked if k not in kinds()]
     if unknown or not asked:
@@ -217,18 +212,63 @@ def run(paper_ids: list[str], llm: Callable[[str], str], *, section_kinds=DEFAUL
         raise BenchError("Tick at least one paper to write again.")
     if len(ids) > MAX_CASES:
         raise BenchError(f"At most {MAX_CASES} papers in one run; {len(ids)} were ticked.")
-    cases = []
-    for pid in ids:
+    return ids, asked
+
+
+def _title(paper_id: str) -> str:
+    meta = store.PaperMetadata.load(paper_id)
+    return (meta.title if meta else "") or paper_id
+
+
+def run(paper_ids: list[str], llm: Callable[[str], str], *, section_kinds=DEFAULT_KINDS,
+        find: int = 0, search_fn=None, on_progress=None) -> dict:
+    """Write each named paper again and count the result; save it as the last run.
+
+    A paper whose model call fails outright is recorded as not run with the
+    reason, and the rest go on: three finished cases are not thrown away
+    because the fourth met a provider error.
+
+    What is done so far is saved after every paper, marked ``finished:
+    False`` until the last one, so a run that is cut short keeps the papers
+    already paid for. *on_progress(done, total, next_title)* is called before
+    the first paper and after each.
+
+    The store follows the open research. If it changes while the run is
+    going, the run stops with BenchError before the next paper is sent to
+    the model, and nothing more is saved.
+    """
+    ids, asked = validate(paper_ids, section_kinds)
+    titles = [_title(pid) for pid in ids]
+    opened = store.active_workspace_id()
+
+    def still_here(done: int) -> None:
+        if store.active_workspace_id() != opened:
+            raise BenchError(
+                f"The research was switched while the run was going, so it stopped after {done} of "
+                f"{len(ids)} papers. What was written before the switch is saved in the research "
+                "the run started in.")
+
+    def tell(done: int) -> None:
+        if on_progress is not None:
+            on_progress(done, len(ids), titles[done] if done < len(ids) else "")
+
+    cases: list[dict] = []
+    result: dict = {}
+    tell(0)
+    for i, pid in enumerate(ids):
+        still_here(i)
         try:
             cases.append(run_case(pid, llm, section_kinds=tuple(asked), find=find, search_fn=search_fn))
         except Exception as exc:  # noqa: BLE001 - recorded with the reason; the run goes on
-            meta = store.PaperMetadata.load(pid)
-            cases.append({"paper_id": pid, "title": (meta.title if meta else "") or pid,
+            cases.append({"paper_id": pid, "title": titles[i],
                           "usable": False, "failed": True,
                           "reason": f"The model call failed ({type(exc).__name__}: {exc})."})
-    result = {"ran_at": project._now(), "sections_asked": asked, "find": find,
-              "cases": cases, "summary": summary(cases)}
-    save_last(result)
+        still_here(i)
+        result = {"ran_at": project._now(), "sections_asked": asked, "find": find,
+                  "papers_asked": len(ids), "finished": i == len(ids) - 1,
+                  "cases": list(cases), "summary": summary(cases)}
+        save_last(result)
+        tell(i + 1)
     return result
 
 

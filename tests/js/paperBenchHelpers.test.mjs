@@ -101,3 +101,41 @@ test('drafts that cited nothing have no share of verified citations', () => {
   const none = { ...RUN, summary: { ...RUN.summary, citations: { total: 0, verified: 0 } } };
   assert.match(benchResult(none).lines[2], /cited nothing, so there is no share/);
 });
+
+// A run goes on in the Lab while the page is closed, so the panel has to say
+// how far it is, and an unfinished result must never read as a whole one.
+test('a running benchmark says how many papers are done, of how many, and which is being written', async () => {
+  const { benchProgress } = await import('../../research_companion/lab/static/js/paperBenchHelpers.js');
+  const p = benchProgress({ status: 'running', done: 1, total: 3, current: 'Looped Transformers' });
+  assert.equal(p.running, true);
+  assert.equal(p.failed, false);
+  assert.ok(p.line.startsWith('Writing: 1 of 3 papers done. Now: Looped Transformers.'), p.line);
+  assert.ok(p.line.includes('The run goes on if you leave this page, for as long as the Lab is running.'), p.line);
+  assert.ok(benchProgress({ status: 'running', done: 0, total: 1 }).line.startsWith('Writing: 0 of 1 paper done.'));
+});
+
+test('a benchmark that stopped gives its reason and is not shown as running or done', async () => {
+  const { benchProgress } = await import('../../research_companion/lab/static/js/paperBenchHelpers.js');
+  const p = benchProgress({ status: 'failed', done: 1, total: 3, detail: 'The research was switched.' });
+  assert.deepEqual([p.running, p.failed], [false, true]);
+  assert.equal(p.line, 'The run stopped after 1 of 3 papers. The research was switched.');
+  assert.equal(benchProgress({ status: 'failed', done: 0, total: 2 }).line,
+    'The run stopped after 0 of 2 papers. No reason was given.');
+  for (const quiet of [{ status: 'done', done: 2, total: 2 }, { status: 'none' }, null, undefined]) {
+    assert.deepEqual(benchProgress(quiet), { running: false, failed: false, line: '' });
+  }
+});
+
+test('an unfinished result says how many papers it covers, and whether it is still going', () => {
+  const partial = { ran: true, finished: false, papers_asked: 3,
+    summary: { cases: 1, ran: 1, not_run: 0, model_calls: 2, sections: { written: 2, asked: 2 }, citations: { verified: 1, total: 2 } },
+    cases: [] };
+  const cut = benchResult(partial).warnings[0];
+  assert.equal(cut, 'This run did not finish: it stopped after 1 of 3 papers. The rest were not written, so the counts below cover 1 of 3 papers.');
+  const going = benchResult(partial, true).warnings[0];
+  assert.equal(going, 'This run is still going: 1 of 3 papers so far. The counts below will change.');
+  // A finished run, and a run saved before runs were marked, carry no such line.
+  for (const whole of [{ ...partial, finished: true }, { ran: true, summary: partial.summary, cases: [] }]) {
+    assert.ok(!benchResult(whole).warnings.some(w => w.includes('did not finish') || w.includes('still going')));
+  }
+});
