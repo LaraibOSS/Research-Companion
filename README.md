@@ -610,7 +610,7 @@ Cost guidance per paper (Claude Sonnet): ~$0.02–$0.10 per extraction depending
 
 ## Roadmap
 
-Shipped across **v0.1 → v0.7**: CLI + graph + cited chat → Research Lab UI → guided journey & discovery → isolated workspaces → citation coverage & robust ingestion → reviewer‑grade integrity checks → the integrity & trust layer (MCP server, readiness verdict, statistical/compliance/overlap checks, domain connectors).
+Shipped across **v0.1 → v0.9**: CLI + graph + cited chat → Research Lab UI → guided journey & discovery → isolated workspaces → citation coverage & robust ingestion → reviewer‑grade integrity checks → the integrity & trust layer (MCP server, readiness verdict, statistical/compliance/overlap checks, domain connectors) → a paper writer that drafts from your idea, result files and library, with every citation's quote and every number looked up by code → a benchmark harness for it that writes library papers again with their own text withheld (not yet run at a size that can be trusted).
 
 **Next:** true web‑corpus plagiarism detection and additional entity‑metadata sources. Full detail in **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
