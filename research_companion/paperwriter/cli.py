@@ -454,6 +454,204 @@ def _cmd_use(args: argparse.Namespace) -> int:
     return 0
 
 
+def _n(count: int, word: str) -> str:
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
+def _fix_line(title: str, fix: dict) -> str:
+    if fix.get("kept"):
+        return (f"{title}: kept. Problems the check found: {fix['before']} before, "
+                f"{fix['after']} after.")
+    return (f"{title}: not kept. The revision had {_n(fix['after'], 'problem')}, "
+            f"the text it would replace had {fix['before']}.")
+
+
+def _cmd_fix(args: argparse.Namespace) -> int:
+    """Revise the sections whose check found a problem; a revision is kept
+    only when the check finds fewer problems in it."""
+    from research_companion.paperwriter import project, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    write.recheck_sections(p)
+    project.save_project(p)
+    titles = {s["id"]: s["title"] for s in p.get("outline") or []}
+    ids = write.sections_to_fix(p)
+    if args.section:
+        if args.section not in titles:
+            return _err(f"the outline has no section {args.section}. See them with: "
+                        f"research-companion paper show {p['id']}")
+        if args.section not in ids:
+            return _err(f"{titles[args.section]} has no problem the check found, so there is nothing to fix.")
+        ids = [args.section]
+    if not ids:
+        print("No written section has a problem the check found. No model was called.")
+        return 0
+    verb = "has" if len(ids) == 1 else "have"
+    print(f"{_n(len(ids), 'section')} {verb} a problem the check found, one model call each: "
+          f"{_n(len(ids), 'model call')}.")
+    for sid in ids:
+        found = len(write.problems_of(p["sections"][sid].get("check") or {}))
+        print(f"  {sid}  {titles[sid]} ({_n(found, 'problem')})")
+    if not args.yes:
+        print("Nothing was changed and no model was called. Run again with --yes to revise them.")
+        return 0
+    llm = _llm(args)
+    kept = 0
+    for done, sid in enumerate(ids):
+        try:
+            section = write.revise_section(p, sid, "", llm, only_if_better=True)
+        except write.WriteError as exc:
+            return _err(f"stopped at {titles[sid]}: {exc} {done} of {len(ids)} were revised.")
+        project.save_project(p)
+        kept += bool(section["last_fix"]["kept"])
+        print(_fix_line(titles[sid], section["last_fix"]))
+    print(f"{kept} of {len(ids)} revisions were kept. A revision is kept only when the check "
+          "finds fewer problems in it.")
+    return 0
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    """A reviewer's concerns from one model call, each quote checked."""
+    from research_companion.paperwriter import project, reviewer, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    parts, _text, shortened = reviewer._paper_text(p)
+    if not parts:
+        return _err("no section is written yet, so there is nothing to review.")
+    if not args.yes:
+        print(f"{_n(len(parts), 'written section')} would be read with 1 model call.")
+        if shortened:
+            print(f"{shortened} of them would be shortened to fit.")
+        print("No model was called. Run again with --yes to ask for the review.")
+        return 0
+    try:
+        review = reviewer.reviewer_read(p, _llm(args))
+    except write.WriteError as exc:
+        return _err(str(exc))
+    project.save_project(p)
+    if args.json:
+        print(json.dumps(review, indent=2, ensure_ascii=False))
+        return 0
+    counts = review["counts"]
+    print(f"{_n(counts['concerns'], 'concern')} from one model's read of "
+          f"{_n(review['sections_read'], 'section')}.")
+    print(f"The words quoted were found in the paper for {counts['quote_found']} of {counts['concerns']}.")
+    if review["sections_shortened"]:
+        print(f"{review['sections_shortened']} of {review['sections_read']} sections were shortened "
+              "to fit, so their ends were not read.")
+    if counts["dropped"]:
+        print(f"{counts['dropped']} more concerns were given and not kept.")
+    for c in review["concerns"]:
+        print(f"  [{c['severity']}] {c['section'] or 'no section named'}: {c['concern']}")
+        if c["quote_found"]:
+            print(f"      quoted: \"{c['quote']}\"")
+        else:
+            print("      quote not found in the paper, so this concern is not tied to its words")
+        if c["suggestion"]:
+            print(f"      suggested: {c['suggestion']}")
+    print("A model's opinion, not a check. Answer the quoted ones with: "
+          f"research-companion paper answer {p['id']}")
+    return 0
+
+
+def _cmd_answer(args: argparse.Namespace) -> int:
+    """Revise sections to answer the reviewer's quoted concerns; a revision
+    is kept only when the check finds no more problems in it."""
+    from research_companion.paperwriter import project, reviewer, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    review = p.get("review") or {}
+    if not review.get("concerns"):
+        return _err("this paper has not been read by a reviewer yet. Ask for it with: "
+                    f"research-companion paper review {p['id']} --yes")
+    plan = reviewer.to_address(p)
+    titles = {s["id"]: s["title"] for s in p.get("outline") or []}
+    todo = plan["sections"]
+    if args.section:
+        todo = [s for s in todo if s["section_id"] == args.section]
+        if not todo:
+            return _err("the reviewer raised no concern quoted from that section as it stands now.")
+    total = len(review["concerns"])
+    left = []
+    if plan["left_out_not_quoted"]:
+        left.append(f"{plan['left_out_not_quoted']} left out: the words quoted are not in a "
+                    "written, ticked section.")
+    if plan["left_out_changed"]:
+        left.append(f"{plan['left_out_changed']} left out: the section changed after the review.")
+    if not todo:
+        print(f"No concern can be answered: 0 of {total}. No model was called.")
+        for line in left:
+            print(line)
+        return 0
+    n = sum(s["concerns"] for s in todo)
+    print(f"{n} of {_n(total, 'concern')} can be answered, in {_n(len(todo), 'section')}, "
+          f"one model call each: {_n(len(todo), 'model call')}.")
+    for s in todo:
+        print(f"  {s['section_id']}  {titles.get(s['section_id'], '')} ({_n(s['concerns'], 'concern')})")
+    for line in left:
+        print(line)
+    if not args.yes:
+        print("Nothing was changed and no model was called. Run again with --yes to revise them.")
+        return 0
+    llm = _llm(args)
+    kept = 0
+    for done, s in enumerate(todo):
+        sid = s["section_id"]
+        try:
+            section = reviewer.address(p, sid, llm)
+        except write.WriteError as exc:
+            return _err(f"stopped at {titles.get(sid, sid)}: {exc} {done} of {len(todo)} were revised.")
+        project.save_project(p)
+        kept += bool(section["last_fix"]["kept"])
+        print(_fix_line(titles.get(sid, sid), section["last_fix"]))
+    print(f"{kept} of {len(todo)} revisions were kept. Whether the concern is answered was not "
+          "checked: only that the revision added no problem the check can see.")
+    return 0
+
+
+def _cmd_make_draft(args: argparse.Namespace) -> int:
+    """Save the assembled paper to the library and make it the draft. Free."""
+    from research_companion import cli as main_cli
+    from research_companion import store
+    from research_companion.paperwriter import handoff, project, write
+
+    p = _load(args.project_id)
+    if p is None:
+        return 1
+    before = store.get_draft_paper_id()
+    try:
+        saved = handoff.save_as_draft(p)
+    except handoff.HandoffError as exc:
+        return _err(str(exc))
+    replaced = None
+    if before and before != saved["paper_id"]:
+        meta = store.PaperMetadata.load(before)
+        replaced = {"paper_id": before, "title": meta.title if meta else before}
+    # Set the same way every draft is set, so the journey record is made in one place.
+    code = main_cli._cmd_set_draft(argparse.Namespace(paper_id=saved["paper_id"], show=False, clear=False))
+    if code:
+        return code
+    p["handoff"] = {**saved, "at": write._now(), "replaced": replaced}
+    project.save_project(p)
+    total = saved["sections_written"] + len(saved["sections_missing"])
+    print(f"The paper is now the draft: {saved['words']} words, {saved['sections_written']} of "
+          f"{total} ticked sections written.")
+    if replaced:
+        print(f"It replaces the draft that was set: {replaced['title']}.")
+    if saved["reading_dropped"]:
+        print("The text changed, so the model's reading of the earlier text was removed.")
+    if not handoff.was_read(saved["paper_id"]):
+        print("No model has read it, so checks that search by the paper's ideas use its title only.")
+    print("Check it with: research-companion agents")
+    return 0
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     from research_companion import store
     from research_companion.paperwriter import pdf
@@ -573,6 +771,42 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("--provider", choices=providers, default=None)
     one.add_argument("--model", default=None, help="Model override")
     one.set_defaults(func=_cmd_bench)
+
+    one = psub.add_parser(
+        "fix", help="Revise the sections whose check found a problem; a revision is kept only when the "
+                    "check finds fewer problems in it. Prints the plan; spends only with --yes.")
+    one.add_argument("project_id")
+    one.add_argument("--section", help="One section id (default: every section with a problem)")
+    one.add_argument("--yes", action="store_true", help="Make the model calls the plan lists")
+    one.add_argument("--provider", choices=providers, default=None)
+    one.add_argument("--model", default=None, help="Model override")
+    one.set_defaults(func=_cmd_fix)
+
+    one = psub.add_parser(
+        "review", help="A reviewer's concerns from one model call, each quote checked against the paper. "
+                       "Prints the plan; spends only with --yes.")
+    one.add_argument("project_id")
+    one.add_argument("--yes", action="store_true", help="Make the one model call")
+    one.add_argument("--json", action="store_true", help="JSON output")
+    one.add_argument("--provider", choices=providers, default=None)
+    one.add_argument("--model", default=None, help="Model override")
+    one.set_defaults(func=_cmd_review)
+
+    one = psub.add_parser(
+        "answer", help="Revise sections to answer the reviewer's quoted concerns; a revision is kept only "
+                       "when the check finds no more problems in it. Prints the plan; spends only with --yes.")
+    one.add_argument("project_id")
+    one.add_argument("--section", help="One section id (default: every section with a quoted concern)")
+    one.add_argument("--yes", action="store_true", help="Make the model calls the plan lists")
+    one.add_argument("--provider", choices=providers, default=None)
+    one.add_argument("--model", default=None, help="Model override")
+    one.set_defaults(func=_cmd_answer)
+
+    one = psub.add_parser(
+        "make-draft", help="Save the paper to the library and make it the draft, so the agents can "
+                           "check it. Free: no model, no network.")
+    one.add_argument("project_id")
+    one.set_defaults(func=_cmd_make_draft)
 
     one = psub.add_parser("check", help="What could not be verified. Free: no model, no network.")
     one.add_argument("project_id")
