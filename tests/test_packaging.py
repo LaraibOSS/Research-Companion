@@ -93,11 +93,12 @@ def test_pyproject_has_server_extra():
     assert any("uvicorn" in d for d in server_deps), "server extra must include uvicorn"
 
 
-def test_pyproject_version_is_0_7_1():
-    """pyproject.toml version must be 0.8.0."""
+def test_pyproject_version_is_the_one_being_released():
+    """pyproject.toml version must be 0.9.0. Changed on purpose with each
+    release; the old name of this test still said 0.7.1."""
     data = _load_pyproject()
-    assert data["project"]["version"] == "0.8.0", (
-        f"Expected version 0.8.0, got {data['project']['version']!r}"
+    assert data["project"]["version"] == "0.9.0", (
+        f"Expected version 0.9.0, got {data['project']['version']!r}"
     )
 
 

@@ -6,8 +6,8 @@ applies the same rule to text the tool writes for you: a draft paper in which
 every citation needs a quote that is looked up, every number is looked up in
 your own result files, and what could not be verified is shown as that.
 
-These notes describe what is on `main`. The version in the source tree is
-still `0.8.0`; no version has been changed and no tag made for 0.9.
+These notes describe release `0.9.0`, tagged `v0.9.0`. The last version on
+PyPI before it was `0.5.14`; `0.8.0` was tagged but its upload failed.
 
 Cost is stated the way the product states it: **free** (runs on this machine),
 **network** (titles, identifiers or search words sent to public catalogues),
