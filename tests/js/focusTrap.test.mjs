@@ -44,3 +44,23 @@ test('bad input never throws and never returns a release that throws', () => {
   const release = trapFocus(null);
   assert.doesNotThrow(() => { release(); release(); });
 });
+
+// The reader embeds a PDF frame. A key pressed inside the frame never
+// reaches the page, so wrapping Tab cannot hold it: Tab on the frame's last
+// control left the reader for the page behind.
+test('focus on the page behind an open panel is stray; inside it, or inside another dialog, is not', async () => {
+  const { isStrayFocus } = await import('../../research_companion/lab/static/js/focusTrap.js');
+  assert.equal(isStrayFocus(false, false), true);     // the page behind
+  assert.equal(isStrayFocus(true, false), false);     // inside the panel
+  assert.equal(isStrayFocus(false, true), false);     // a confirmation opened from the panel
+  assert.equal(isStrayFocus(true, true), false);
+});
+
+test('watching focus never throws without a page or a container', async () => {
+  const { keepFocusInside } = await import('../../research_companion/lab/static/js/focusTrap.js');
+  for (const bad of [null, undefined, {}, 'x']) {
+    const stop = keepFocusInside(bad);
+    assert.equal(typeof stop, 'function');
+    assert.doesNotThrow(stop);
+  }
+});

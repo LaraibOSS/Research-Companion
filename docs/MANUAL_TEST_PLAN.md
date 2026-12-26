@@ -246,7 +246,7 @@ the number of calls. If it did not, that is a bug: report it and do not click.
 | 13.7 | Settings → Appearance → **Light**. Visit Home, Library, Draft, Agents, Paper | Links, badges, warnings and labels can be read on the white page. The Graph stays dark, with readable labels | Free |
 | 13.8 | Make the browser window narrow (about 700–900 px wide) and visit Library and Home | Nothing is cut off at the right edge: **Add papers** and the notice button are in reach; the Library toolbar wraps | Free |
 | 13.9 | Open **+ Add papers**, press **Tab** repeatedly | Focus stays inside the dialog and cycles. Press Escape: focus returns to where it was | Free |
-| 13.10 | Open a paper in the reader (original PDF tab), press **Tab** repeatedly | Known limitation: focus can leave the reader, because it embeds a PDF frame. Do not file this (§26) | Free |
+| 13.10 | Open a paper in the reader (original PDF tab), press **Tab** repeatedly | In the source after release `0.9.0`: focus goes through the reader's buttons and the PDF's own controls, and when it would land on the page behind it comes back to the reader. In `0.9.0` itself focus can leave the reader (known, §26) | Free |
 | 13.11 | Open **Timeline** on a library where one idea was called a concept by one paper and a method by another | One row for that idea, not two. Hovering its label says which other kind your papers gave it | Free |
 
 ---
@@ -533,7 +533,7 @@ Run whichever of these you have access to. Each needs its own key or local serve
 - **Venue recognition is best-effort.** The venue knowledge base holds short names (NeurIPS, ACL…). A source reporting only a long form with no acronym will not be badged. Still worth reporting *how often* badges appear (§4.6).
 - **AI output can be wrong.** Directions, briefs, novelty verdicts, alignments and reports are model-generated. Content being imperfect is not a bug; content presented as *verified fact*, or a citation pointing at a paper you do not have, **is**.
 - **Coverage percentages** in the Report are a keyword-search heuristic, labelled as such — not ground truth.
-- **The reader does not keep Tab inside it.** It embeds a PDF frame, so keyboard focus can leave the reader. Every other dialog keeps focus (§13.9).
+- **The reader in `0.9.0` does not keep Tab inside it.** It embeds a PDF frame, so keyboard focus can leave the reader. The source after `0.9.0` brings focus back when it lands on the page behind; that was checked in Chrome on a paper with no PDF, not with a PDF frame open. Every other dialog keeps focus (§13.9).
 - **No venue style files are shipped.** The paper writer loads a style you name; the `.sty` file comes from the venue and you supply the folder (§23.9–§23.10).
 - **Some reference lists are still read badly.** A list with the year straight after the authors still glues some entries together. Entries that could not be read are counted and said, which is correct; a wrong count that is *not* said is a bug.
 - **The benchmark is an indication, not a result.** It has been run once on two papers. The panel says so itself for any run under ten papers. Do not file the size of its numbers; do file a count shown without its total, or a paid run that was not announced.

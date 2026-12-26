@@ -9,7 +9,8 @@
  *   ...
  *   release();   // on close: stops trapping and returns focus to where it was
  *
- * `tabTarget` is the pure decision and is what the tests cover.
+ * `tabTarget` and `isStrayFocus` are the pure decisions and are what the
+ * tests cover.
  */
 
 const _FOCUSABLE = [
@@ -69,6 +70,50 @@ export function keepTabInside(container) {
   };
   container.addEventListener('keydown', onKeydown);
   return () => container.removeEventListener('keydown', onKeydown);
+}
+
+/**
+ * Whether focus that has just landed somewhere must be brought back.
+ *
+ * Focus inside the panel is fine. So is focus inside another dialog: a
+ * confirmation opened from the panel sits outside it and must keep focus.
+ * Anything else is the page behind.
+ */
+export function isStrayFocus(insidePanel, insideOtherDialog) {
+  return !insidePanel && !insideOtherDialog;
+}
+
+/**
+ * Bring focus back when it lands outside *container*, for a panel with an
+ * embedded frame. Wrapping Tab on keydown cannot hold such a panel: a key
+ * pressed inside the frame is never seen here, so Tab on the frame's last
+ * control walked out into the page behind. This watches where focus lands
+ * instead, and leaves Tab inside the panel and the frame to the browser.
+ *
+ * @param {HTMLElement} container
+ * @param {() => boolean} [isActive]  checked on every focus change; a panel
+ *   that is mounted once and shown and hidden passes its own open flag
+ * @returns {() => void} stop watching. Never throws.
+ */
+export function keepFocusInside(container, isActive = () => true) {
+  if (!container || typeof container.contains !== 'function' || typeof document === 'undefined') return () => {};
+  const onFocusIn = (e) => {
+    let active = false;
+    try { active = !!isActive(); } catch { active = false; }
+    const target = e.target;
+    if (!active || !target || typeof target.closest !== 'function') return;
+    const dialog = target.closest('[aria-modal="true"], [role="dialog"], [role="alertdialog"]');
+    if (!isStrayFocus(container.contains(target), !!dialog && dialog !== container)) return;
+    const first = focusableIn(container)[0];
+    if (first) {
+      first.focus();
+    } else {
+      if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+      container.focus();
+    }
+  };
+  document.addEventListener('focusin', onFocusIn);
+  return () => document.removeEventListener('focusin', onFocusIn);
 }
 
 /**

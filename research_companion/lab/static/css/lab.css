@@ -28,7 +28,7 @@
 
   /* Stance colors */
   --stance-strengthens: #3fb950;
-  --stance-challenges:  #f85149;
+  --stance-challenges:  #ff7b72;
   --stance-alternative: #58a6ff;
 
   /* Layout */
@@ -175,7 +175,7 @@
   --strength-unscored:   #8b949e;
   --strength-processing: #58a6ff;
   --stance-strengthens: #3fb950;
-  --stance-challenges:  #f85149;
+  --stance-challenges:  #ff7b72;
   --stance-alternative: #58a6ff;
   --sev-critical: #f85149;
   --sev-high:     #f0883e;
