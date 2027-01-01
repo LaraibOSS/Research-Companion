@@ -186,7 +186,10 @@ def test_a_search_puts_found_papers_in_use_and_never_the_paper_itself(lab):
     # The whole title, then each part around the colon that is long enough to search for.
     assert asked == ["Depth Matters: Accuracy In Looped Models", "Accuracy In Looped Models"]
     assert got["search"] == {"asked": True, "ran": True, "searches": 2, "searches_failed": 0, "found": 5,
-                             "in_use": 1, "own_paper_found_and_left_out": 1}
+                             "in_use": 1, "own_paper_found_and_left_out": 1,
+                             # The search now also looks up what the library cites most;
+                             # this library's papers cite nothing in common.
+                             "cited_by_library": {"asked": 0, "found": 0, "failed": 0}}
     p = project.load_project(got["project_id"])
     # Not the paper itself, not one with no abstract, not one already in the library.
     assert [c["title"] for c in p["literature"]["candidates"] if c["use"]] == ["Tied Weights"]

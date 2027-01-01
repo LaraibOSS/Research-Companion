@@ -40,9 +40,14 @@ def _find(p: dict, title: str, n: int, search_fn) -> dict:
     The paper being written again is never put in use, even though a search
     by its own title finds it first. A search that could not be run is said
     so, and the case is then written from the library alone.
+
+    The papers that the rest of the library cites most are looked up as
+    well, by title. The paper being written again gives none of them: its
+    own reference list is the answer the run is scored against.
     """
+    cited = literature.cited_by_library(p.get("withheld") or [])["titles"]
     try:
-        found = literature.search(p, queries_for(title), search_fn=search_fn)
+        found = literature.search(p, queries_for(title), cited=cited, search_fn=search_fn)
     except literature.LiteratureError as exc:
         return {"asked": True, "ran": False, "reason": str(exc), "in_use": 0}
     own = [c for c in found["candidates"] if score._same(score._fold(c["title"]), score._fold(title))]
@@ -51,7 +56,8 @@ def _find(p: dict, title: str, n: int, search_fn) -> dict:
     runs = found["runs"]
     return {"asked": True, "ran": True, "searches": len(runs),
             "searches_failed": sum(1 for r in runs if not r["ok"]),
-            "found": found["found"], "in_use": len(keys), "own_paper_found_and_left_out": len(own)}
+            "found": found["found"], "in_use": len(keys), "own_paper_found_and_left_out": len(own),
+            "cited_by_library": {k: found["lookups"][k] for k in ("asked", "found", "failed")}}
 
 
 def kinds() -> list[str]:

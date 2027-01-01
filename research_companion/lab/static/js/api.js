@@ -763,7 +763,8 @@ export const getPaperLibrary = (id) => get(_pp(id, '/library'));
 /** GET …/literature — the found papers and the searches that would run. Sends nothing. */
 export const getPaperLiterature = (id) => get(_pp(id, '/literature'));
 /** POST …/literature/search — runs the searches on public catalogues. Free; sends only their words. */
-export const searchPaperLiterature = (id, queries) => post(_pp(id, '/literature/search'), { queries });
+export const searchPaperLiterature = (id, queries, cited = false) =>
+  post(_pp(id, '/literature/search'), { queries, cited });
 /** POST …/literature/use — which found papers may be cited from their abstracts. */
 export const usePaperLiterature = (id, keys) => post(_pp(id, '/literature/use'), { keys });
 /** POST …/make-draft — saves the paper to the library and makes it the draft. No model. */

@@ -64,3 +64,6 @@ eval/cases/hallmark/
 
 # SciFact dev cases written by research_companion.eval.scifact_fetch
 eval/cases/scifact/
+
+# Evaluation reports and test-run output written on one machine; not part of the tool.
+reports/

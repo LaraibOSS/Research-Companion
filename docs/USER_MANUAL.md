@@ -955,7 +955,7 @@ research-companion paper list [--json]
 research-companion paper show <project-id>
 research-companion paper tables <project-id>
 research-companion paper write <project-id> [--section ID] [--yes] [--provider P] [--model M]
-research-companion paper find <project-id> [--query "a few words" ...] [--all]
+research-companion paper find <project-id> [--query "a few words" ...] [--all] [--no-cited]
 research-companion paper found <project-id> [--all] [--json]
 research-companion paper use <project-id> KEY [KEY ...] | --none
 research-companion paper check <project-id> [--json]
@@ -1060,8 +1060,9 @@ Only the cost cap (`mcp_cost_cap_usd`) re-read on every call and applies live wi
   on your machine too. Nothing else.
 - **What the paper writer sends** (section 34): a writing call sends your
   idea, your tables and the chosen passages of your library to your model
-  provider. **Find the literature** sends only the words of each search to the
-  public catalogues. Your results folder is read on this machine and is not
+  provider. **Find the literature** sends only the words of each search, and
+  the titles of the papers your library cites most when that box is ticked, to
+  the public catalogues. Your results folder is read on this machine and is not
   sent anywhere; the cells of the tables you tick are part of what the writer
   is shown. Reading tables, drawing charts and diagrams, the check, the
   counts, the exports and the PDF build call no model. (Tectonic, if that is
@@ -1866,6 +1867,21 @@ start from your title and the points of your outline, and you edit them before
 anything is sent. **Search the catalogues** is free and online: it sends only
 those words to the public catalogues, and no model. Up to six searches are
 run and the results are merged.
+
+**Also look up the papers your library's papers cite most** is ticked by
+default when there is something to look up. The reference lists of your
+library's papers are read on this machine, and a paper that two or more of
+them cite, and that your library does not hold, is looked up by its title (up
+to 20, the most cited first). A search by a few words often misses these, and
+they are the prior work your own paper most likely needs. Open *"The 20 titles
+that would be sent"* to see them first; only the titles are sent. In the
+results such a paper comes first and says *"cited by 3 of your library's
+papers"*. The line above the results counts them three ways: found by their
+title, not found under that title, and could not be looked up. The last is
+not the same as not existing: public catalogues limit how often they can be
+asked, and after three refusals in a row the rest are not sent. Search again
+later, or add a free OpenAlex key in Settings. On the command line,
+`paper find` does the same and `--no-cited` skips it.
 
 - The line above the results says how many searches ran: *"5 of 6 searches ran
   and returned 48 papers."* A search that failed is listed as failed with the

@@ -547,3 +547,38 @@ test('handoffLine says when the earlier reading was removed', () => {
     /reading of the earlier text was removed/);
   assert.doesNotMatch(H.handoffLine({ paper_id: 'p', sections_written: 1, words: 9 }), /reading/);
 });
+
+// -- what the library's own papers cite ----------------------------------------
+// Shapes are what literature.cited_by_library() and literature.search(cited=...) return.
+test('the tick box says how many titles would be sent and where they come from', () => {
+  const m = H.libraryCitesModel(lit({ library_cites: {
+    titles: [{ title: 'Attention is all you need', papers: 10 }, { title: 'Deep equilibrium models', papers: 3 }],
+    in_common: 75, papers_read: 14, papers_without_a_list: 1 } }));
+  assert.equal(m.n, 2);
+  assert.equal(m.label, 'Also look up the 2 papers your library’s papers cite most');
+  assert.equal(m.hint, '75 papers that are not in your library are cited by two or more of the 14 library papers '
+    + 'whose reference lists could be read (1 could not). Free. Sends only their titles to the public catalogues.');
+  assert.deepEqual(m.rows, ['Attention is all you need (cited by 10 of your papers)',
+    'Deep equilibrium models (cited by 3 of your papers)']);
+});
+
+test('with nothing cited in common the tick box is not offered and the reason is given', () => {
+  const few = H.libraryCitesModel(lit({ library_cites: { titles: [], in_common: 0, papers_read: 1, papers_without_a_list: 0 } }));
+  assert.equal(few.n, 0);
+  assert.equal(few.hint, 'Papers your library cites in common can be looked up too, once two or more library papers have a reference list that can be read.');
+  const none = H.libraryCitesModel(lit({ library_cites: { titles: [], in_common: 0, papers_read: 5, papers_without_a_list: 0 } }));
+  assert.equal(none.hint, 'Your library’s papers cite nothing in common that is not already in your library.');
+  assert.equal(H.libraryCitesModel(undefined).n, 0);
+});
+
+test('a found paper that the library cites says so, and lookups that failed are not called not found', () => {
+  const m = H.literatureModel(lit({
+    lookups: { asked: 4, found: 2, failed: 1, not_found: ['DeepSeek-R1'] },
+    candidates: [{ key: 'z9', title: 'Deep Equilibrium Models', authors: ['S. Bai'], year: 2019, venue: 'NeurIPS',
+      has_abstract: true, in_library: null, use: false, found_by: [], cited_by_library: 3 }] }));
+  assert.equal(m.rows[0].foundBy, 'cited by 3 of your library’s papers');
+  assert.equal(m.lookupsLine, '2 of the 4 papers your library cites were found by their title. '
+    + '1 was not found under that title. 1 could not be looked up, which is not the same as not existing: '
+    + 'public catalogues limit how often they can be asked. Search again later, or add a free OpenAlex key in Settings.');
+  assert.equal(H.literatureModel(lit()).lookupsLine, '');
+});

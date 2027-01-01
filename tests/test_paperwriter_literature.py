@@ -359,3 +359,164 @@ def test_the_command_line_chooses_found_papers_and_refuses_what_cannot_be_cited(
     assert json.loads(capsys.readouterr().out)["queries"] == ["weight tying"]
     assert cli.main(["paper", "use", proj["id"], "--none"]) == 0
     assert "0 found papers in use." in capsys.readouterr().out
+
+
+# -- what the library's own papers cite ---------------------------------------
+
+REFS_A = ("Body of the paper.\n\nReferences\n"
+          "[1] Alex Graves. Adaptive computation time for recurrent neural networks. arXiv preprint arXiv:1603.08983, 2016.\n"
+          "[2] Shaojie Bai, J. Zico Kolter, and Vladlen Koltun. Deep equilibrium models. In Advances in Neural Information Processing Systems, 2019.\n"
+          "[3] Ada Lovelace. Looped Transformers. In International Conference on Machine Learning, 2024.\n")
+REFS_B = ("Another body.\n\nReferences\n"
+          "[1] Alex Graves. Adaptive computation time for recurrent neural networks. arXiv preprint arXiv:1603.08983, 2016.\n"
+          "[2] Mostafa Dehghani, Stephan Gouws, and Oriol Vinyals. Universal transformers for sequence modelling tasks. In ICLR, 2019.\n"
+          "[3] Ada Lovelace. Looped Transformers. In International Conference on Machine Learning, 2024.\n")
+ACT = "Adaptive computation time for recurrent neural networks"
+
+
+def _citing(paper_id, title, text):
+    store.PaperMetadata(paper_id=paper_id, title=title, authors=["A. Author"], year=2025,
+                        added_at="2025-01-01T00:00:00Z").save()
+    store.save_text(paper_id, text)
+
+
+def test_the_papers_two_library_papers_both_cite_are_listed_with_how_many_cite_them(lab):
+    _citing("arxiv:2501.00001", "First Citing Paper", REFS_A)
+    _citing("arxiv:2501.00002", "Second Citing Paper", REFS_B)
+    got = literature.cited_by_library()
+    # Cited by both, and not in the library. "Looped Transformers" is cited by
+    # both too, but it is in the library, so its own text is the one to cite.
+    assert got["titles"] == [{"title": ACT, "papers": 2}]
+    assert got["papers_read"] == 2 and got["papers_without_a_list"] == 1
+    # One paper citing something is not a pattern: nothing is listed from it alone.
+    assert literature.cited_by_library(withheld=["arxiv:2501.00002"])["titles"] == []
+
+
+def test_a_cited_title_is_looked_up_and_only_the_paper_with_that_title_is_kept(proj):
+    _citing("arxiv:2501.00001", "First Citing Paper", REFS_A)
+    _citing("arxiv:2501.00002", "Second Citing Paper", REFS_B)
+    cited = literature.cited_by_library()["titles"]
+    lit = literature.search(proj, ["tying"], cited=cited, search_fn=_catalogue({
+        "tying": [_found("Weight Tying Survey", arxiv="2201.00001")],
+        ACT: [_found("Adaptive Computation in Vision", arxiv="2101.00001"),
+              _found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]}))
+    first = lit["candidates"][0]
+    assert first["title"] == "Adaptive Computation Time for Recurrent Neural Networks"
+    assert first["cited_by_library"] == 2 and first["found_by"] == []
+    # The other paper the catalogue returned for that title was not asked for.
+    assert [c["title"] for c in lit["candidates"]] == [first["title"], "Weight Tying Survey"]
+    assert lit["candidates"][1]["cited_by_library"] == 0
+    assert lit["lookups"] == {"asked": 1, "found": 1, "failed": 0, "not_found": []}
+    # It is still a catalogue record: cited from its abstract only, like any found paper.
+    literature.set_used(proj, [first["key"]])
+    assert literature.abstract_units(proj)[0]["basis"] == "abstract"
+
+
+def test_a_lookup_that_failed_or_found_no_such_title_is_said_not_hidden(proj):
+    lit = literature.search(proj, ["tying"], cited=[{"title": ACT, "papers": 2}, {"title": "Deep equilibrium models", "papers": 2}],
+                            search_fn=_catalogue({"tying": [_found("Weight Tying Survey", arxiv="2201.00001")],
+                                                  ACT: RuntimeError("catalogue down"),
+                                                  "Deep equilibrium models": [_found("Equilibrium Propagation", arxiv="1602.05179")]}))
+    assert lit["lookups"] == {"asked": 2, "found": 0, "failed": 1, "not_found": ["Deep equilibrium models"]}
+    assert [c["title"] for c in lit["candidates"]] == ["Weight Tying Survey"]
+
+
+def test_lookups_alone_are_enough_to_search_and_all_failing_is_an_error(proj):
+    cited = [{"title": ACT, "papers": 3}]
+    lit = literature.search(proj, [], cited=cited, search_fn=_catalogue(
+        {ACT: [_found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]}))
+    assert lit["found"] == 1 and lit["runs"] == []
+    with pytest.raises(literature.LiteratureError, match="could be run"):
+        literature.search(proj, [], cited=cited, search_fn=_catalogue({ACT: RuntimeError("down")}))
+
+
+def test_the_lab_offers_the_library_cited_titles_on_a_read_and_looks_them_up_only_when_asked(proj, monkeypatch):
+    _citing("arxiv:2501.00001", "First Citing Paper", REFS_A)
+    _citing("arxiv:2501.00002", "Second Citing Paper", REFS_B)
+    asked = []
+
+    def search(query, *, limit=15):
+        asked.append(query)
+        return [_found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]
+
+    monkeypatch.setattr("research_companion.discover.search_topic_with_fallback", search)
+    # Titles are asked of the quick catalogue first; it is stood in for too, so
+    # the test never reaches a real catalogue.
+    monkeypatch.setattr("research_companion.discover.search_topic_openalex", lambda query, *, limit=15, **_: [])
+    client = _client()
+    base = f"/api/paper-projects/{proj['id']}/literature"
+    # Reading says which titles would be sent, and sends nothing.
+    assert client.get(base).json()["library_cites"]["titles"] == [{"title": ACT, "papers": 2}]
+    assert asked == []
+    client.post(f"{base}/search", json={"queries": ["weight tying"]})
+    assert asked == ["weight tying"], "not looked up unless the page asks"
+    got = client.post(f"{base}/search", json={"queries": ["weight tying"], "cited": True}).json()["literature"]
+    assert asked[1:] == ["weight tying", ACT]
+    assert got["lookups"]["found"] == 1 and got["candidates"][0]["cited_by_library"] == 2
+
+
+def test_the_find_command_looks_up_what_the_library_cites_and_says_so(proj, capsys, monkeypatch):
+    _citing("arxiv:2501.00001", "First Citing Paper", REFS_A)
+    _citing("arxiv:2501.00002", "Second Citing Paper", REFS_B)
+    asked = []
+
+    def search(query, *, limit=15):
+        asked.append(query)
+        return [_found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]
+
+    monkeypatch.setitem(paper_cli.PAPER_CONTEXT_OVERRIDES, "search_fn", search)
+    assert cli.main(["paper", "find", proj["id"], "--query", "depth"]) == 0
+    out = capsys.readouterr().out
+    assert "1 more looked up by title" in out and "Skip them with --no-cited." in out
+    assert ("1 of 1 papers your library cites were found by their title; 0 not found under that title, "
+            "0 could not be looked up.") in out
+    assert "cited by 2 of your library's papers" in out
+    assert asked == ["depth", ACT]
+    asked.clear()
+    assert cli.main(["paper", "find", proj["id"], "--query", "depth", "--no-cited"]) == 0
+    assert asked == ["depth"] and "looked up by title" not in capsys.readouterr().out
+
+
+def test_titles_are_looked_up_in_the_quick_catalogue_first_and_the_other_only_when_it_fails(proj, monkeypatch):
+    # Twenty title lookups through the throttled catalogue first took over four
+    # minutes in the Lab. A title is an exact thing to ask for, so the quick
+    # catalogue is asked first; the usual search is the fallback.
+    quick, usual = [], []
+
+    def openalex(query, *, limit=15, **_):
+        quick.append(query)
+        if query == "Deep equilibrium models":
+            raise RuntimeError("quick catalogue down")
+        return [_found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]
+
+    def fallback(query, *, limit=15, **_):
+        usual.append(query)
+        return [_found("Deep Equilibrium Models", arxiv="1909.01377")]
+
+    monkeypatch.setattr("research_companion.discover.search_topic_openalex", openalex)
+    monkeypatch.setattr("research_companion.discover.search_topic_with_fallback", fallback)
+    lit = literature.search(proj, [], cited=[{"title": ACT, "papers": 3}, {"title": "Deep equilibrium models", "papers": 2}])
+    assert sorted(quick) == sorted([ACT, "Deep equilibrium models"]) and usual == ["Deep equilibrium models"]
+    assert lit["lookups"] == {"asked": 2, "found": 2, "failed": 0, "not_found": []}
+    # Looked up several at a time, but listed in the order of how many papers cite them.
+    assert [c["cited_by_library"] for c in lit["candidates"]] == [3, 2]
+
+
+def test_when_the_catalogues_keep_refusing_the_remaining_lookups_are_not_sent(proj, monkeypatch):
+    # A refused lookup takes many seconds of waiting and retrying. Twenty of
+    # them in a row made the page wait minutes to learn nothing. After a few
+    # refusals in a row the rest are counted as not looked up, without being sent.
+    monkeypatch.setattr(literature, "LOOKUP_WORKERS", 1)
+    sent = []
+
+    def refuse(query, *, limit=15):
+        sent.append(query)
+        if query == "tying":
+            return [_found("Weight Tying Survey", arxiv="2201.00001")]
+        raise RuntimeError("429 Too Many Requests")
+
+    cited = [{"title": f"A paper title number {i} about depth", "papers": 2} for i in range(10)]
+    lit = literature.search(proj, ["tying"], cited=cited, search_fn=refuse)
+    assert len(sent) == 1 + literature.LOOKUP_GIVE_UP_AFTER
+    assert lit["lookups"] == {"asked": 10, "found": 0, "failed": 10, "not_found": []}
+    assert [c["title"] for c in lit["candidates"]] == ["Weight Tying Survey"]

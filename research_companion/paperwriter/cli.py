@@ -376,7 +376,8 @@ def _found_line(c: dict) -> str:
     else:
         state = "not in use"
     year = f" ({c['year']})" if c.get("year") else ""
-    return f"  {c['key']}  {c['title']}{year}: {state}"
+    cited = f", cited by {c['cited_by_library']} of your library's papers" if c.get("cited_by_library") else ""
+    return f"  {c['key']}  {c['title']}{year}: {state}{cited}"
 
 
 def _print_found(found: dict, *, limit: int) -> None:
@@ -397,12 +398,16 @@ def _cmd_find(args: argparse.Namespace) -> int:
     if p is None:
         return 1
     queries = args.query or literature.default_queries(p)
-    if not queries:
+    cited = [] if args.no_cited else literature.cited_by_library(p.get("withheld") or [])["titles"]
+    if not queries and not cited:
         return _err('there is nothing to search for. Give a search with --query "a few words".')
     print(f"{len(queries)} search{'' if len(queries) == 1 else 'es'} of the public catalogues. "
           "Free; only the words of each search are sent.")
+    if cited:
+        print(f"{len(cited)} more looked up by title: the papers that two or more of your library's "
+              "papers cite and your library does not hold. Skip them with --no-cited.")
     try:
-        found = literature.search(p, queries, search_fn=PAPER_CONTEXT_OVERRIDES.get("search_fn"))
+        found = literature.search(p, queries, cited=cited, search_fn=PAPER_CONTEXT_OVERRIDES.get("search_fn"))
     except literature.LiteratureError as exc:
         return _err(str(exc))
     project.save_project(p)
@@ -413,6 +418,11 @@ def _cmd_find(args: argparse.Namespace) -> int:
     failed = sum(1 for r in found["runs"] if not r["ok"])
     print(f"{len(found['runs']) - failed} of {len(found['runs'])} searches ran. "
           f"{found['found']} papers found, {found['shown']} kept.")
+    looked = found["lookups"]
+    if looked["asked"]:
+        # "Not found under that title" and "could not be looked up" are said apart.
+        print(f"{looked['found']} of {looked['asked']} papers your library cites were found by their title; "
+              f"{len(looked['not_found'])} not found under that title, {looked['failed']} could not be looked up.")
     _print_found(found, limit=len(found["candidates"]) if args.all else 15)
     print(f"Choose the ones to cite with: research-companion paper use {p['id']} KEY [KEY ...]")
     return 0
@@ -733,6 +743,8 @@ def add_parser(sub, providers: list[str]) -> None:
     one.add_argument("--query", action="append",
                      help="A search of a few words. Repeat for more. Default: searches from the title and outline")
     one.add_argument("--all", action="store_true", help="List every paper kept, not the first 15")
+    one.add_argument("--no-cited", action="store_true",
+                     help="Do not also look up, by title, the papers your library's papers cite most")
     one.set_defaults(func=_cmd_find)
 
     one = psub.add_parser("found", help="The papers the last search found, and which are in use")

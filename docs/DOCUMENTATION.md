@@ -399,7 +399,9 @@ from the Agents page.
     passages. One that is not found is reported as not found, never as wrong.
   - Find the literature searches the public catalogues (`network`; only the
     search words are sent). A found paper is cited from its abstract only, and
-    the reference list says it was not read.
+    the reference list says it was not read. It can also look up, by title,
+    the papers that two or more of the library's papers cite and the library
+    does not hold (read from their reference lists on this machine).
   - Fix flagged sections: one model call per flagged section; the revision is
     kept only when the check finds fewer problems in it. Code decides.
   - Reviewer's read: one model call lists concerns; each must quote the paper,
