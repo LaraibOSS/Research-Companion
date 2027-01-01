@@ -4,14 +4,13 @@
 
 | Version | Status |
 | --- | --- |
-| `main` / source `0.9.0` | Actively maintained; security reports accepted |
-| PyPI `0.5.14` | Legacy installable release; **not equivalent** to the current source |
-| Releases older than `0.5.14` | Unsupported |
+| `main` (source) | Actively maintained; security reports accepted |
+| PyPI `0.9.0` | Current release; security reports accepted |
+| Releases older than `0.9.0` | Unsupported |
 
-The source tree is at `0.9.0`, which is not yet published, so the latest PyPI
-distribution remains `0.5.14`. **Security fixes are applied to `main` first.**
-Users of the legacy PyPI release may need to install the corrected version from
-source until `0.9.0` ships.
+`0.9.0` is the latest release on PyPI. **Security fixes are applied to `main`
+first**, so `main` is not equivalent to the PyPI release: until the next release
+is published, a fix may be available only by installing from source.
 
 ## Reporting a vulnerability
 
