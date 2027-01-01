@@ -8,8 +8,8 @@ usage see [USER_MANUAL.md](USER_MANUAL.md); for the ingestion internals see
 [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md); for the plan of record see
 [ROADMAP.md](ROADMAP.md).
 
-PyPI still serves 0.5.14; 0.8.0 and 0.9.0 are not on PyPI, so 0.9.0 is installed
-from source. For what changed see [RELEASE_0.9.md](RELEASE_0.9.md) and
+0.9.0 is on PyPI. 0.8.0 was tagged but never uploaded, so the release before it
+on PyPI is 0.5.14. For what changed see [RELEASE_0.9.md](RELEASE_0.9.md) and
 [RELEASE_0.8.md](RELEASE_0.8.md).
 
 ---
@@ -47,13 +47,13 @@ something cannot be verified, the tool says so on screen rather than hiding it.
 ## 2. Installation & quickstart
 
 ```bash
-pip install research-companion          # base CLI (PyPI serves 0.5.14)
+pip install research-companion          # base CLI (PyPI serves 0.9.0)
 pip install "research-companion[server]"  # + the web Lab (FastAPI/uvicorn)
 pip install "research-companion[docling]" # + layout-aware parsing / OCR
 pip install "research-companion[semantic]" # + an embedding model on this machine
 pip install "research-companion[mcp]"     # + the MCP server
 
-# 0.9.0, from a clone of the repository
+# the latest source, from a clone of the repository
 pip install -e ".[server]"
 
 # CLI quickstart
