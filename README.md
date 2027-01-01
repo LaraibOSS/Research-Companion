@@ -319,7 +319,7 @@ python examples/demo_offline.py        # agentic review pipeline (6 lanes + rebu
 python examples/demo_lab_offline.py    # Research Lab event replay (papers, graph, strength)
 ```
 
-> **Note on versions:** `0.9.0` is on PyPI (`pip install research-companion`). The `main` branch is ahead of it: anything merged after the `v0.9.0` tag is in the source only until the next release.
+> **Note on versions:** the source tree is at `0.9.1`. The `main` branch can be ahead of the PyPI release: anything merged after the latest tag is in the source only until the next release.
 
 ---
 
