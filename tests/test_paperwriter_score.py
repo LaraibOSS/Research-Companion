@@ -165,3 +165,21 @@ def test_an_entry_whose_title_is_a_venue_is_counted_as_not_read(lab, monkeypatch
     got = score.against(_project("Mine", [0, 2]), "arxiv:9")
     assert (got["their_references"], got["their_entries_not_read"], got["cited_here"]) == (1, 2, 1)
     assert got["not_cited"] == []
+
+
+def test_a_paper_whose_pdf_is_on_disk_but_not_yet_read_is_read_not_called_textless(lab, monkeypatch):
+    # A paper added by its arXiv id has its PDF fetched but no stored text until
+    # something parses it. The comparison said "has no text in your library" for
+    # such a paper, although reading the PDF is free and done on this machine.
+    real = _project("The Real Paper", [0, 1, 3])
+    text, _ = handoff.draft_text(real)
+    store.PaperMetadata(paper_id="arxiv:9", title="The Real Paper", authors=["R. Real"], year=2024,
+                        added_at="2024-01-01T00:00:00Z").save()
+    (store.paper_dir("arxiv:9") / "paper.pdf").write_bytes(b"%PDF-1.4 stand-in")
+    parsed = type("Doc", (), {"text": text})()
+    monkeypatch.setattr("research_companion.parsers.get_parser",
+                        lambda: type("P", (), {"parse": lambda self, p: parsed})())
+    assert store.load_text("arxiv:9") is None
+    got = score.against(_project("Mine", [0, 2]), "arxiv:9")
+    assert got["checked"] is True and got["their_references"] == 3
+    assert store.load_text("arxiv:9") == text, "the text read from the PDF is kept"

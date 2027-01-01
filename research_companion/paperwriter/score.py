@@ -108,7 +108,11 @@ def against(project: dict, paper_id: str) -> dict:
     meta = store.PaperMetadata.load(paper_id)
     if meta is None:
         return {"checked": False, "reason": f"There is no paper {paper_id} in your library."}
-    text = store.load_text(paper_id)
+    # A paper added by its id has a PDF but no stored text until something reads
+    # it. Reading it is a parse on this machine, so do that before saying no text.
+    from research_companion.extract import ensure_text
+
+    text = ensure_text(paper_id)
     if not text:
         return {"checked": False, "reason": f"“{meta.title}” has no text in your library, "
                                             "so its reference list cannot be read."}
