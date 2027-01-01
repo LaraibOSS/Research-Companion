@@ -440,6 +440,9 @@ def test_the_lab_offers_the_library_cited_titles_on_a_read_and_looks_them_up_onl
         return [_found("Adaptive Computation Time for Recurrent Neural Networks", arxiv="1603.08983")]
 
     monkeypatch.setattr("research_companion.discover.search_topic_with_fallback", search)
+    # Titles are asked of the quick catalogue first; it is stood in for too, so
+    # the test never reaches a real catalogue.
+    monkeypatch.setattr("research_companion.discover.search_topic_openalex", lambda query, *, limit=15, **_: [])
     client = _client()
     base = f"/api/paper-projects/{proj['id']}/literature"
     # Reading says which titles would be sent, and sends nothing.
