@@ -35,7 +35,7 @@ def test_security_md_states_precise_version_status():
     assert "| Version" in text or "|Version" in text, "SECURITY.md needs a version-status table"
     # 0.9.0 reached PyPI, so the table no longer lists 0.5.14 as the installable
     # release. It must still say that main and the PyPI release are different things.
-    assert "PyPI `0.9.0`" in text, "must name the release PyPI serves"
+    assert "PyPI `0.9.1`" in text, "must name the release PyPI serves"
     assert "0.5.14" not in text, "0.5.14 is no longer the PyPI release"
     assert "not equivalent" in text.lower(), "must say main is ahead of the PyPI release"
     assert "unsupported" in text.lower()

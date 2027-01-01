@@ -94,11 +94,11 @@ def test_pyproject_has_server_extra():
 
 
 def test_pyproject_version_is_the_one_being_released():
-    """pyproject.toml version must be 0.9.0. Changed on purpose with each
+    """pyproject.toml version must be 0.9.1. Changed on purpose with each
     release; the old name of this test still said 0.7.1."""
     data = _load_pyproject()
-    assert data["project"]["version"] == "0.9.0", (
-        f"Expected version 0.9.0, got {data['project']['version']!r}"
+    assert data["project"]["version"] == "0.9.1", (
+        f"Expected version 0.9.1, got {data['project']['version']!r}"
     )
 
 

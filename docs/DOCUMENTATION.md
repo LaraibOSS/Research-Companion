@@ -1,6 +1,6 @@
 # Research Companion — Full Documentation
 
-**Version 0.9.0 · MIT License · https://github.com/LaraibOSS/Research-Companion**
+**Version 0.9.1 · MIT License · https://github.com/LaraibOSS/Research-Companion**
 
 This is the single consolidated reference for Research Companion: what it is, how
 it is built, every feature it ships, and where it is going. For task-oriented
@@ -8,8 +8,8 @@ usage see [USER_MANUAL.md](USER_MANUAL.md); for the ingestion internals see
 [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md); for the plan of record see
 [ROADMAP.md](ROADMAP.md).
 
-0.9.0 is on PyPI. 0.8.0 was tagged but never uploaded, so the release before it
-on PyPI is 0.5.14. For what changed see [RELEASE_0.9.md](RELEASE_0.9.md) and
+0.9.1 is the release described here; 0.9.0 was the first of the 0.9 line on PyPI.
+0.8.0 was tagged but never uploaded, so the PyPI release before 0.9.0 is 0.5.14. For what changed see [RELEASE_0.9.md](RELEASE_0.9.md) and
 [RELEASE_0.8.md](RELEASE_0.8.md).
 
 ---
@@ -47,7 +47,7 @@ something cannot be verified, the tool says so on screen rather than hiding it.
 ## 2. Installation & quickstart
 
 ```bash
-pip install research-companion          # base CLI (PyPI serves 0.9.0)
+pip install research-companion          # base CLI
 pip install "research-companion[server]"  # + the web Lab (FastAPI/uvicorn)
 pip install "research-companion[docling]" # + layout-aware parsing / OCR
 pip install "research-companion[semantic]" # + an embedding model on this machine

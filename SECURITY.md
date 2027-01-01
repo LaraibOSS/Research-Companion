@@ -5,10 +5,10 @@
 | Version | Status |
 | --- | --- |
 | `main` (source) | Actively maintained; security reports accepted |
-| PyPI `0.9.0` | Current release; security reports accepted |
-| Releases older than `0.9.0` | Unsupported |
+| PyPI `0.9.1` | Current release; security reports accepted |
+| Releases older than `0.9.1` | Unsupported |
 
-`0.9.0` is the latest release on PyPI. **Security fixes are applied to `main`
+`0.9.1` is the latest release. **Security fixes are applied to `main`
 first**, so `main` is not equivalent to the PyPI release: until the next release
 is published, a fix may be available only by installing from source.
 

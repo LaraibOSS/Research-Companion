@@ -15,6 +15,51 @@ Cost is stated the way the product states it: **free** (runs on this machine),
 
 ---
 
+## 0.9.1 — Finding the prior work, and a benchmark that runs in the background
+
+Released 2027-01-01. Everything in 0.9.0, plus:
+
+- **Look up what your library cites.** Find the literature can also look up,
+  by title, the papers that two or more of your library's papers cite and your
+  library does not hold. They are read from the reference lists on your
+  machine; only the titles are sent. `paper find` does the same
+  (`--no-cited` skips it), and so does the benchmark's search.
+- **Four more paper commands:** `paper fix`, `paper review`, `paper answer`
+  and `paper make-draft`. The paid ones print their plan and spend nothing
+  without `--yes`.
+- **The benchmark runs in the Lab, not in the page.** It shows how many papers
+  are done, survives a closed tab, and saves after every paper.
+- **Fixes:** a reference list with one stray number is no longer read as a
+  numbered list; the reader view keeps keyboard focus; one dark-theme chip now
+  meets 4.5:1 contrast; a paper whose PDF is on disk but not yet read is read
+  before it is called a paper with no text.
+
+### Measured for this release
+
+Ten library papers were written again from their abstracts (introduction and
+related work, 20 model calls, their own text withheld), once with the title
+search only and once with the lookup above. The run with the lookup was cut
+short by the public catalogues: they refused most lookups for seven of the ten
+papers.
+
+| | Title search only | With the lookup |
+|---|---|---|
+| Sections written | 20 of 20 | 20 of 20 |
+| Citations verified by a quote | 36 of 59 | 41 of 65 |
+| The real papers' references the writer could cite | 38 of 698 | 61 of 698 |
+| Of those, cited | 6 | 13 |
+
+These count what was cited and verified, not how good the writing is. One
+model, one field, one library.
+
+### Not verified in 0.9.1
+
+- **The quicker lookup path was not timed against live catalogues.** Both
+  were refusing requests by then.
+- **The four new commands were run with a stand-in model only.**
+- **Most of a real paper's references are still out of reach.** The writer
+  cites only what is in the library or was found and put in use.
+
 ## 0.9.0 — Paper writer, more agents in the Lab, matching by meaning on this machine
 
 ### What is new
