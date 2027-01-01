@@ -167,7 +167,8 @@ export function literatureModel(literature, added) {
       key: String(c.key || ''),
       title: String(c.title || 'Untitled'),
       meta: [who, c.year, c.venue].filter(Boolean).join(' · '),
-      foundBy: by > 1 ? `found by ${by} of your searches` : '',
+      foundBy: c.cited_by_library > 0 ? `cited by ${c.cited_by_library} of your library’s papers`
+        : (by > 1 ? `found by ${by} of your searches` : ''),
       inLibrary: Boolean(c.in_library),
       canUse: !why,
       use: c.use === true && !why,
@@ -183,10 +184,23 @@ export function literatureModel(literature, added) {
       + ` and returned ${plural(lit.found || 0, 'paper')}`
       + ((lit.found || 0) > rows.length ? `; the first ${rows.length} are shown.` : '.');
   }
+  // Titles the library cites, looked up one by one. "Not found under that
+  // title" and "could not be looked up" are different things and are said apart.
+  const lk = lit.lookups && typeof lit.lookups === 'object' ? lit.lookups : {};
+  const missing = Array.isArray(lk.not_found) ? lk.not_found.length : 0;
+  let lookupsLine = '';
+  if (lk.asked > 0) {
+    lookupsLine = `${lk.found || 0} of the ${plural(lk.asked, 'paper')} your library cites `
+      + `${lk.asked === 1 ? 'was' : 'were'} found by their title.`
+      + (missing ? ` ${missing} ${missing === 1 ? 'was' : 'were'} not found under that title.` : '')
+      + (lk.failed ? ` ${lk.failed} could not be looked up, which is not the same as not existing: `
+        + 'public catalogues limit how often they can be asked. Search again later, or add a free OpenAlex key in Settings.' : '');
+  }
   return {
     searched: lit.searched === true,
     rows,
     inUse,
+    lookupsLine,
     max: lit.max_used || 40,
     runsLine,
     failed: failed.map(r => `“${r.query}” could not be searched: ${r.reason || 'no reason given'}`),
@@ -194,6 +208,37 @@ export function literatureModel(literature, added) {
       ? `${plural(inUse, 'found paper')} in use. ${inUse === 1 ? 'It is' : 'They are'} cited from the abstract only: `
         + 'the paper itself was not read, and a quote is checked against the abstract.'
       : '',
+  };
+}
+
+/**
+ * The papers that several of the library's papers cite and the library does
+ * not hold, as the tick box on the search card offers them. n is how many
+ * titles would be sent; 0 means there is nothing to offer, with the reason.
+ */
+export function libraryCitesModel(literature) {
+  const lc = (literature && literature.library_cites) || {};
+  const titles = (Array.isArray(lc.titles) ? lc.titles : []).filter(t => t && t.title);
+  const n = titles.length;
+  const read = lc.papers_read || 0;
+  const unread = lc.papers_without_a_list || 0;
+  let hint;
+  if (n) {
+    hint = `${plural(lc.in_common || n, 'paper')} that are not in your library are cited by two or more of the `
+      + `${plural(read, 'library paper')} whose reference lists could be read`
+      + (unread ? ` (${unread} could not)` : '')
+      + '. Free. Sends only their titles to the public catalogues.';
+  } else if (read < 2) {
+    hint = 'Papers your library cites in common can be looked up too, once two or more library papers '
+      + 'have a reference list that can be read.';
+  } else {
+    hint = 'Your library’s papers cite nothing in common that is not already in your library.';
+  }
+  return {
+    n,
+    label: n ? `Also look up the ${plural(n, 'paper')} your library’s papers cite most` : '',
+    hint,
+    rows: titles.map(t => `${t.title} (cited by ${t.papers} of your papers)`),
   };
 }
 

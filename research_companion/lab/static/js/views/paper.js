@@ -14,7 +14,7 @@ import {
   TABS, ONE_CALL, kindLabel, sectionStatus, sectionCountsLine, citationStatus, numberStatus,
   writeAllPlan, tableSize, svgDataUri, pointsFromText, paperStatsLine, blocksHtml, checkRows,
   reviewModel, concernAsRequest, numberPlace, wordingNote, sourceNote, retrievalLine, pickerModel,
-  togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, queriesFromText,
+  togglePinned, fixPlan, addressPlan, chartSuggestions, nextStep, lastFixLine, handoffLine, leftOutLine, literatureModel, libraryCitesModel, queriesFromText,
   pdfBuildModel, figuresNotDrawnLine, scoreModel, readDraftModel,
 } from '../paperHelpers.js';
 
@@ -132,7 +132,7 @@ const _pid = () => _project.id;
 
 function _onInput(ev) {
   const t = ev.target;
-  if (t.dataset.draft) _drafts[t.dataset.draft] = t.value;
+  if (t.dataset.draft) _drafts[t.dataset.draft] = t.type === 'checkbox' ? (t.checked ? 'yes' : 'no') : t.value;
   if (t.dataset.draft && t.dataset.draft.startsWith('text:')) {
     // The page is not drawn again while someone types (the caret would be
     // lost), so the Save button is switched on here, as soon as the text
@@ -442,12 +442,29 @@ function _searchText() {
   return _d('findWords', ((_lit && _lit.queries) || [_project.title]).join('\n'));
 }
 
+/** Whether the titles the library cites most are looked up too: ticked unless the author unticks it. */
+function _citedWanted() {
+  return libraryCitesModel(_lit).n > 0 && _d('findCited', 'yes') === 'yes';
+}
+
+/** The tick box for looking up what the library's own papers cite, with the titles it would send. */
+function _citedHtml() {
+  const m = libraryCitesModel(_lit);
+  if (!m.n) return `<p class="muted paper-hint">${e(m.hint)}</p>`;
+  const rows = m.rows.map(r => `<li>${e(r)}</li>`).join('');
+  return `
+      <label class="paper-check-label"><input type="checkbox" data-draft="findCited"${_chk(_citedWanted())}${_dis()}> ${e(m.label)}</label>
+      <p class="muted paper-hint">${e(m.hint)}</p>
+      <details><summary>The ${e(String(m.n))} titles that would be sent</summary><ul class="paper-plain">${rows}</ul></details>`;
+}
+
 /** Search the public catalogues. Only the words of each search are sent. */
 async function _findPapers() {
   const queries = queriesFromText(_searchText());
-  if (!queries.length) { _error = 'Type at least one search first, a few words on a line.'; return _render(); }
+  const cited = _citedWanted();
+  if (!queries.length && !cited) { _error = 'Type at least one search first, a few words on a line.'; return _render(); }
   await _run('Searching the public catalogues', async () => {
-    const data = await api.searchPaperLiterature(_pid(), queries);
+    const data = await api.searchPaperLiterature(_pid(), queries, cited);
     _lit = data.literature;
     if (data.project) _setProject(data.project);
   }, { keepDrafts: true });
@@ -917,7 +934,8 @@ function _foundHtml() {
   const none = rows ? '' : '<p class="muted paper-hint">The catalogues returned nothing for these searches. That is not the same as there being no such paper: try other words.</p>';
   const inUse = m.inUseLine ? `<p class="paper-hint paper-warn">${e(m.inUseLine)}</p>` : '';
   const list = rows ? `<ul class="paper-plain paper-found">${rows}</ul>` : '';
-  return `<p class="muted paper-hint">${e(m.runsLine)}</p>${failed}${inUse}${none}${list}`;
+  const lookups = m.lookupsLine ? `<p class="muted paper-hint">${e(m.lookupsLine)}</p>` : '';
+  return `<p class="muted paper-hint">${e(m.runsLine)}</p>${lookups}${failed}${inUse}${none}${list}`;
 }
 
 function _writeHtml() {
@@ -940,9 +958,10 @@ function _writeHtml() {
       <h3>Find the literature</h3>
       <p class="muted paper-hint">One search per line, a few words each: add a line for each topic, method or dataset your paper touches. They start from your title and the points you gave the outline. A paper you tick is cited from its abstract only. To have one cited from its full text, add it to your library.</p>
       <textarea class="add-input paper-textarea" rows="4" data-draft="findWords" aria-label="Searches, one per line">${e(_searchText())}</textarea>
+      ${_citedHtml()}
       <div class="paper-actions">
         <button class="btn btn-secondary btn-sm" data-act="find-papers"${_dis()}>Search the catalogues</button>
-        <span class="paper-cost">Free. Sends only these words to public catalogues. No model.</span>
+        <span class="paper-cost">Free. Sends only these words, and the titles ticked above, to public catalogues. No model.</span>
       </div>
       ${_foundHtml()}
     </div>

@@ -419,6 +419,9 @@ Needs a library with several read papers on the paper's topic. **Run 21.1–21.7
 | 21.2 | **Find the literature**: read the box | Searches are pre-filled, one per line, from the title and outline | Free |
 | 21.3 | Clear the box, **Search the catalogues** | "Type at least one search first, a few words on a line." Nothing is sent | Free |
 | 21.4 | Type three searches, **Search the catalogues** | "X of 3 searches ran and returned N papers." A failed search is listed as failed with its reason. Papers already in the library are marked **In your library** | Network (only the search words are sent) |
+| 21.4a | With two or more library papers that have reference lists, read the tick box under the searches | "Also look up the N papers your library's papers cite most", ticked, with how many library papers were read. **The N titles that would be sent** lists them | Free |
+| 21.4b | Leave it ticked, **Search the catalogues** | A second line: "X of the N papers your library cites were found by their title", with those not found and those that could not be looked up said apart. Such papers come first and say "cited by K of your library's papers" | Network (the search words and those titles are sent) |
+| 21.4c | Untick it, search again | No titles are sent and no second line is shown | Network (only the search words are sent) |
 | 21.5 | Tick **Cite from its abstract** on two results | A warning line: "2 found papers in use. They are cited from the abstract only: the paper itself was not read…" | Free |
 | 21.6 | Find a result with no abstract | Its tick box is disabled, with "The catalogue has no abstract for it, so there is nothing to quote." | Free |
 | 21.7 | Open **Papers to draw on** under a section; tick two library papers | "(2 chosen)". A details-only paper is disabled with "details only: it has no text to quote". The draft is not listed | Free |

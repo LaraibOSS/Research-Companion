@@ -86,6 +86,8 @@ class _SectionBody(BaseModel):
 
 class _SearchBody(BaseModel):
     queries: list[str] = Field(default_factory=list)
+    #: Also look up, by title, the papers that several library papers cite.
+    cited: bool = False
 
 
 class _UseBody(BaseModel):
@@ -471,8 +473,9 @@ def register(app: FastAPI, *, resolve_llm: Callable[[], Callable[[str], str]],
         """Run the searches against the public catalogues. Free; only the
         words of each search are sent. A search that failed is listed as failed."""
         p = load(pid)
+        cited = literature.cited_by_library(p.get("withheld") or [])["titles"] if body.cited else []
         try:
-            await asyncio.to_thread(literature.search, p, body.queries)
+            await asyncio.to_thread(lambda: literature.search(p, body.queries, cited=cited))
         except literature.LiteratureError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         project.save_project(p)
