@@ -10,6 +10,8 @@ let _overlay = null;
 let _escapeListenerAttached = false;
 let _returnFocus = null;
 
+let _closesOnPageChange = false;
+
 function _handleEscape(e) {
   if (e.key === 'Escape') close();
 }
@@ -59,6 +61,11 @@ function _ensureDOM() {
  */
 export function open(html) {
   _ensureDOM();
+  if (!_closesOnPageChange) {
+    // A result opened on one page must not stay over the next one.
+    window.addEventListener('hashchange', () => { if (isOpen()) close(); });
+    _closesOnPageChange = true;
+  }
   document.getElementById('drawer-content').innerHTML = html;
   _drawer.classList.add('open');
   _overlay.classList.add('open');
