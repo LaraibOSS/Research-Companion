@@ -17,6 +17,7 @@ import { showToast } from '../components/toast.js';
 import * as drawer from '../components/drawer.js';
 import { resultPanelHtml } from '../agentResultHelpers.js';
 import { escapeHtml } from '../format.js';
+import { agentIcon } from '../agentIcons.js';
 import {
   addConcernAfter,
   agentCost,
@@ -144,9 +145,16 @@ function _paperPickerHtml() {
 function _groupHtml(group) {
   return `
     <section class="agents-group" aria-labelledby="agents-stage-${escapeHtml(group.stage)}">
-      <h3 id="agents-stage-${escapeHtml(group.stage)}">${escapeHtml(group.heading)}</h3>
+      <div class="agents-group-head">
+        <h3 id="agents-stage-${escapeHtml(group.stage)}">${escapeHtml(group.heading)}</h3>
+        <span class="agents-group-count">${escapeHtml(_countLabel(group.agents.length))}</span>
+      </div>
       <ul class="agents-list">${group.agents.map(_agentHtml).join('')}</ul>
     </section>`;
+}
+
+function _countLabel(n) {
+  return n === 1 ? '1 agent' : n + ' agents';
 }
 
 function _agentHtml(a) {
@@ -168,6 +176,7 @@ function _agentHtml(a) {
     <li class="agent-card${disabled ? ' agent-card-disabled' : ''}">
       <label class="agent-pick">
         <input type="checkbox" class="agent-check" data-agent="${escapeHtml(a.name)}"${checked}${disabled ? ' disabled' : ''}>
+        <span class="agent-icon" aria-hidden="true">${agentIcon(a.name)}</span>
         <span class="agent-title">${escapeHtml(a.title)}</span>
       </label>
       <span class="agent-cost agent-tone-${cost.tone}" title="${escapeHtml(cost.hint)}">${escapeHtml(cost.text)}</span>

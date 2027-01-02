@@ -54,6 +54,12 @@ export function mountPlacementPanel(storeRef = store, apiRef = api) {
   document.body.appendChild(_panel);
 
   window.addEventListener('rc:toggle-placement', () => _toggle());
+  // The address #/citations opens the panel (router.js), without closing one
+  // that is already open.
+  window.addEventListener('rc:open-placement', () => { if (!_open) _openPanel(); });
+  // Changing page closes it. A click outside already did; going to another
+  // page by the address bar or the Back button left it over that page.
+  window.addEventListener('hashchange', () => { if (_open) _close(); });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && _open) _close();

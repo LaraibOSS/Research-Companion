@@ -3893,6 +3893,8 @@ def test_agents_view_escapes_what_it_renders():
                "summary.usesModel ? 'warn' : 'ok'", "checked", "disabled ? ' disabled' : ''",
                "disabled ? ' agent-card-disabled' : ''", "sel", "disabled", "needs", "onlyCli",
                "lastDetail", "view", "added", "blockerHtml", "options",
+               # a drawing from agentIcons.js: a fixed string chosen by the agent's name
+               "agentIcon(a.name)",
                "fields.join('')", "group.agents.map(_agentHtml).join('')",
                "groupByStage(_agents).map(_groupHtml).join('')", "_paperPickerHtml()",
                "_inputsHtml(summary)", "_footerHtml(summary)", "_footerStateHtml(summary)",
@@ -4364,6 +4366,8 @@ def test_paper_view_escapes_what_it_renders():
         "ONE_CALL",  # a fixed phrase from paperHelpers.js, passed on to _paid(), which escapes
         # Added with the PDF build: a fixed string, and a paragraph built from e(...).
         "noBuild", "notDrawnHtml",
+        # The guide shown before a project exists: list items built from e(...) parts.
+        "steps",
         # Added with the model reading of a handed-over paper: built from e(...) parts.
         "readBtn", "readHtml",
         # Added with the paper in counts: each is built from e(...) parts.

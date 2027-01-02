@@ -71,6 +71,15 @@ export function navigateBack() {
 function _render() {
   let { route } = _parseHash();
 
+  // Citations is a panel over the Draft page, not a page of its own. Its
+  // address used to fall through to Home. It now shows Draft and opens the
+  // panel, after every other listener has seen the page change.
+  if (route === '/citations' && _registry.has('/draft')) {
+    route = '/draft';
+    try { window.history.replaceState(null, '', '#/draft'); } catch { /* noop */ }
+    setTimeout(() => window.dispatchEvent(new CustomEvent('rc:open-placement')), 0);
+  }
+
   // An address with no page behind it (a typo, an old link) shows Home. The
   // address bar is corrected to match, so what it says is what is on screen
   // and a bookmark made now points at a real page.

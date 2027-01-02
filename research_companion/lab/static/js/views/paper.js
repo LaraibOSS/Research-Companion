@@ -582,6 +582,16 @@ const _dis = () => (_busy ? ' disabled' : '');
 const _sel = (on) => (on ? ' selected' : '');
 const _chk = (on) => (on ? ' checked' : '');
 
+// Shown before any project exists, so the page says what it will do.
+const EMPTY_STEPS = [
+  { name: 'Idea', what: 'Your title, your idea in your own words, and the folder your results are in.' },
+  { name: 'Tables and figures', what: 'Tables are read from your result files. Charts and diagrams are drawn by code, not by a model.' },
+  { name: 'Outline', what: 'One model call proposes the sections. You edit them.' },
+  { name: 'Write', what: 'A model writes one section per call, from passages of your library.' },
+  { name: 'Check', what: 'Code looks up every quote behind a citation and every number in your results.' },
+  { name: 'Paper', what: 'Download Markdown, HTML or LaTeX, or build a PDF.' },
+];
+
 function _render() {
   if (!_el) return;
   const options = _projects.map(p => {
@@ -594,7 +604,9 @@ function _render() {
     ? `<select id="paper-pick" class="paper-pick" aria-label="Paper project">${options}</select>` : '';
   const busy = _busy ? `<p class="paper-busy" role="status">${e(_busy)}…</p>` : '';
   const error = _error ? `<p class="paper-error" role="alert">${e(_error)}</p>` : '';
-  const empty = '<div class="paper-empty muted">No paper project yet. Type a working title above and choose New paper.</div>';
+  const steps = EMPTY_STEPS.map(s => `<li><span class="paper-empty-step">${e(s.name)}</span><span class="paper-empty-what">${e(s.what)}</span></li>`).join('');
+  const empty = '<div class="paper-empty muted">No paper project yet. Type a working title above and choose New paper.</div>'
+    + `<section class="paper-empty-guide" aria-labelledby="paper-empty-guide-h"><h3 id="paper-empty-guide-h">What happens in a paper project</h3><ol class="paper-empty-steps">${steps}</ol></section>`;
   const body = _showBench ? bench.html() : (_project ? _projectHtml() : empty);
   const benchLabel = _showBench ? 'Back to the paper' : 'Benchmark';
   _el.innerHTML = `
